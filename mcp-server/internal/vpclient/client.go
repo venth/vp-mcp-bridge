@@ -445,6 +445,122 @@ func normalizeElementDetails(out *ElementDetails) {
 	}
 }
 
+// GetProjectInfo calls GET /project.
+func (c *Client) GetProjectInfo(ctx context.Context) (*ProjectInfo, error) {
+	var out ProjectInfo
+	if err := c.getJSON(ctx, "/project", nil, &out); err != nil {
+		return nil, err
+	}
+	if out.DiagramCountsByType == nil {
+		out.DiagramCountsByType = map[string]int{}
+	}
+	return &out, nil
+}
+
+// ListPackages calls GET /packages.
+func (c *Client) ListPackages(ctx context.Context, opts ListPackagesOptions) (*PackageList, error) {
+	query := url.Values{}
+	if rootID := strings.TrimSpace(opts.RootElementID); rootID != "" {
+		query.Set("rootElementId", rootID)
+	}
+	if opts.MaxDepth != 0 {
+		query.Set("maxDepth", strconv.Itoa(opts.MaxDepth))
+	}
+
+	var out PackageList
+	if err := c.getJSON(ctx, "/packages", query, &out); err != nil {
+		return nil, err
+	}
+	if out.Packages == nil {
+		out.Packages = []PackageNode{}
+	}
+	normalizePackageNodes(out.Packages)
+	return &out, nil
+}
+
+// GetModelTree calls GET /model-tree.
+func (c *Client) GetModelTree(ctx context.Context, opts GetModelTreeOptions) (*ModelTree, error) {
+	query := url.Values{}
+	if rootID := strings.TrimSpace(opts.RootElementID); rootID != "" {
+		query.Set("rootElementId", rootID)
+	}
+	if opts.MaxDepth != 0 {
+		query.Set("maxDepth", strconv.Itoa(opts.MaxDepth))
+	}
+	if len(opts.Types) > 0 {
+		query.Set("types", strings.Join(opts.Types, ","))
+	}
+	if opts.OffDiagramOnly {
+		query.Set("offDiagramOnly", "true")
+	}
+	if opts.MaxNodes != 0 {
+		query.Set("maxNodes", strconv.Itoa(opts.MaxNodes))
+	}
+
+	var out ModelTree
+	if err := c.getJSON(ctx, "/model-tree", query, &out); err != nil {
+		return nil, err
+	}
+	if out.Nodes == nil {
+		out.Nodes = []ModelTreeNode{}
+	}
+	normalizeModelTreeNodes(out.Nodes)
+	return &out, nil
+}
+
+// FindOrphanElements calls GET /orphans.
+func (c *Client) FindOrphanElements(ctx context.Context, opts FindOrphanElementsOptions) (*OrphanAuditResult, error) {
+	query := url.Values{}
+	if rootID := strings.TrimSpace(opts.RootElementID); rootID != "" {
+		query.Set("rootElementId", rootID)
+	}
+	if len(opts.Types) > 0 {
+		query.Set("types", strings.Join(opts.Types, ","))
+	}
+	if opts.IncludeDuplicates != nil {
+		query.Set("includeDuplicates", strconv.FormatBool(*opts.IncludeDuplicates))
+	}
+	if scope := strings.TrimSpace(opts.DuplicateScope); scope != "" {
+		query.Set("duplicateScope", scope)
+	}
+
+	var out OrphanAuditResult
+	if err := c.getJSON(ctx, "/orphans", query, &out); err != nil {
+		return nil, err
+	}
+	if out.Orphans == nil {
+		out.Orphans = []OrphanElement{}
+	}
+	return &out, nil
+}
+
+// SaveProject calls POST /project/save.
+func (c *Client) SaveProject(ctx context.Context) (*ProjectSaveResult, error) {
+	var out ProjectSaveResult
+	if err := c.doJSON(ctx, http.MethodPost, "/project/save", nil, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func normalizePackageNodes(nodes []PackageNode) {
+	for i := range nodes {
+		if nodes[i].Children == nil {
+			nodes[i].Children = []PackageNode{}
+		}
+		normalizePackageNodes(nodes[i].Children)
+	}
+}
+
+func normalizeModelTreeNodes(nodes []ModelTreeNode) {
+	for i := range nodes {
+		if nodes[i].Children == nil {
+			nodes[i].Children = []ModelTreeNode{}
+		}
+		normalizeModelTreeNodes(nodes[i].Children)
+	}
+}
+
 func (c *Client) getJSON(ctx context.Context, path string, query url.Values, target any) error {
 	return c.doJSON(ctx, http.MethodGet, path, query, nil, target)
 }

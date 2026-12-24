@@ -235,6 +235,29 @@ type LayoutDiagramInput struct {
 	Orientation string `json:"orientation,omitempty" jsonschema:"Optional layout orientation (top_to_bottom, bottom_to_top, left_to_right, right_to_left; supported by hierarchical and directed_tree). Uses the bridge default when omitted."`
 }
 
+// ListPackagesInput defines the parameters for the vp_list_packages tool.
+type ListPackagesInput struct {
+	RootElementID string `json:"root_element_id,omitempty" jsonschema:"Optional root container element ID to scope package traversal (defaults to project root)."`
+	MaxDepth      int    `json:"max_depth,omitempty" jsonschema:"Maximum package nesting depth to traverse (1-20, default: 5)."`
+}
+
+// GetModelTreeInput defines the parameters for the vp_get_model_tree tool.
+type GetModelTreeInput struct {
+	RootElementID  string   `json:"root_element_id,omitempty" jsonschema:"Optional root element ID to scope traversal (defaults to project root)."`
+	MaxDepth       int      `json:"max_depth,omitempty" jsonschema:"Maximum tree depth to traverse (1-10, default: 3)."`
+	Types          []string `json:"types,omitempty" jsonschema:"Optional list of exact Visual Paradigm model types to filter by (ancestor containers leading to matching descendants are preserved with matches_filter=false)."`
+	OffDiagramOnly bool     `json:"off_diagram_only,omitempty" jsonschema:"When true, return only elements with diagram_view_count == 0 plus ancestor containers needed for tree context (default: false)."`
+	MaxNodes       int      `json:"max_nodes,omitempty" jsonschema:"Hard cap on total returned nodes (1-2000, default: 500)."`
+}
+
+// FindOrphanElementsInput defines the parameters for the vp_find_orphan_elements tool.
+type FindOrphanElementsInput struct {
+	RootElementID     string   `json:"root_element_id,omitempty" jsonschema:"Optional root element ID to restrict the audit scan to a subtree."`
+	Types             []string `json:"types,omitempty" jsonschema:"Optional list of exact Visual Paradigm model types to restrict the scan to."`
+	IncludeDuplicates *bool    `json:"include_duplicates,omitempty" jsonschema:"Include duplicate element name groups in the audit report (default: true)."`
+	DuplicateScope    string   `json:"duplicate_scope,omitempty" jsonschema:"Duplicate grouping scope: 'same_package' (default) or 'global'."`
+}
+
 // New constructs an MCP server wired to the given Visual Paradigm HTTP bridge client.
 func New(client *vpclient.Client, version string, opts ...Options) *mcp.Server {
 	if client == nil {
@@ -268,6 +291,68 @@ func New(client *vpclient.Client, version string, opts ...Options) *mcp.Server {
 			return nil, nil, err
 		}
 		return nil, health, nil
+	})
+
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "vp_get_project_info",
+		Description: "Inspect metadata of the currently open Visual Paradigm project: project name, backing file status (basename only), dirty/unsaved state, diagram count and counts by type, total model element count, and optional Visual Paradigm edition.",
+		Annotations: readOnly,
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, *vpclient.ProjectInfo, error) {
+		info, err := client.GetProjectInfo(ctx)
+		if err != nil {
+			return nil, nil, err
+		}
+		return nil, info, nil
+	})
+
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "vp_list_packages",
+		Description: "Return a fast structural hierarchy of container elements (Package, Model, Subsystem) in the Visual Paradigm repository to orient navigation in large projects.",
+		Annotations: readOnly,
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in ListPackagesInput) (*mcp.CallToolResult, any, error) {
+		res, err := client.ListPackages(ctx, vpclient.ListPackagesOptions{
+			RootElementID: in.RootElementID,
+			MaxDepth:      in.MaxDepth,
+		})
+		if err != nil {
+			return nil, nil, err
+		}
+		return nil, res, nil
+	})
+
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "vp_get_model_tree",
+		Description: "Traverse the hierarchical Visual Paradigm model repository tree, explicitly including off-diagram elements. Supports depth and node caps, model type filtering, and off_diagram_only mode.",
+		Annotations: readOnly,
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in GetModelTreeInput) (*mcp.CallToolResult, any, error) {
+		res, err := client.GetModelTree(ctx, vpclient.GetModelTreeOptions{
+			RootElementID:  in.RootElementID,
+			MaxDepth:       in.MaxDepth,
+			Types:          in.Types,
+			OffDiagramOnly: in.OffDiagramOnly,
+			MaxNodes:       in.MaxNodes,
+		})
+		if err != nil {
+			return nil, nil, err
+		}
+		return nil, res, nil
+	})
+
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "vp_find_orphan_elements",
+		Description: "Audit Visual Paradigm repository hygiene by finding model elements with zero diagram views (excluding structural sub-elements, metadata, relationships, and containers) and duplicate element names within the same package or globally.",
+		Annotations: readOnly,
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in FindOrphanElementsInput) (*mcp.CallToolResult, *vpclient.OrphanAuditResult, error) {
+		res, err := client.FindOrphanElements(ctx, vpclient.FindOrphanElementsOptions{
+			RootElementID:     in.RootElementID,
+			Types:             in.Types,
+			IncludeDuplicates: in.IncludeDuplicates,
+			DuplicateScope:    in.DuplicateScope,
+		})
+		if err != nil {
+			return nil, nil, err
+		}
+		return nil, res, nil
 	})
 
 	mcp.AddTool(server, &mcp.Tool{
@@ -674,6 +759,22 @@ func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 			LayoutType:  in.LayoutType,
 			Orientation: in.Orientation,
 		})
+		if err != nil {
+			return nil, nil, err
+		}
+		return nil, res, nil
+	})
+
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "vp_save_project",
+		Description: "Explicitly save the currently open Visual Paradigm project in place to its existing .vpp file. Fails cleanly without opening a dialog if the project has no backing file.",
+		Annotations: &mcp.ToolAnnotations{
+			ReadOnlyHint:    false,
+			DestructiveHint: boolPtr(false),
+			IdempotentHint:  true,
+		},
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, *vpclient.ProjectSaveResult, error) {
+		res, err := client.SaveProject(ctx)
 		if err != nil {
 			return nil, nil, err
 		}

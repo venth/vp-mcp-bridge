@@ -589,6 +589,128 @@ type DiagramImageExport struct {
 	SVG        string `json:"svg,omitempty"`
 }
 
+// ProjectInfo mirrors io.github.venth.vpmcp.domain.ProjectInfoDto.
+type ProjectInfo struct {
+	ProjectName         string         `json:"project_name"`
+	HasProjectFile      bool           `json:"has_project_file"`
+	ProjectFileName     string         `json:"project_file_name,omitempty"`
+	Dirty               bool           `json:"dirty"`
+	DiagramCount        int            `json:"diagram_count"`
+	DiagramCountsByType map[string]int `json:"diagram_counts_by_type"`
+	ModelElementCount   int            `json:"model_element_count"`
+	VpEdition           string         `json:"vp_edition,omitempty"`
+}
+
+// ListPackagesOptions controls query parameters for GET /packages.
+type ListPackagesOptions struct {
+	RootElementID string
+	MaxDepth      int
+}
+
+// PackageNode mirrors io.github.venth.vpmcp.domain.PackageNodeDto.
+type PackageNode struct {
+	ID                string        `json:"id"`
+	Name              string        `json:"name"`
+	ModelType         string        `json:"model_type"`
+	ParentID          string        `json:"parent_id,omitempty"`
+	ChildElementCount int           `json:"child_element_count"`
+	DiagramViewCount  int           `json:"diagram_view_count"`
+	TruncatedChildren bool          `json:"truncated_children"`
+	Children          []PackageNode `json:"children"`
+}
+
+// PackageList mirrors io.github.venth.vpmcp.domain.PackageListDto.
+type PackageList struct {
+	RootElementID string        `json:"root_element_id,omitempty"`
+	MaxDepth      int           `json:"max_depth"`
+	Truncated     bool          `json:"truncated"`
+	Packages      []PackageNode `json:"packages"`
+}
+
+// GetModelTreeOptions controls query parameters for GET /model-tree.
+type GetModelTreeOptions struct {
+	RootElementID  string
+	MaxDepth       int
+	Types          []string
+	OffDiagramOnly bool
+	MaxNodes       int
+}
+
+// ModelTreeNode mirrors io.github.venth.vpmcp.domain.ModelTreeNodeDto.
+type ModelTreeNode struct {
+	ID                string          `json:"id"`
+	Name              string          `json:"name"`
+	ModelType         string          `json:"model_type"`
+	ParentID          string          `json:"parent_id,omitempty"`
+	DiagramViewCount  int             `json:"diagram_view_count"`
+	ChildCount        int             `json:"child_count"`
+	TruncatedChildren bool            `json:"truncated_children"`
+	MatchesFilter     *bool           `json:"matches_filter,omitempty"`
+	Children          []ModelTreeNode `json:"children"`
+}
+
+// ModelTree mirrors io.github.venth.vpmcp.domain.ModelTreeDto.
+type ModelTree struct {
+	RootElementID string          `json:"root_element_id,omitempty"`
+	MaxDepth      int             `json:"max_depth"`
+	MaxNodes      int             `json:"max_nodes"`
+	ReturnedNodes int             `json:"returned_nodes"`
+	Truncated     bool            `json:"truncated"`
+	Nodes         []ModelTreeNode `json:"nodes"`
+}
+
+// FindOrphanElementsOptions controls query parameters for GET /orphans.
+type FindOrphanElementsOptions struct {
+	RootElementID     string
+	Types             []string
+	IncludeDuplicates *bool
+	DuplicateScope    string
+}
+
+// OrphanElement mirrors io.github.venth.vpmcp.domain.OrphanElementDto.
+type OrphanElement struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	ModelType   string `json:"model_type"`
+	ParentID    string `json:"parent_id,omitempty"`
+	ParentName  string `json:"parent_name,omitempty"`
+	PackagePath string `json:"package_path"`
+}
+
+// DuplicateElementRef mirrors io.github.venth.vpmcp.domain.DuplicateElementRefDto.
+type DuplicateElementRef struct {
+	ID               string `json:"id"`
+	Name             string `json:"name"`
+	ModelType        string `json:"model_type"`
+	ParentID         string `json:"parent_id,omitempty"`
+	PackagePath      string `json:"package_path"`
+	DiagramViewCount int    `json:"diagram_view_count"`
+}
+
+// DuplicateGroup mirrors io.github.venth.vpmcp.domain.DuplicateGroupDto.
+type DuplicateGroup struct {
+	Name      string                `json:"name"`
+	ModelType string                `json:"model_type"`
+	ScopeKey  string                `json:"scope_key"`
+	Elements  []DuplicateElementRef `json:"elements"`
+}
+
+// OrphanAuditResult mirrors io.github.venth.vpmcp.domain.OrphanAuditResultDto.
+type OrphanAuditResult struct {
+	ScannedCount    int               `json:"scanned_count"`
+	OrphanCount     int               `json:"orphan_count"`
+	Orphans         []OrphanElement   `json:"orphans"`
+	DuplicateGroups *[]DuplicateGroup `json:"duplicate_groups,omitempty"`
+}
+
+// ProjectSaveResult mirrors io.github.venth.vpmcp.domain.ProjectSaveResultDto.
+type ProjectSaveResult struct {
+	Saved       bool   `json:"saved"`
+	WasDirty    bool   `json:"was_dirty"`
+	Dirty       bool   `json:"dirty"`
+	ProjectName string `json:"project_name"`
+}
+
 type errorPayload struct {
 	Status  int    `json:"status"`
 	Error   string `json:"error"`
