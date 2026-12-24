@@ -52,9 +52,9 @@ This document outlines the planned evolution of `vp-mcp-bridge` after the initia
 ### Package 5: BPMN 2.0 — Events & Gateways (Write)
 - **Goal & Outcome:** Enable agents to author process triggers, lifecycle boundaries, exception handling (Boundary Events), and branching logic using typed BPMN 2.0 Events and Gateways.
 - **Scope & Deliverables:**
-  - [ ] Write support for `Event` (`start`, `intermediate`, `end`, event triggers, `interrupting`, `throwing`, and Boundary Event attachment via `attached_to_id`).
-  - [ ] Write support for `Gateway` (`exclusive`, `parallel`, `inclusive`, `event_based`, `complex`).
-  - [ ] Add headless E2E round-trip coverage (including trigger replacement without orphan sub-elements and `--read-only` exclusion).
+  - [x] Write support for `Event` (`start`, `intermediate`, `end`, event triggers, `interrupting`, `throwing`, and Boundary Event attachment via `attached_to_id`).
+  - [x] Write support for `Gateway` (`exclusive`, `parallel`, `inclusive`, `event_based`, `complex`).
+  - [x] Add headless E2E round-trip coverage (including trigger replacement without orphan sub-elements and `--read-only` exclusion).
 
 ### Package 6: BPMN 2.0 — Flows & `v0.2.0` Release Gate
 - **Goal & Outcome:** Complete end-to-end BPMN 2.0 modeling by connecting activities, events, and gateways with conditional/default sequence flows and cross-pool message flows, validated through a full create -> populate -> layout -> export workflow and release readiness checks.
