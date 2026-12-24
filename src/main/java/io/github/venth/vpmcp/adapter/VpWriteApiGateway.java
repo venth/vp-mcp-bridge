@@ -5,8 +5,12 @@ import com.vp.plugin.DiagramManager;
 import com.vp.plugin.ProjectManager;
 import com.vp.plugin.diagram.IConnectorUIModel;
 import com.vp.plugin.diagram.IDiagramElement;
+import com.vp.plugin.diagram.IDiagramTypeConstants;
 import com.vp.plugin.diagram.IDiagramUIModel;
 import com.vp.plugin.diagram.IShapeUIModel;
+import com.vp.plugin.diagram.LayoutOption$DirectedTree;
+import com.vp.plugin.diagram.LayoutOption$Hierarchical;
+import com.vp.plugin.diagram.LayoutOption$Orientation;
 import com.vp.plugin.model.IActor;
 import com.vp.plugin.model.IAssociation;
 import com.vp.plugin.model.IAttribute;
@@ -39,17 +43,24 @@ import com.vp.plugin.model.factory.IModelElementFactory;
 import io.github.venth.vpmcp.domain.AddDiagramNodeRequest;
 import io.github.venth.vpmcp.domain.AttributeDetailsDto;
 import io.github.venth.vpmcp.domain.BoundsDto;
+import io.github.venth.vpmcp.domain.CreateDiagramRequest;
 import io.github.venth.vpmcp.domain.CreateElementRequest;
 import io.github.venth.vpmcp.domain.CreateRelationshipRequest;
 import io.github.venth.vpmcp.domain.CreatedRelationshipDto;
 import io.github.venth.vpmcp.domain.DiagramElementRemovalDto;
+import io.github.venth.vpmcp.domain.DiagramLayoutResultDto;
+import io.github.venth.vpmcp.domain.DiagramSummary;
 import io.github.venth.vpmcp.domain.ElementDeletionDto;
 import io.github.venth.vpmcp.domain.ElementDetailsDto;
 import io.github.venth.vpmcp.domain.IdValidator;
+import io.github.venth.vpmcp.domain.LayoutDiagramRequest;
+import io.github.venth.vpmcp.domain.LinkSubdiagramRequest;
 import io.github.venth.vpmcp.domain.MessageDetailsDto;
 import io.github.venth.vpmcp.domain.NodeDto;
 import io.github.venth.vpmcp.domain.OperationDetailsDto;
+import io.github.venth.vpmcp.domain.SubdiagramLinkDto;
 import io.github.venth.vpmcp.domain.TaggedValueDto;
+import io.github.venth.vpmcp.domain.UpdateDiagramElementRequest;
 import io.github.venth.vpmcp.domain.UpdateElementRequest;
 import io.github.venth.vpmcp.ports.VpConflictException;
 import io.github.venth.vpmcp.ports.VpNotFoundException;
@@ -62,6 +73,7 @@ import java.util.Collections;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -92,6 +104,27 @@ public final class VpWriteApiGateway implements VpWriteGateway {
 
   private static final Set<String> ALLOWED_RELATIONSHIP_TYPES =
       Set.of("Association", "Dependency", "Generalization", "Realization", "Usage", "Message");
+
+  private static final Map<String, String> DIAGRAM_TYPE_MAP =
+      Map.ofEntries(
+          Map.entry("ClassDiagram", IDiagramTypeConstants.DIAGRAM_TYPE_CLASS_DIAGRAM),
+          Map.entry("InteractionDiagram", IDiagramTypeConstants.DIAGRAM_TYPE_INTERACTION_DIAGRAM),
+          Map.entry("UseCaseDiagram", IDiagramTypeConstants.DIAGRAM_TYPE_USE_CASE_DIAGRAM),
+          Map.entry("ComponentDiagram", IDiagramTypeConstants.DIAGRAM_TYPE_COMPONENT_DIAGRAM),
+          Map.entry("ActivityDiagram", IDiagramTypeConstants.DIAGRAM_TYPE_ACTIVITY_DIAGRAM),
+          Map.entry("StateDiagram", IDiagramTypeConstants.DIAGRAM_TYPE_STATE_DIAGRAM),
+          Map.entry("DeploymentDiagram", IDiagramTypeConstants.DIAGRAM_TYPE_DEPLOYMENT_DIAGRAM),
+          Map.entry("PackageDiagram", IDiagramTypeConstants.DIAGRAM_TYPE_PACKAGE_DIAGRAM),
+          Map.entry(
+              "CompositeStructureDiagram",
+              IDiagramTypeConstants.DIAGRAM_TYPE_COMPOSITE_STRUCTURE_DIAGRAM),
+          Map.entry(
+              "CommunicationDiagram", IDiagramTypeConstants.DIAGRAM_TYPE_COMMUNICATION_DIAGRAM),
+          Map.entry("TimingDiagram", IDiagramTypeConstants.DIAGRAM_TYPE_TIMING_DIAGRAM),
+          Map.entry(
+              "BusinessProcessDiagram",
+              IDiagramTypeConstants.DIAGRAM_TYPE_BUSINESS_PROCESS_DIAGRAM),
+          Map.entry("ERDiagram", IDiagramTypeConstants.DIAGRAM_TYPE_ER_DIAGRAM));
 
   private final EdtExecutor edtExecutor;
   private final Supplier<ProjectManager> projectManagerSupplier;
@@ -627,6 +660,263 @@ public final class VpWriteApiGateway implements VpWriteGateway {
         });
   }
 
+  @Override
+  public DiagramSummary createDiagram(CreateDiagramRequest request) {
+    if (request == null) {
+      throw new VpValidationException("Create diagram request must not be null");
+    }
+    String normalizedType = CreateDiagramRequest.normalizeDiagramType(request.getDiagramType());
+    if (!CreateDiagramRequest.isSupportedDiagramType(normalizedType)) {
+      throw new VpValidationException("Unsupported diagramType: " + request.getDiagramType());
+    }
+    String name = request.getName();
+    if (name == null || name.isBlank()) {
+      throw new VpValidationException("name is required");
+    }
+    validateOptionalName(name);
+    validateOptionalDocumentation(request.getDocumentation());
+
+    String vpDiagramType = DIAGRAM_TYPE_MAP.get(normalizedType);
+    String trimmedName = name.trim();
+
+    return edtExecutor.supply(
+        () -> {
+          IProject project = requireActiveProject();
+          DiagramManager diagramManager = requireDiagramManager();
+          return inTransaction(
+              project,
+              () -> {
+                IDiagramUIModel diagram = diagramManager.createDiagram(vpDiagramType);
+                if (diagram == null) {
+                  throw new VpConflictException(
+                      "Visual Paradigm could not create diagram of type: " + normalizedType);
+                }
+                diagram.setName(trimmedName);
+                if (request.getDocumentation() != null) {
+                  diagram.setDocumentation(request.getDocumentation());
+                  diagram.setHtmlDocumentation("");
+                }
+                return new DiagramSummary(
+                    sanitizePlain(diagram.getId()),
+                    sanitizePlain(diagram.getName()),
+                    sanitizePlain(diagram.getType()));
+              });
+        });
+  }
+
+  @Override
+  public SubdiagramLinkDto linkSubdiagram(String elementId, LinkSubdiagramRequest request) {
+    requireValidId(elementId, "elementId");
+    if (request == null) {
+      throw new VpValidationException("Link subdiagram request must not be null");
+    }
+    requireValidId(request.getDiagramId(), "diagramId");
+
+    return edtExecutor.supply(
+        () -> {
+          IProject project = requireActiveProject();
+          IModelElement element = findModelElementById(project, elementId);
+          if (element == null) {
+            throw new VpNotFoundException("Element not found: " + elementId);
+          }
+          IDiagramUIModel diagram = project.getDiagramById(request.getDiagramId());
+          if (diagram == null) {
+            throw new VpNotFoundException("Diagram not found: " + request.getDiagramId());
+          }
+          if (isSubdiagramLinked(element, diagram, request.getDiagramId())) {
+            return new SubdiagramLinkDto(
+                sanitizePlain(element.getId()),
+                sanitizePlain(diagram.getId()),
+                sanitizePlain(diagram.getName()),
+                sanitizePlain(diagram.getType()),
+                true);
+          }
+          return inTransaction(
+              project,
+              () -> {
+                element.addSubDiagram(diagram);
+                return new SubdiagramLinkDto(
+                    sanitizePlain(element.getId()),
+                    sanitizePlain(diagram.getId()),
+                    sanitizePlain(diagram.getName()),
+                    sanitizePlain(diagram.getType()),
+                    false);
+              });
+        });
+  }
+
+  @Override
+  public NodeDto updateDiagramElement(
+      String diagramId, String diagramElementId, UpdateDiagramElementRequest request) {
+    requireValidId(diagramId, "diagramId");
+    requireValidId(diagramElementId, "diagramElementId");
+    if (request == null || !request.hasAnyMutation()) {
+      throw new VpValidationException(
+          "At least one field must be provided for diagram element update");
+    }
+    if (request.getWidth() != null && request.getWidth() <= 0) {
+      throw new VpValidationException("width must be positive");
+    }
+    if (request.getHeight() != null && request.getHeight() <= 0) {
+      throw new VpValidationException("height must be positive");
+    }
+    if (request.isParentChangeRequested() && !request.isDetachToRoot()) {
+      requireValidId(request.getParentDiagramElementId(), "parentDiagramElementId");
+    }
+
+    return edtExecutor.supply(
+        () -> {
+          IProject project = requireActiveProject();
+          IDiagramUIModel diagram = project.getDiagramById(diagramId);
+          if (diagram == null) {
+            throw new VpNotFoundException("Diagram not found: " + diagramId);
+          }
+          IDiagramElement element = findDiagramElementById(diagram, diagramElementId);
+          if (element == null) {
+            throw new VpNotFoundException("Diagram element not found: " + diagramElementId);
+          }
+          if (!(element instanceof IShapeUIModel)) {
+            throw new VpConflictException(
+                "Only shape diagram elements can be updated; got: "
+                    + sanitizePlain(element.getShapeType()));
+          }
+          IShapeUIModel shape = (IShapeUIModel) element;
+
+          IShapeUIModel targetParent = null;
+          if (request.isParentChangeRequested() && !request.isDetachToRoot()) {
+            IDiagramElement rawTargetParent =
+                findDiagramElementById(diagram, request.getParentDiagramElementId());
+            if (rawTargetParent == null) {
+              throw new VpNotFoundException(
+                  "Parent diagram element not found: " + request.getParentDiagramElementId());
+            }
+            if (!(rawTargetParent instanceof IShapeUIModel)) {
+              throw new VpConflictException("Target parent must be a shape diagram element");
+            }
+            targetParent = (IShapeUIModel) rawTargetParent;
+            if (targetParent == shape
+                || diagramElementId.equals(sanitizePlain(targetParent.getId()))) {
+              throw new VpConflictException("A diagram element cannot be its own parent");
+            }
+            if (wouldCreateReparentCycle(shape, diagramElementId, targetParent)) {
+              throw new VpConflictException(
+                  "Cannot reparent diagram element into its own descendant");
+            }
+          }
+
+          boolean hasBoundsUpdate =
+              request.getX() != null
+                  || request.getY() != null
+                  || request.getWidth() != null
+                  || request.getHeight() != null;
+          IShapeUIModel resolvedTargetParent = targetParent;
+
+          return inTransaction(
+              project,
+              () -> {
+                int finalX = request.getX() != null ? request.getX() : shape.getX();
+                int finalY = request.getY() != null ? request.getY() : shape.getY();
+                int finalW = request.getWidth() != null ? request.getWidth() : shape.getWidth();
+                int finalH = request.getHeight() != null ? request.getHeight() : shape.getHeight();
+
+                if (hasBoundsUpdate) {
+                  shape.setBounds(finalX, finalY, finalW, finalH);
+                }
+
+                if (request.isParentChangeRequested()) {
+                  IDiagramElement currentParent = shape.getParent();
+                  if (request.isDetachToRoot()) {
+                    if (currentParent != null) {
+                      currentParent.removeChild(shape);
+                    }
+                  } else if (resolvedTargetParent != null) {
+                    if (currentParent != null && currentParent != resolvedTargetParent) {
+                      currentParent.removeChild(shape);
+                    }
+                    if (currentParent != resolvedTargetParent) {
+                      resolvedTargetParent.addChild(shape);
+                    }
+                  }
+                }
+
+                if (hasBoundsUpdate && request.isParentChangeRequested()) {
+                  shape.setBounds(finalX, finalY, finalW, finalH);
+                }
+
+                String expectedParentId = null;
+                if (request.isParentChangeRequested()) {
+                  expectedParentId =
+                      request.isDetachToRoot() ? "" : sanitizePlain(resolvedTargetParent.getId());
+                }
+                return buildUpdatedNodeDto(shape, finalX, finalY, finalW, finalH, expectedParentId);
+              });
+        });
+  }
+
+  @Override
+  public DiagramLayoutResultDto layoutDiagram(String diagramId, LayoutDiagramRequest request) {
+    requireValidId(diagramId, "diagramId");
+    LayoutDiagramRequest effective =
+        request != null ? request : new LayoutDiagramRequest(null, null);
+    String layoutType = effective.getLayoutType();
+    if (!LayoutDiagramRequest.isSupportedLayoutType(layoutType)) {
+      throw new VpValidationException("Unsupported layoutType: " + layoutType);
+    }
+    String orientation = effective.getOrientation();
+    if (orientation != null && !LayoutDiagramRequest.isSupportedOrientation(orientation)) {
+      throw new VpValidationException("Unsupported orientation: " + orientation);
+    }
+    if (orientation != null
+        && !("hierarchical".equals(layoutType) || "directed_tree".equals(layoutType))) {
+      throw new VpValidationException(
+          "orientation is only supported for 'hierarchical' and 'directed_tree' layout types");
+    }
+
+    return edtExecutor.supply(
+        () -> {
+          IProject project = requireActiveProject();
+          DiagramManager diagramManager = requireDiagramManager();
+          IDiagramUIModel diagram = project.getDiagramById(diagramId);
+          if (diagram == null) {
+            throw new VpNotFoundException("Diagram not found: " + diagramId);
+          }
+
+          return inTransaction(
+              project,
+              () -> {
+                if (orientation != null) {
+                  LayoutOption$Orientation vpOrientation = mapLayoutOrientation(orientation);
+                  if ("hierarchical".equals(layoutType)) {
+                    LayoutOption$Hierarchical opt = diagramManager.createHierarchicalLayoutOption();
+                    if (opt == null) {
+                      throw new VpConflictException(
+                          "Visual Paradigm could not create hierarchical layout option");
+                    }
+                    opt.setOrientation(vpOrientation);
+                    diagramManager.openAndLayoutDiagram(diagram, opt);
+                  } else {
+                    LayoutOption$DirectedTree opt = diagramManager.createDirectedTreeLayoutOption();
+                    if (opt == null) {
+                      throw new VpConflictException(
+                          "Visual Paradigm could not create directed tree layout option");
+                    }
+                    opt.setOrientation(vpOrientation);
+                    diagramManager.openAndLayoutDiagram(diagram, opt);
+                  }
+                } else if ("auto".equals(layoutType)) {
+                  diagramManager.autoLayout(diagram);
+                } else {
+                  diagramManager.layout(diagram, mapLayoutConstant(layoutType));
+                }
+
+                IDiagramElement[] elements = diagram.toDiagramElementArray();
+                int elementCount = elements != null ? elements.length : 0;
+                return new DiagramLayoutResultDto(
+                    sanitizePlain(diagram.getId()), layoutType, orientation, elementCount);
+              });
+        });
+  }
+
   private IProject requireActiveProject() {
     ProjectManager pm = projectManagerSupplier.get();
     IProject project = pm != null ? pm.getProject() : null;
@@ -1057,6 +1347,231 @@ public final class VpWriteApiGateway implements VpWriteGateway {
         Optional.empty(),
         Optional.empty(),
         classifierId);
+  }
+
+  private NodeDto buildUpdatedNodeDto(
+      IShapeUIModel shape,
+      int finalX,
+      int finalY,
+      int finalW,
+      int finalH,
+      String expectedParentId) {
+    String id = sanitizePlain(shape.getId());
+    String shapeType = sanitizePlain(shape.getShapeType());
+    IModelElement modelElement = shape.getModelElement();
+    String modelElementId = modelElement != null ? sanitizePlain(modelElement.getId()) : "";
+    String modelType = modelElement != null ? sanitizePlain(modelElement.getModelType()) : "";
+    ModelLabelResolver.ResolvedLabel resolved = modelLabelResolver.resolve(modelElement, shape);
+    String name = sanitizePlain(resolved.name());
+    Optional<String> classifierId = sanitizeOptionalPlain(resolved.classifierId());
+
+    String parentId;
+    IDiagramElement actualParent = shape.getParent();
+    if (actualParent != null) {
+      parentId = sanitizePlain(actualParent.getId());
+    } else if (expectedParentId != null) {
+      parentId = expectedParentId;
+    } else {
+      IDiagramElement groupParent = shape.getGroupParent();
+      parentId = groupParent != null ? sanitizePlain(groupParent.getId()) : "";
+    }
+
+    return new NodeDto(
+        id,
+        modelElementId,
+        name,
+        shapeType,
+        modelType,
+        parentId,
+        extractStereotypes(modelElement),
+        Optional.empty(),
+        Optional.of(new BoundsDto(finalX, finalY, finalW, finalH)),
+        Optional.empty(),
+        Optional.empty(),
+        classifierId);
+  }
+
+  private IModelElement findModelElementById(IProject project, String elementId) {
+    IModelElement direct = project.getModelElementById(elementId);
+    if (direct != null) {
+      return direct;
+    }
+    Iterator<?> iterator = project.allLevelModelElementIterator();
+    if (iterator == null) {
+      return null;
+    }
+    Set<IModelElement> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+    while (iterator.hasNext()) {
+      Object candidate = iterator.next();
+      if (candidate instanceof IModelElement) {
+        IModelElement found = findInSubtree((IModelElement) candidate, elementId, visited);
+        if (found != null) {
+          return found;
+        }
+      }
+    }
+    return null;
+  }
+
+  private IModelElement findInSubtree(
+      IModelElement current, String targetId, Set<IModelElement> visited) {
+    if (current == null || !visited.add(current)) {
+      return null;
+    }
+    if (targetId.equals(sanitizePlain(current.getId()))) {
+      return current;
+    }
+    IModelElement[] children = current.toChildArray();
+    if (children != null) {
+      for (IModelElement child : children) {
+        IModelElement found = findInSubtree(child, targetId, visited);
+        if (found != null) {
+          return found;
+        }
+      }
+    }
+    return null;
+  }
+
+  private boolean isSubdiagramLinked(
+      IModelElement element, IDiagramUIModel diagram, String diagramId) {
+    if (element.indexOfSubDiagram(diagram) >= 0) {
+      return true;
+    }
+    IDiagramUIModel[] existing = element.toSubDiagramArray();
+    if (existing != null) {
+      for (IDiagramUIModel sub : existing) {
+        if (sub != null && diagramId.equals(sanitizePlain(sub.getId()))) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  private IDiagramElement findDiagramElementById(IDiagramUIModel diagram, String targetId) {
+    IDiagramElement direct = diagram.getDiagramElementById(targetId);
+    if (direct != null) {
+      return direct;
+    }
+    IShapeUIModel[] topShapes = diagram.toShapeUIModelArray();
+    if (topShapes != null) {
+      Set<IShapeUIModel> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+      for (IShapeUIModel shape : topShapes) {
+        IShapeUIModel found = findShapeInSubtree(shape, targetId, visited);
+        if (found != null) {
+          return found;
+        }
+      }
+    }
+    return null;
+  }
+
+  private IShapeUIModel findShapeInSubtree(
+      IShapeUIModel current, String targetId, Set<IShapeUIModel> visited) {
+    if (current == null || !visited.add(current)) {
+      return null;
+    }
+    if (targetId.equals(sanitizePlain(current.getId()))) {
+      return current;
+    }
+    IShapeUIModel[] children = current.toChildArray();
+    if (children != null) {
+      for (IShapeUIModel child : children) {
+        IShapeUIModel found = findShapeInSubtree(child, targetId, visited);
+        if (found != null) {
+          return found;
+        }
+      }
+    }
+    return null;
+  }
+
+  private boolean wouldCreateReparentCycle(
+      IShapeUIModel shape, String shapeId, IShapeUIModel targetParent) {
+    Set<IDiagramElement> visitedAncestors = Collections.newSetFromMap(new IdentityHashMap<>());
+    IDiagramElement cursor = targetParent.getParent();
+    while (cursor != null && visitedAncestors.add(cursor)) {
+      if (cursor == shape || shapeId.equals(sanitizePlain(cursor.getId()))) {
+        return true;
+      }
+      if (cursor instanceof IShapeUIModel) {
+        cursor = ((IShapeUIModel) cursor).getParent();
+      } else {
+        break;
+      }
+    }
+    String targetParentId = sanitizePlain(targetParent.getId());
+    Set<IShapeUIModel> visitedDescendants = Collections.newSetFromMap(new IdentityHashMap<>());
+    return isDescendantShape(shape, targetParent, targetParentId, visitedDescendants);
+  }
+
+  private boolean isDescendantShape(
+      IShapeUIModel current, IShapeUIModel target, String targetId, Set<IShapeUIModel> visited) {
+    if (current == null || !visited.add(current)) {
+      return false;
+    }
+    IShapeUIModel[] children = current.toChildArray();
+    if (children == null) {
+      return false;
+    }
+    for (IShapeUIModel child : children) {
+      if (child == null) {
+        continue;
+      }
+      if (child == target
+          || (!targetId.isEmpty() && targetId.equals(sanitizePlain(child.getId())))) {
+        return true;
+      }
+      if (isDescendantShape(child, target, targetId, visited)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private static LayoutOption$Orientation mapLayoutOrientation(String orientation) {
+    switch (orientation) {
+      case "top_to_bottom":
+        return LayoutOption$Orientation.TopToBottom;
+      case "left_to_right":
+        return LayoutOption$Orientation.LeftToRight;
+      case "bottom_to_top":
+        return LayoutOption$Orientation.BottomToTop;
+      case "right_to_left":
+        return LayoutOption$Orientation.RightToLeft;
+      default:
+        throw new VpValidationException("Unsupported orientation: " + orientation);
+    }
+  }
+
+  private static int mapLayoutConstant(String layoutType) {
+    switch (layoutType) {
+      case "hierarchical":
+        return DiagramManager.LAYOUT_HIERARCHIC;
+      case "orthogonal":
+        return DiagramManager.LAYOUT_ORTHOGONAL;
+      case "organic":
+        return DiagramManager.LAYOUT_ORGANIC;
+      case "circular":
+        return DiagramManager.LAYOUT_CIRCULAR;
+      case "tree":
+        return DiagramManager.LAYOUT_TREE_STYLE;
+      case "compact":
+        return DiagramManager.LAYOUT_COMPACT;
+      case "balloon_tree":
+        return DiagramManager.LAYOUT_BALLOON_TREE;
+      case "compact_tree":
+        return DiagramManager.LAYOUT_COMPACT_TREE;
+      case "directed_tree":
+        return DiagramManager.LAYOUT_DIRECTED_TREE;
+      case "hv_tree":
+        return DiagramManager.LAYOUT_HORIZONTAL_VERTICAL_TREE;
+      case "smart_organic":
+        return DiagramManager.LAYOUT_SMART_ORGANIC_LAYOUT;
+      default:
+        throw new VpValidationException("Unsupported layoutType: " + layoutType);
+    }
   }
 
   private List<String> extractChildIds(IModelElement[] children) {

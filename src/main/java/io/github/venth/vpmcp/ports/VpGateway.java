@@ -1,9 +1,11 @@
 package io.github.venth.vpmcp.ports;
 
 import io.github.venth.vpmcp.domain.DiagramGraph;
+import io.github.venth.vpmcp.domain.DiagramImageExportDto;
 import io.github.venth.vpmcp.domain.DiagramSummary;
 import io.github.venth.vpmcp.domain.ElementDetailsDto;
 import io.github.venth.vpmcp.domain.ElementSearchResultDto;
+import io.github.venth.vpmcp.domain.ExportDiagramImageRequest;
 import io.github.venth.vpmcp.domain.HealthStatus;
 import java.util.List;
 import java.util.Optional;
@@ -45,4 +47,9 @@ public interface VpGateway {
 
   ElementSearchResultDto searchElements(
       String query, String modelType, String stereotype, int limit, int offset);
+
+  default Optional<DiagramImageExportDto> exportDiagramImage(
+      String diagramId, ExportDiagramImageRequest request) {
+    throw new UnsupportedOperationException("Not yet implemented");
+  }
 }

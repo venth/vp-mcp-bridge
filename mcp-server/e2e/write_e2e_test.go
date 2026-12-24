@@ -22,6 +22,10 @@ var writeToolNames = []string{
 	"vp_create_relationship",
 	"vp_remove_diagram_element",
 	"vp_delete_element",
+	"vp_create_diagram",
+	"vp_link_subdiagram",
+	"vp_update_diagram_element",
+	"vp_layout_diagram",
 }
 
 func TestWrite_ReadOnlyModeHidesWriteTools(t *testing.T) {
@@ -54,6 +58,9 @@ func TestWrite_ReadOnlyModeHidesWriteTools(t *testing.T) {
 
 	if _, found := registered["vp_health"]; !found {
 		t.Fatalf("expected vp_health to remain registered in --read-only mode")
+	}
+	if _, found := registered["vp_export_diagram_image"]; !found {
+		t.Fatalf("expected vp_export_diagram_image to remain registered in --read-only mode")
 	}
 
 	healthRes, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "vp_health"})

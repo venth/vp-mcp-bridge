@@ -1,13 +1,20 @@
 package io.github.venth.vpmcp.ports;
 
 import io.github.venth.vpmcp.domain.AddDiagramNodeRequest;
+import io.github.venth.vpmcp.domain.CreateDiagramRequest;
 import io.github.venth.vpmcp.domain.CreateElementRequest;
 import io.github.venth.vpmcp.domain.CreateRelationshipRequest;
 import io.github.venth.vpmcp.domain.CreatedRelationshipDto;
 import io.github.venth.vpmcp.domain.DiagramElementRemovalDto;
+import io.github.venth.vpmcp.domain.DiagramLayoutResultDto;
+import io.github.venth.vpmcp.domain.DiagramSummary;
 import io.github.venth.vpmcp.domain.ElementDeletionDto;
 import io.github.venth.vpmcp.domain.ElementDetailsDto;
+import io.github.venth.vpmcp.domain.LayoutDiagramRequest;
+import io.github.venth.vpmcp.domain.LinkSubdiagramRequest;
 import io.github.venth.vpmcp.domain.NodeDto;
+import io.github.venth.vpmcp.domain.SubdiagramLinkDto;
+import io.github.venth.vpmcp.domain.UpdateDiagramElementRequest;
 import io.github.venth.vpmcp.domain.UpdateElementRequest;
 
 public interface VpWriteGateway {
@@ -23,4 +30,21 @@ public interface VpWriteGateway {
   DiagramElementRemovalDto removeDiagramElement(String diagramId, String diagramElementId);
 
   ElementDeletionDto deleteElement(String elementId, boolean confirm);
+
+  default DiagramSummary createDiagram(CreateDiagramRequest request) {
+    throw new UnsupportedOperationException("Not yet implemented");
+  }
+
+  default SubdiagramLinkDto linkSubdiagram(String elementId, LinkSubdiagramRequest request) {
+    throw new UnsupportedOperationException("Not yet implemented");
+  }
+
+  default NodeDto updateDiagramElement(
+      String diagramId, String diagramElementId, UpdateDiagramElementRequest request) {
+    throw new UnsupportedOperationException("Not yet implemented");
+  }
+
+  default DiagramLayoutResultDto layoutDiagram(String diagramId, LayoutDiagramRequest request) {
+    throw new UnsupportedOperationException("Not yet implemented");
+  }
 }

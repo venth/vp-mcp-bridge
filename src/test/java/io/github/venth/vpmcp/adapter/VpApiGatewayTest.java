@@ -6,6 +6,9 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.vp.plugin.DiagramManager;
+import com.vp.plugin.ExportDiagramAsImageOption;
+import com.vp.plugin.ExportDiagramAsImageResult;
+import com.vp.plugin.ModelConvertionManager;
 import com.vp.plugin.ProjectManager;
 import com.vp.plugin.diagram.IConnectorUIModel;
 import com.vp.plugin.diagram.IDiagramElement;
@@ -35,12 +38,14 @@ import com.vp.plugin.model.property.IModelProperty;
 import io.github.venth.vpmcp.domain.AttributeDetailsDto;
 import io.github.venth.vpmcp.domain.BoundsDto;
 import io.github.venth.vpmcp.domain.DiagramGraph;
+import io.github.venth.vpmcp.domain.DiagramImageExportDto;
 import io.github.venth.vpmcp.domain.DiagramRefDto;
 import io.github.venth.vpmcp.domain.DiagramSummary;
 import io.github.venth.vpmcp.domain.EdgeDto;
 import io.github.venth.vpmcp.domain.ElementChildSummary;
 import io.github.venth.vpmcp.domain.ElementDetailsDto;
 import io.github.venth.vpmcp.domain.ElementSearchResultDto;
+import io.github.venth.vpmcp.domain.ExportDiagramImageRequest;
 import io.github.venth.vpmcp.domain.HealthStatus;
 import io.github.venth.vpmcp.domain.MessageDetailsDto;
 import io.github.venth.vpmcp.domain.ModelRelationshipDto;
@@ -48,13 +53,18 @@ import io.github.venth.vpmcp.domain.NodeDto;
 import io.github.venth.vpmcp.domain.OperationDetailsDto;
 import io.github.venth.vpmcp.domain.UseCaseDetailsDto;
 import io.github.venth.vpmcp.http.LoopbackHttpServer;
+import io.github.venth.vpmcp.ports.VpValidationException;
 import io.github.venth.vpmcp.sanitizer.TextSanitizer;
 import java.awt.Point;
+import java.io.File;
 import java.lang.reflect.Proxy;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -62,6 +72,7 @@ import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.BeforeAll;
@@ -1786,6 +1797,183 @@ class VpApiGatewayTest {
                   return oppositeEnd;
                 case "getModelElement":
                   return modelElement;
+                default:
+                  return handleObjectMethods(proxy, method.getName(), args);
+              }
+            });
+  }
+
+  @Test
+  void shouldExportDiagramAsPngAndSvgOnEdtAndCleanUpTempFiles() {
+    AtomicBoolean exportedOnEdt = new AtomicBoolean(false);
+    AtomicReference<File> capturedTempFile = new AtomicReference<>();
+    AtomicReference<ExportDiagramAsImageOption> capturedOption = new AtomicReference<>();
+    byte[] fakePngBytes = new byte[] {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A};
+    String fakeSvgContent = "<svg xmlns=\"http://www.w3.org/2000/svg\"><rect/></svg>";
+
+    IDiagramUIModel diagram =
+        new DiagramStubBuilder().id("diag-exp-1").name("Checkout").type("ClassDiagram").build();
+    IProject project =
+        new ProjectStubBuilder()
+            .onGetDiagram(id -> "diag-exp-1".equals(id) ? diagram : null)
+            .build();
+
+    ModelConvertionManager mcm =
+        (ModelConvertionManager)
+            Proxy.newProxyInstance(
+                ModelConvertionManager.class.getClassLoader(),
+                new Class<?>[] {ModelConvertionManager.class},
+                (proxy, method, args) -> {
+                  if ("exportDiagramAsImage".equals(method.getName()) && args.length == 3) {
+                    exportedOnEdt.set(SwingUtilities.isEventDispatchThread());
+                    File target = (File) args[1];
+                    ExportDiagramAsImageOption option = (ExportDiagramAsImageOption) args[2];
+                    capturedTempFile.set(target);
+                    capturedOption.set(option);
+                    if (option.getImageType() == ExportDiagramAsImageOption.IMAGE_TYPE_SVG) {
+                      Files.writeString(target.toPath(), fakeSvgContent, StandardCharsets.UTF_8);
+                      option.setResult(stubExportResult(800, 600, 0, 0));
+                    } else {
+                      Files.write(target.toPath(), fakePngBytes);
+                      option.setResult(stubExportResult(800, 600, 1600, 1200));
+                    }
+                  }
+                  return null;
+                });
+
+    VpApiGateway gateway =
+        new VpApiGateway(
+            new EdtExecutor(),
+            () -> stubProjectManager(project),
+            () -> null,
+            () -> mcm,
+            new TextSanitizer());
+
+    Optional<DiagramImageExportDto> pngOpt =
+        gateway.exportDiagramImage("diag-exp-1", new ExportDiagramImageRequest("png", 2.0));
+    assertThat(exportedOnEdt.get()).isTrue();
+    assertThat(pngOpt).isPresent();
+    DiagramImageExportDto png = pngOpt.get();
+    assertThat(png.getDiagramId()).isEqualTo("diag-exp-1");
+    assertThat(png.getFormat()).isEqualTo("png");
+    assertThat(png.getMimeType()).isEqualTo("image/png");
+    assertThat(png.getWidth()).isEqualTo(1600);
+    assertThat(png.getHeight()).isEqualTo(1200);
+    assertThat(png.getDataBase64()).isEqualTo(Base64.getEncoder().encodeToString(fakePngBytes));
+    assertThat(png.getSvg()).isNull();
+    assertThat(capturedOption.get().getImageType())
+        .isEqualTo(ExportDiagramAsImageOption.IMAGE_TYPE_PNG);
+    assertThat(capturedOption.get().getScale()).isEqualTo(2.0f);
+    assertThat(capturedTempFile.get().exists()).isFalse();
+
+    Optional<DiagramImageExportDto> svgOpt =
+        gateway.exportDiagramImage("diag-exp-1", new ExportDiagramImageRequest("svg", 1.5));
+    assertThat(svgOpt).isPresent();
+    DiagramImageExportDto svg = svgOpt.get();
+    assertThat(svg.getFormat()).isEqualTo("svg");
+    assertThat(svg.getMimeType()).isEqualTo("image/svg+xml");
+    assertThat(svg.getWidth()).isEqualTo(800);
+    assertThat(svg.getHeight()).isEqualTo(600);
+    assertThat(svg.getSvg()).isEqualTo(fakeSvgContent);
+    assertThat(svg.getDataBase64()).isNull();
+    assertThat(capturedOption.get().getImageType())
+        .isEqualTo(ExportDiagramAsImageOption.IMAGE_TYPE_SVG);
+    assertThat(capturedTempFile.get().exists()).isFalse();
+  }
+
+  @Test
+  void shouldValidateAndHandleEdgeCasesForExportDiagramImage() {
+    IDiagramUIModel diagram =
+        new DiagramStubBuilder().id("diag-empty").name("Empty").type("ClassDiagram").build();
+    IProject project =
+        new ProjectStubBuilder()
+            .onGetDiagram(id -> "diag-empty".equals(id) ? diagram : null)
+            .build();
+
+    AtomicReference<File> emptyTempFile = new AtomicReference<>();
+    ModelConvertionManager emptyMcm =
+        (ModelConvertionManager)
+            Proxy.newProxyInstance(
+                ModelConvertionManager.class.getClassLoader(),
+                new Class<?>[] {ModelConvertionManager.class},
+                (proxy, method, args) -> {
+                  if ("exportDiagramAsImage".equals(method.getName()) && args.length == 3) {
+                    emptyTempFile.set((File) args[1]);
+                  }
+                  return null;
+                });
+
+    VpApiGateway gateway =
+        new VpApiGateway(
+            new EdtExecutor(),
+            () -> stubProjectManager(project),
+            () -> null,
+            () -> emptyMcm,
+            new TextSanitizer());
+
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () -> gateway.exportDiagramImage("../bad", null))
+        .isInstanceOf(VpValidationException.class);
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () ->
+                gateway.exportDiagramImage("diag-empty", new ExportDiagramImageRequest("gif", 1.0)))
+        .isInstanceOf(VpValidationException.class);
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () ->
+                gateway.exportDiagramImage("diag-empty", new ExportDiagramImageRequest("png", 0.1)))
+        .isInstanceOf(VpValidationException.class);
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () ->
+                gateway.exportDiagramImage("diag-empty", new ExportDiagramImageRequest("png", 5.0)))
+        .isInstanceOf(VpValidationException.class);
+
+    assertThat(gateway.exportDiagramImage("missing-diag", null)).isEmpty();
+
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () -> gateway.exportDiagramImage("diag-empty", null))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("empty image export");
+    assertThat(emptyTempFile.get()).isNotNull();
+    assertThat(emptyTempFile.get().exists()).isFalse();
+
+    VpApiGateway noManagerGateway =
+        new VpApiGateway(
+            new EdtExecutor(),
+            () -> stubProjectManager(project),
+            () -> null,
+            () -> null,
+            new TextSanitizer());
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () -> noManagerGateway.exportDiagramImage("diag-empty", null))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("ModelConvertionManager is unavailable");
+
+    VpApiGateway noProjectGateway =
+        new VpApiGateway(
+            new EdtExecutor(),
+            () -> stubProjectManager(null),
+            () -> null,
+            () -> emptyMcm,
+            new TextSanitizer());
+    assertThat(noProjectGateway.exportDiagramImage("diag-empty", null)).isEmpty();
+  }
+
+  private static ExportDiagramAsImageResult stubExportResult(
+      int origW, int origH, int scaledW, int scaledH) {
+    return (ExportDiagramAsImageResult)
+        Proxy.newProxyInstance(
+            ExportDiagramAsImageResult.class.getClassLoader(),
+            new Class<?>[] {ExportDiagramAsImageResult.class},
+            (proxy, method, args) -> {
+              switch (method.getName()) {
+                case "getOriginalWidth":
+                  return origW;
+                case "getOriginalHeight":
+                  return origH;
+                case "getScaledWidth":
+                  return scaledW;
+                case "getScaledHeight":
+                  return scaledH;
                 default:
                   return handleObjectMethods(proxy, method.getName(), args);
               }

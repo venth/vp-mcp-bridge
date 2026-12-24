@@ -1172,3 +1172,432 @@ func TestClientDeleteElement(t *testing.T) {
 		}
 	})
 }
+
+func float64Ptr(v float64) *float64 { return &v }
+
+func TestClientCreateDiagram(t *testing.T) {
+	t.Run("sends POST /diagrams with documentation", func(t *testing.T) {
+		var gotMethod, gotPath, gotContentType string
+		var gotBody map[string]any
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			gotMethod = r.Method
+			gotPath = r.URL.Path
+			gotContentType = r.Header.Get("Content-Type")
+			_ = json.NewDecoder(r.Body).Decode(&gotBody)
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"id":"diag-new","name":"Checkout Flow","type":"SequenceDiagram"}`))
+		}))
+		defer srv.Close()
+
+		client, err := vpclient.NewClient(srv.URL, nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+
+		got, err := client.CreateDiagram(context.Background(), vpclient.CreateDiagramRequest{
+			DiagramType:   "SequenceDiagram",
+			Name:          "Checkout Flow",
+			Documentation: "End-to-end checkout sequence",
+		})
+		if err != nil {
+			t.Fatalf("CreateDiagram failed: %v", err)
+		}
+		if gotMethod != http.MethodPost || gotPath != "/diagrams" || gotContentType != "application/json" {
+			t.Fatalf("unexpected request: %s %s (%s)", gotMethod, gotPath, gotContentType)
+		}
+		if gotBody["diagramType"] != "SequenceDiagram" || gotBody["name"] != "Checkout Flow" || gotBody["documentation"] != "End-to-end checkout sequence" {
+			t.Fatalf("unexpected request body: %v", gotBody)
+		}
+		if got.ID != "diag-new" || got.Name != "Checkout Flow" || got.Type != "SequenceDiagram" {
+			t.Fatalf("unexpected diagram summary: %+v", got)
+		}
+	})
+
+	t.Run("omits empty documentation and translates HTTP error", func(t *testing.T) {
+		var gotBody map[string]any
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_ = json.NewDecoder(r.Body).Decode(&gotBody)
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"status":400,"error":"Bad Request","message":"Unsupported diagram type"}`))
+		}))
+		defer srv.Close()
+
+		client, err := vpclient.NewClient(srv.URL, nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+
+		_, err = client.CreateDiagram(context.Background(), vpclient.CreateDiagramRequest{
+			DiagramType: "UnknownDiagram",
+			Name:        "Test",
+		})
+		if err == nil {
+			t.Fatalf("expected error, got nil")
+		}
+		if _, hasDoc := gotBody["documentation"]; hasDoc {
+			t.Fatalf("expected documentation to be omitted when empty, got: %v", gotBody)
+		}
+		var apiErr *vpclient.APIError
+		if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusBadRequest {
+			t.Fatalf("expected 400 *APIError, got %T: %v", err, err)
+		}
+	})
+}
+
+func TestClientLinkSubdiagram(t *testing.T) {
+	t.Run("sends POST /elements/{id}/subdiagrams", func(t *testing.T) {
+		var gotMethod, gotPath string
+		var gotBody map[string]any
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			gotMethod = r.Method
+			gotPath = r.URL.EscapedPath()
+			_ = json.NewDecoder(r.Body).Decode(&gotBody)
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{
+				"elementId": "uc/1",
+				"diagramId": "diag-2",
+				"diagramName": "Checkout Flow",
+				"diagramType": "SequenceDiagram",
+				"alreadyLinked": true
+			}`))
+		}))
+		defer srv.Close()
+
+		client, err := vpclient.NewClient(srv.URL, nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+
+		got, err := client.LinkSubdiagram(context.Background(), "uc/1", vpclient.LinkSubdiagramRequest{
+			DiagramID: "diag-2",
+		})
+		if err != nil {
+			t.Fatalf("LinkSubdiagram failed: %v", err)
+		}
+		if gotMethod != http.MethodPost || gotPath != "/elements/uc%2F1/subdiagrams" {
+			t.Fatalf("unexpected request: %s %s", gotMethod, gotPath)
+		}
+		if gotBody["diagramId"] != "diag-2" {
+			t.Fatalf("unexpected request body: %v", gotBody)
+		}
+		if got.ElementID != "uc/1" || got.DiagramID != "diag-2" || got.DiagramName != "Checkout Flow" || got.DiagramType != "SequenceDiagram" || !got.AlreadyLinked {
+			t.Fatalf("unexpected subdiagram link: %+v", got)
+		}
+	})
+
+	t.Run("rejects empty element id", func(t *testing.T) {
+		client, err := vpclient.NewClient("http://127.0.0.1:19876", nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+		if _, err := client.LinkSubdiagram(context.Background(), "  ", vpclient.LinkSubdiagramRequest{DiagramID: "d-1"}); err == nil {
+			t.Fatalf("expected validation error for empty element id")
+		}
+	})
+}
+
+func TestClientUpdateDiagramElement(t *testing.T) {
+	t.Run("sends PATCH with bounds and container parentDiagramElementId", func(t *testing.T) {
+		var gotMethod, gotPath string
+		var gotBody map[string]any
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			gotMethod = r.Method
+			gotPath = r.URL.EscapedPath()
+			_ = json.NewDecoder(r.Body).Decode(&gotBody)
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{
+				"id": "shape/1",
+				"modelElementId": "elem-1",
+				"name": "Order",
+				"shapeType": "Class",
+				"modelType": "Class",
+				"parentId": "pkg-shape-1",
+				"bounds": {"x": 40, "y": 60, "width": 180, "height": 90}
+			}`))
+		}))
+		defer srv.Close()
+
+		client, err := vpclient.NewClient(srv.URL, nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+
+		got, err := client.UpdateDiagramElement(context.Background(), "diag/1", "shape/1", vpclient.UpdateDiagramElementRequest{
+			X:                      intPtr(40),
+			Y:                      intPtr(60),
+			Width:                  intPtr(180),
+			Height:                 intPtr(90),
+			ParentDiagramElementID: strPtr("pkg-shape-1"),
+		})
+		if err != nil {
+			t.Fatalf("UpdateDiagramElement failed: %v", err)
+		}
+		if gotMethod != http.MethodPatch || gotPath != "/diagrams/diag%2F1/elements/shape%2F1" {
+			t.Fatalf("unexpected request: %s %s", gotMethod, gotPath)
+		}
+		if gotBody["x"] != float64(40) || gotBody["y"] != float64(60) || gotBody["width"] != float64(180) || gotBody["height"] != float64(90) || gotBody["parentDiagramElementId"] != "pkg-shape-1" {
+			t.Fatalf("unexpected request body: %v", gotBody)
+		}
+		if got.ID != "shape/1" || got.ParentID != "pkg-shape-1" || got.Stereotypes == nil {
+			t.Fatalf("unexpected node (stereotypes must be non-nil): %+v", got)
+		}
+	})
+
+	t.Run("serializes empty string parentDiagramElementId to detach to root", func(t *testing.T) {
+		var gotBody map[string]any
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_ = json.NewDecoder(r.Body).Decode(&gotBody)
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"id":"shape-1","modelElementId":"elem-1","name":"Order","shapeType":"Class","modelType":"Class","parentId":"","stereotypes":[]}`))
+		}))
+		defer srv.Close()
+
+		client, err := vpclient.NewClient(srv.URL, nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+
+		_, err = client.UpdateDiagramElement(context.Background(), "diag-1", "shape-1", vpclient.UpdateDiagramElementRequest{
+			ParentDiagramElementID: strPtr(""),
+		})
+		if err != nil {
+			t.Fatalf("UpdateDiagramElement failed: %v", err)
+		}
+		val, present := gotBody["parentDiagramElementId"]
+		if !present || val != "" {
+			t.Fatalf("expected parentDiagramElementId=\"\" to be serialized, got present=%v val=%v (body=%v)", present, val, gotBody)
+		}
+		if _, hasX := gotBody["x"]; hasX {
+			t.Fatalf("expected nil x to be omitted, got body=%v", gotBody)
+		}
+	})
+
+	t.Run("omits parentDiagramElementId when nil", func(t *testing.T) {
+		var gotBody map[string]any
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_ = json.NewDecoder(r.Body).Decode(&gotBody)
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"id":"shape-1","modelElementId":"elem-1","name":"Order","shapeType":"Class","modelType":"Class","parentId":"pkg-1","stereotypes":[]}`))
+		}))
+		defer srv.Close()
+
+		client, err := vpclient.NewClient(srv.URL, nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+
+		_, err = client.UpdateDiagramElement(context.Background(), "diag-1", "shape-1", vpclient.UpdateDiagramElementRequest{
+			X: intPtr(10),
+		})
+		if err != nil {
+			t.Fatalf("UpdateDiagramElement failed: %v", err)
+		}
+		if _, present := gotBody["parentDiagramElementId"]; present {
+			t.Fatalf("expected nil parentDiagramElementId to be omitted, got body=%v", gotBody)
+		}
+	})
+
+	t.Run("rejects empty ids", func(t *testing.T) {
+		client, err := vpclient.NewClient("http://127.0.0.1:19876", nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+		if _, err := client.UpdateDiagramElement(context.Background(), "", "shape-1", vpclient.UpdateDiagramElementRequest{}); err == nil {
+			t.Fatalf("expected error for empty diagram id")
+		}
+		if _, err := client.UpdateDiagramElement(context.Background(), "diag-1", " ", vpclient.UpdateDiagramElementRequest{}); err == nil {
+			t.Fatalf("expected error for empty diagram element id")
+		}
+	})
+}
+
+func TestClientLayoutDiagram(t *testing.T) {
+	t.Run("sends POST /diagrams/{id}/layout with options", func(t *testing.T) {
+		var gotMethod, gotPath string
+		var gotBody map[string]any
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			gotMethod = r.Method
+			gotPath = r.URL.EscapedPath()
+			_ = json.NewDecoder(r.Body).Decode(&gotBody)
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{
+				"diagramId": "diag/1",
+				"layoutType": "hierarchical",
+				"orientation": "leftToRight",
+				"elementCount": 12
+			}`))
+		}))
+		defer srv.Close()
+
+		client, err := vpclient.NewClient(srv.URL, nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+
+		got, err := client.LayoutDiagram(context.Background(), "diag/1", vpclient.LayoutDiagramRequest{
+			LayoutType:  "hierarchical",
+			Orientation: "leftToRight",
+		})
+		if err != nil {
+			t.Fatalf("LayoutDiagram failed: %v", err)
+		}
+		if gotMethod != http.MethodPost || gotPath != "/diagrams/diag%2F1/layout" {
+			t.Fatalf("unexpected request: %s %s", gotMethod, gotPath)
+		}
+		if gotBody["layoutType"] != "hierarchical" || gotBody["orientation"] != "leftToRight" {
+			t.Fatalf("unexpected body: %v", gotBody)
+		}
+		if got.DiagramID != "diag/1" || got.LayoutType != "hierarchical" || got.Orientation != "leftToRight" || got.ElementCount != 12 {
+			t.Fatalf("unexpected layout result: %+v", got)
+		}
+	})
+
+	t.Run("omits empty layout fields", func(t *testing.T) {
+		var gotBody map[string]any
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_ = json.NewDecoder(r.Body).Decode(&gotBody)
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"diagramId":"diag-1","layoutType":"hierarchical","orientation":"topToBottom","elementCount":4}`))
+		}))
+		defer srv.Close()
+
+		client, err := vpclient.NewClient(srv.URL, nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+
+		_, err = client.LayoutDiagram(context.Background(), "diag-1", vpclient.LayoutDiagramRequest{})
+		if err != nil {
+			t.Fatalf("LayoutDiagram failed: %v", err)
+		}
+		if len(gotBody) != 0 {
+			t.Fatalf("expected empty JSON object when fields omitted, got %v", gotBody)
+		}
+	})
+
+	t.Run("rejects empty diagram id", func(t *testing.T) {
+		client, err := vpclient.NewClient("http://127.0.0.1:19876", nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+		if _, err := client.LayoutDiagram(context.Background(), " ", vpclient.LayoutDiagramRequest{}); err == nil {
+			t.Fatalf("expected validation error for empty diagram id")
+		}
+	})
+}
+
+func TestClientExportDiagramImage(t *testing.T) {
+	t.Run("exports PNG with format and scale query params", func(t *testing.T) {
+		var gotMethod, gotPath, gotQuery string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			gotMethod = r.Method
+			gotPath = r.URL.EscapedPath()
+			gotQuery = r.URL.RawQuery
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{
+				"diagramId": "diag/1",
+				"format": "png",
+				"mimeType": "image/png",
+				"width": 800,
+				"height": 600,
+				"dataBase64": "iVBORw0KGgo="
+			}`))
+		}))
+		defer srv.Close()
+
+		client, err := vpclient.NewClient(srv.URL, nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+
+		got, err := client.ExportDiagramImage(context.Background(), "diag/1", vpclient.ExportDiagramImageOptions{
+			Format: "png",
+			Scale:  float64Ptr(1.5),
+		})
+		if err != nil {
+			t.Fatalf("ExportDiagramImage failed: %v", err)
+		}
+		if gotMethod != http.MethodGet || gotPath != "/diagrams/diag%2F1/export" || gotQuery != "format=png&scale=1.5" {
+			t.Fatalf("unexpected request: %s %s?%s", gotMethod, gotPath, gotQuery)
+		}
+		if got.DiagramID != "diag/1" || got.Format != "png" || got.MimeType != "image/png" || got.DataBase64 != "iVBORw0KGgo=" {
+			t.Fatalf("unexpected export response: %+v", got)
+		}
+		if got.Width == nil || *got.Width != 800 || got.Height == nil || *got.Height != 600 {
+			t.Fatalf("unexpected dimensions: width=%v height=%v", got.Width, got.Height)
+		}
+	})
+
+	t.Run("exports SVG and omits nil scale", func(t *testing.T) {
+		var gotQuery string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			gotQuery = r.URL.RawQuery
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{
+				"diagramId": "diag-1",
+				"format": "svg",
+				"mimeType": "image/svg+xml",
+				"svg": "<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>"
+			}`))
+		}))
+		defer srv.Close()
+
+		client, err := vpclient.NewClient(srv.URL, nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+
+		got, err := client.ExportDiagramImage(context.Background(), "diag-1", vpclient.ExportDiagramImageOptions{
+			Format: "svg",
+		})
+		if err != nil {
+			t.Fatalf("ExportDiagramImage failed: %v", err)
+		}
+		if gotQuery != "format=svg" {
+			t.Fatalf("got query %q, want %q", gotQuery, "format=svg")
+		}
+		if got.Format != "svg" || !strings.Contains(got.SVG, "<svg") {
+			t.Fatalf("unexpected SVG export: %+v", got)
+		}
+	})
+
+	t.Run("omits empty query options and translates HTTP error", func(t *testing.T) {
+		var gotQuery string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			gotQuery = r.URL.RawQuery
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"status":404,"error":"Not Found","message":"Diagram not found"}`))
+		}))
+		defer srv.Close()
+
+		client, err := vpclient.NewClient(srv.URL, nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+
+		_, err = client.ExportDiagramImage(context.Background(), "missing", vpclient.ExportDiagramImageOptions{})
+		if err == nil {
+			t.Fatalf("expected error, got nil")
+		}
+		if gotQuery != "" {
+			t.Fatalf("expected empty query, got %q", gotQuery)
+		}
+		var apiErr *vpclient.APIError
+		if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusNotFound {
+			t.Fatalf("expected 404 *APIError, got %T: %v", err, err)
+		}
+	})
+
+	t.Run("rejects empty diagram id", func(t *testing.T) {
+		client, err := vpclient.NewClient("http://127.0.0.1:19876", nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+		if _, err := client.ExportDiagramImage(context.Background(), " ", vpclient.ExportDiagramImageOptions{}); err == nil {
+			t.Fatalf("expected validation error for empty diagram id")
+		}
+	})
+}

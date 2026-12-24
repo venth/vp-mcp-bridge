@@ -71,3 +71,37 @@ All future milestones preserve the core invariants established in `v0.1.0`:
 * **Safety First:** Loopback-only transport, explicit `--read-only` mode, and confirmation safeguards for destructive model operations.
 * **Headless E2E Verification:** Every new modeling capability ships with unit tests and automated headless E2E coverage against public test fixtures.
 
+## v0.2.0 — Autonomous Diagramming, Rich UML & BPMN 2.0
+
+**Milestone Goal:** Evolve `vp-mcp-bridge` from basic read/write inspection into an autonomous modeling bridge capable of creating and laying out new diagrams, visually inspecting results, authoring detailed UML contracts and sequence interactions, and reading/writing full BPMN 2.0 business processes—all verified end-to-end in headless mode.
+
+### Package 1: Diagram Lifecycle, Layout & Visual Feedback
+- **Goal & Outcome:** Agents are no longer limited to editing pre-existing canvases. They can spin up new diagrams from scratch, wire hierarchical subdiagrams, control element geometry and container nesting, apply Visual Paradigm's native auto-layout, and visually inspect diagrams as PNG or SVG (including in `--read-only` mode). This also establishes self-contained diagram creation for headless E2E tests.
+- **Scope & MCP Tools:**
+  - [ ] `vp_create_diagram` (Write) — create new diagrams of supported VP diagram types.
+  - [ ] `vp_link_subdiagram` (Write) — attach an existing diagram as a subdiagram of a model element.
+  - [ ] `vp_update_diagram_element` (Write) — update visual bounds (`x`, `y`, `width`, `height`) and container parenting (`parentDiagramElementId`).
+  - [ ] `vp_layout_diagram` (Write) — run Visual Paradigm's auto-layout with supported layout options.
+  - [ ] `vp_export_diagram_image` (Read-Only) — export diagrams to PNG (MCP `ImageContent`) or SVG without writing to arbitrary local filesystem paths.
+
+### Package 2: Rich UML Modeling (Class & Sequence Diagrams)
+- **Goal & Outcome:** Move beyond bare element stubs to semantically complete UML models. Agents can author full class contracts (visibility, typed attributes, operation signatures, parameters, multiplicity) and cohesive sequence diagrams where lifelines reference actual classifiers, control flow is structured with combined fragments, and messages bind to concrete operations.
+- **Scope & MCP Tools:**
+  - [ ] Structured `Attribute` and `Operation` write support (visibility, types, parameters, multiplicity) across UML element creation and update tools.
+  - [ ] `Base Classifier` binding for `ILifeLine` elements on Sequence Diagrams.
+  - [ ] `CombinedFragment` modeling (`alt`, `opt`, `loop`, operands, and guard conditions).
+  - [ ] Binding `IMessage` connectors directly to target `IOperation` definitions.
+
+### Package 3: BPMN 2.0 — Full Read Support & Process Structure
+- **Goal & Outcome:** Give agents full comprehension of existing BPMN 2.0 diagrams and the ability to construct the organizational backbone of a business process—participants, swimlanes, typed activities, and hierarchical subprocesses backed by subdiagrams.
+- **Scope & MCP Tools:**
+  - [ ] Extend `vp_get_diagram` and `vp_get_element` read serialization to cover all 8 core BPMN 2.0 constructs (`Pool`, `Lane`, `Task`, `SubProcess`, `Event`, `Gateway`, `SequenceFlow`, `MessageFlow`).
+  - [ ] Write support for BPMN containers and activities: `Pool`, `Lane`, `Task` (with BPMN task types), and `SubProcess` (nested elements and subdiagram linking).
+
+### Package 4: BPMN 2.0 — Flow Logic & Release Gate
+- **Goal & Outcome:** Enable complete, logically consistent end-to-end process modeling—connecting activities with typed events, branching gateways, conditional/default sequence flows, and cross-pool message flows, validated through an automated create → populate → layout → export workflow.
+- **Scope & MCP Tools:**
+  - [ ] Write support for `Event` (Start, Intermediate, End + event triggers) and `Gateway` (supported BPMN gateway types).
+  - [ ] Write support for `SequenceFlow` (condition expressions, default flow flag) and `MessageFlow` (cross-pool communication).
+  - [ ] Full headless E2E BPMN scenario (create → populate → layout → export) in `mcp-server/e2e/`.
+  - [ ] Release gate: update `CHANGELOG.md`, `README.md`, and `docs/vp-18-quirks.md`, and verify all Maven, Go, and headless E2E quality gates.

@@ -25,7 +25,8 @@ const (
 	// EnvBridgeURL is the environment variable overriding the plugin base URL.
 	EnvBridgeURL = "VP_BRIDGE_URL"
 
-	maxErrorBodyBytes = 64 * 1024
+	maxErrorBodyBytes  = 64 * 1024
+	maxExportBodyBytes = 16 * 1024 * 1024
 )
 
 // APIError represents a non-2xx HTTP response returned by the Visual Paradigm plugin.
@@ -334,6 +335,90 @@ func (c *Client) DeleteElement(ctx context.Context, elementID string, confirm bo
 	return &out, nil
 }
 
+// CreateDiagram calls POST /diagrams.
+func (c *Client) CreateDiagram(ctx context.Context, req CreateDiagramRequest) (*DiagramSummary, error) {
+	var out DiagramSummary
+	if err := c.doJSON(ctx, http.MethodPost, "/diagrams", nil, req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// LinkSubdiagram calls POST /elements/{id}/subdiagrams.
+func (c *Client) LinkSubdiagram(ctx context.Context, elementID string, req LinkSubdiagramRequest) (*SubdiagramLink, error) {
+	id := strings.TrimSpace(elementID)
+	if id == "" {
+		return nil, errors.New("element_id must not be empty")
+	}
+
+	var out SubdiagramLink
+	path := "/elements/" + url.PathEscape(id) + "/subdiagrams"
+	if err := c.doJSON(ctx, http.MethodPost, path, nil, req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// UpdateDiagramElement calls PATCH /diagrams/{diagramId}/elements/{shapeId}.
+func (c *Client) UpdateDiagramElement(ctx context.Context, diagramID, diagramElementID string, req UpdateDiagramElementRequest) (*Node, error) {
+	dID := strings.TrimSpace(diagramID)
+	if dID == "" {
+		return nil, errors.New("diagram_id must not be empty")
+	}
+	sID := strings.TrimSpace(diagramElementID)
+	if sID == "" {
+		return nil, errors.New("diagram_element_id must not be empty")
+	}
+
+	var out Node
+	path := "/diagrams/" + url.PathEscape(dID) + "/elements/" + url.PathEscape(sID)
+	if err := c.doJSON(ctx, http.MethodPatch, path, nil, req, &out); err != nil {
+		return nil, err
+	}
+	if out.Stereotypes == nil {
+		out.Stereotypes = []string{}
+	}
+	return &out, nil
+}
+
+// LayoutDiagram calls POST /diagrams/{id}/layout.
+func (c *Client) LayoutDiagram(ctx context.Context, diagramID string, req LayoutDiagramRequest) (*DiagramLayoutResult, error) {
+	id := strings.TrimSpace(diagramID)
+	if id == "" {
+		return nil, errors.New("diagram_id must not be empty")
+	}
+
+	var out DiagramLayoutResult
+	path := "/diagrams/" + url.PathEscape(id) + "/layout"
+	if err := c.doJSON(ctx, http.MethodPost, path, nil, req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ExportDiagramImage calls GET /diagrams/{id}/export with optional format and scale parameters.
+func (c *Client) ExportDiagramImage(ctx context.Context, diagramID string, opts ExportDiagramImageOptions) (*DiagramImageExport, error) {
+	id := strings.TrimSpace(diagramID)
+	if id == "" {
+		return nil, errors.New("diagram_id must not be empty")
+	}
+
+	query := url.Values{}
+	if format := strings.TrimSpace(opts.Format); format != "" {
+		query.Set("format", format)
+	}
+	if opts.Scale != nil {
+		query.Set("scale", strconv.FormatFloat(*opts.Scale, 'f', -1, 64))
+	}
+
+	var out DiagramImageExport
+	path := "/diagrams/" + url.PathEscape(id) + "/export"
+	if err := c.doJSONWithLimit(ctx, http.MethodGet, path, query, nil, &out, maxExportBodyBytes); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 func normalizeElementDetails(out *ElementDetails) {
 	if out.ChildIDs == nil {
 		out.ChildIDs = []string{}
@@ -353,6 +438,10 @@ func (c *Client) getJSON(ctx context.Context, path string, query url.Values, tar
 }
 
 func (c *Client) doJSON(ctx context.Context, method, path string, query url.Values, reqBody any, target any) error {
+	return c.doJSONWithLimit(ctx, method, path, query, reqBody, target, 0)
+}
+
+func (c *Client) doJSONWithLimit(ctx context.Context, method, path string, query url.Values, reqBody any, target any, maxResponseBytes int64) error {
 	endpoint := c.baseURL + path
 	if len(query) > 0 {
 		endpoint += "?" + query.Encode()
@@ -393,7 +482,18 @@ func (c *Client) doJSON(ctx context.Context, method, path string, query url.Valu
 	}
 
 	if target != nil {
-		if err := json.NewDecoder(resp.Body).Decode(target); err != nil {
+		if maxResponseBytes > 0 {
+			body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
+			if err != nil {
+				return fmt.Errorf("read response from %s: %w", path, err)
+			}
+			if int64(len(body)) > maxResponseBytes {
+				return fmt.Errorf("response from %s exceeds maximum allowed size of %d bytes", path, maxResponseBytes)
+			}
+			if err := json.Unmarshal(body, target); err != nil {
+				return fmt.Errorf("decode response from %s: %w", path, err)
+			}
+		} else if err := json.NewDecoder(resp.Body).Decode(target); err != nil {
 			return fmt.Errorf("decode response from %s: %w", path, err)
 		}
 	}

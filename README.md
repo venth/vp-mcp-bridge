@@ -34,6 +34,7 @@ Visual Paradigm Open API (active project repository & diagrams)
 | `vp_get_diagram` | Read the semantic graph of a specific diagram by `diagram_id`. For `InteractionDiagram`, edges are sorted chronologically from top to bottom. Supports optional `include_bounds` and `include_docs`. |
 | `vp_get_element` | Read full details of a model element by `element_id` (name, `modelType`, `parentId`, `childIds`, stereotypes, cleaned documentation, semantic operation/attribute/message details, and by default resolved children, model relationships, where-used diagrams, sub-diagrams, tagged values, and use case scenarios/flows). |
 | `vp_search_elements` | Search model elements across the entire project repository without opening diagrams. Supports `q` (name substring), `model_type`, `stereotype`, `limit` (`1–200`, default `50`), and `offset` pagination. |
+| `vp_export_diagram_image` | Export a diagram (`diagram_id`) as a visual image (`format`: `png` default or `svg`; optional `scale`: `0.25–4.0`, default `1.0`) for multimodal visual inspection without writing to arbitrary local paths. Returns MCP `ImageContent` (`image/png`) for PNG or SVG markup text for SVG. Remains available in `--read-only` mode. |
 
 ### Write Tools
 
@@ -41,6 +42,10 @@ Write tools mutate the currently open Visual Paradigm project inside a Visual Pa
 
 | Tool | Description |
 | --- | --- |
+| `vp_create_diagram` | Create a new diagram canvas (`diagram_type`, `name`, optional `documentation`) in the active project so agents can author diagrams from scratch. Supports `ClassDiagram`, `InteractionDiagram` (alias `SequenceDiagram`), `UseCaseDiagram`, `ComponentDiagram`, `ActivityDiagram`, `StateDiagram`, `DeploymentDiagram`, `PackageDiagram`, `CompositeStructureDiagram`, `CommunicationDiagram`, `TimingDiagram`, `BusinessProcessDiagram` (alias `BPMNDiagram`), and `ERDiagram`. |
+| `vp_link_subdiagram` | Attach an existing diagram (`diagram_id`) as a drill-down sub-diagram of a model element (`element_id`). Safe and idempotent if already linked (`alreadyLinked: true`). |
+| `vp_update_diagram_element` | Move, resize, or reparent a visual shape (`diagram_id`, `diagram_element_id`) by setting any combination of `x`, `y`, `width`, `height` and/or `parent_diagram_element_id` (omit to leave parent unchanged, pass `""` to detach to diagram root, or pass a container shape ID to nest inside a container). |
+| `vp_layout_diagram` | Run Visual Paradigm's native auto-layout on a diagram (`diagram_id`) with optional `layout_type` (`auto` default, `hierarchical`, `orthogonal`, `organic`, `circular`, `tree`, `compact`, `balloon_tree`, `compact_tree`, `directed_tree`, `hv_tree`, `smart_organic`) and optional `orientation` (`top_to_bottom`, `left_to_right`, `bottom_to_top`, `right_to_left` for `hierarchical` and `directed_tree`). |
 | `vp_update_element` | Update an existing model element's `name`, `documentation` (pass `""` to clear), stereotypes (`add_stereotypes`, `remove_stereotypes`), or tagged values (`set_tagged_values`, `remove_tagged_values`). |
 | `vp_create_element` | Create a new model element (`Package`, `Class`, `Interface`, `Actor`, `UseCase`, `Component`, `Attribute`, `Operation`, `InteractionLifeLine`, `NOTE`) with optional `name`, `parent_id`, `documentation`, and `stereotypes`. |
 | `vp_add_node_to_diagram` | Place an existing model element as a visual shape/node on a diagram (`diagram_id`, `model_element_id`), with optional `x`, `y`, `width`, `height` bounds (auto-placed when omitted). |

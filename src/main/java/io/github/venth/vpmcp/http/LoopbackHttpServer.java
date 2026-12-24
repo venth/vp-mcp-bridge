@@ -2,10 +2,12 @@ package io.github.venth.vpmcp.http;
 
 import com.google.gson.Gson;
 import io.github.venth.vpmcp.domain.DiagramGraph;
+import io.github.venth.vpmcp.domain.DiagramImageExportDto;
 import io.github.venth.vpmcp.domain.DiagramSummary;
 import io.github.venth.vpmcp.domain.ElementDetailsDto;
 import io.github.venth.vpmcp.domain.ElementSearchResultDto;
 import io.github.venth.vpmcp.domain.ErrorResponse;
+import io.github.venth.vpmcp.domain.ExportDiagramImageRequest;
 import io.github.venth.vpmcp.domain.HealthStatus;
 import io.github.venth.vpmcp.domain.IdValidator;
 import io.github.venth.vpmcp.ports.VpConflictException;
@@ -359,11 +361,30 @@ public final class LoopbackHttpServer implements AutoCloseable {
       }
 
       if ("/diagrams".equals(request.rawPath)) {
-        if (!requireGet(socket, in, out, request.method, "/diagrams")) {
+        if ("GET".equals(request.method)) {
+          List<DiagramSummary> diagrams = gateway.listDiagrams();
+          writeJsonResponse(socket, in, out, 200, "OK", diagrams, Collections.emptyMap());
           return;
         }
-        List<DiagramSummary> diagrams = gateway.listDiagrams();
-        writeJsonResponse(socket, in, out, 200, "OK", diagrams, Collections.emptyMap());
+        if (writeHandler != null && "POST".equals(request.method)) {
+          String body = readRequestBody(in, request);
+          WriteRequestHandler.WriteResponse res = writeHandler.handleCreateDiagram(body);
+          writeJsonResponse(
+              socket, in, out, res.status, res.reasonPhrase, res.payload, Collections.emptyMap());
+          return;
+        }
+        if (writeHandler != null) {
+          writeErrorResponse(
+              socket,
+              in,
+              out,
+              405,
+              "Method Not Allowed",
+              "Only GET, POST are supported for /diagrams",
+              Collections.singletonMap("Allow", "GET, POST"));
+          return;
+        }
+        requireGet(socket, in, out, request.method, "/diagrams");
         return;
       }
 
@@ -421,8 +442,35 @@ public final class LoopbackHttpServer implements AutoCloseable {
           writeJsonResponse(socket, in, out, 200, "OK", diagram.get(), Collections.emptyMap());
           return;
         }
+        String[] parts = rawSegment.split("/", -1);
+        if (parts.length == 2 && "export".equals(parts[1])) {
+          if (!requireGet(socket, in, out, request.method, "/diagrams/{id}/export")) {
+            return;
+          }
+          String diagramId = decodePercentComponent(parts[0]);
+          if (!IdValidator.isValid(diagramId)) {
+            throw new BadRequestException("Invalid diagram identifier");
+          }
+          Map<String, String> queryParams = parseQueryParams(request.rawQuery);
+          String format = queryParams.get("format");
+          Double scale = parseOptionalDoubleParam(queryParams, "scale");
+          Optional<DiagramImageExportDto> exported =
+              gateway.exportDiagramImage(diagramId, new ExportDiagramImageRequest(format, scale));
+          if (exported.isEmpty()) {
+            writeErrorResponse(
+                socket,
+                in,
+                out,
+                404,
+                "Not Found",
+                "Diagram not found: " + diagramId,
+                Collections.emptyMap());
+            return;
+          }
+          writeJsonResponse(socket, in, out, 200, "OK", exported.get(), Collections.emptyMap());
+          return;
+        }
         if (writeHandler != null) {
-          String[] parts = rawSegment.split("/", -1);
           if (parts.length == 2 && "nodes".equals(parts[1])) {
             if (!requireMethod(socket, in, out, request.method, "POST", "/diagrams/{id}/nodes")) {
               return;
@@ -435,22 +483,56 @@ public final class LoopbackHttpServer implements AutoCloseable {
                 socket, in, out, res.status, res.reasonPhrase, res.payload, Collections.emptyMap());
             return;
           }
-          if (parts.length == 3 && "elements".equals(parts[1])) {
-            if (!requireMethod(
-                socket,
-                in,
-                out,
-                request.method,
-                "DELETE",
-                "/diagrams/{diagramId}/elements/{shapeId}")) {
+          if (parts.length == 2 && "layout".equals(parts[1])) {
+            if (!requireMethod(socket, in, out, request.method, "POST", "/diagrams/{id}/layout")) {
               return;
             }
             String diagramId = decodePercentComponent(parts[0]);
-            String shapeId = decodePercentComponent(parts[2]);
+            String body = readRequestBody(in, request);
             WriteRequestHandler.WriteResponse res =
-                writeHandler.handleRemoveDiagramElement(diagramId, shapeId);
+                writeHandler.handleLayoutDiagram(diagramId, body);
             writeJsonResponse(
                 socket, in, out, res.status, res.reasonPhrase, res.payload, Collections.emptyMap());
+            return;
+          }
+          if (parts.length == 3 && "elements".equals(parts[1])) {
+            String diagramId = decodePercentComponent(parts[0]);
+            String shapeId = decodePercentComponent(parts[2]);
+            if ("PATCH".equals(request.method)) {
+              String body = readRequestBody(in, request);
+              WriteRequestHandler.WriteResponse res =
+                  writeHandler.handleUpdateDiagramElement(diagramId, shapeId, body);
+              writeJsonResponse(
+                  socket,
+                  in,
+                  out,
+                  res.status,
+                  res.reasonPhrase,
+                  res.payload,
+                  Collections.emptyMap());
+              return;
+            }
+            if ("DELETE".equals(request.method)) {
+              WriteRequestHandler.WriteResponse res =
+                  writeHandler.handleRemoveDiagramElement(diagramId, shapeId);
+              writeJsonResponse(
+                  socket,
+                  in,
+                  out,
+                  res.status,
+                  res.reasonPhrase,
+                  res.payload,
+                  Collections.emptyMap());
+              return;
+            }
+            writeErrorResponse(
+                socket,
+                in,
+                out,
+                405,
+                "Method Not Allowed",
+                "Only PATCH, DELETE are supported for /diagrams/{diagramId}/elements/{shapeId}",
+                Collections.singletonMap("Allow", "PATCH, DELETE"));
             return;
           }
         }
@@ -565,6 +647,22 @@ public final class LoopbackHttpServer implements AutoCloseable {
           }
           requireGet(socket, in, out, request.method, "/elements/{id}");
           return;
+        }
+        if (writeHandler != null) {
+          String[] parts = rawSegment.split("/", -1);
+          if (parts.length == 2 && "subdiagrams".equals(parts[1])) {
+            if (!requireMethod(
+                socket, in, out, request.method, "POST", "/elements/{id}/subdiagrams")) {
+              return;
+            }
+            String elementId = decodePercentComponent(parts[0]);
+            String body = readRequestBody(in, request);
+            WriteRequestHandler.WriteResponse res =
+                writeHandler.handleLinkSubdiagram(elementId, body);
+            writeJsonResponse(
+                socket, in, out, res.status, res.reasonPhrase, res.payload, Collections.emptyMap());
+            return;
+          }
         }
       }
 
@@ -728,6 +826,26 @@ public final class LoopbackHttpServer implements AutoCloseable {
     if (parsed < min || parsed > max) {
       throw new BadRequestException(
           "Query parameter '" + paramName + "' must be between " + min + " and " + max);
+    }
+    return parsed;
+  }
+
+  private static Double parseOptionalDoubleParam(
+      Map<String, String> queryParams, String paramName) {
+    String rawValue = queryParams.get(paramName);
+    if (rawValue == null || rawValue.isEmpty()) {
+      return null;
+    }
+    double parsed;
+    try {
+      parsed = Double.parseDouble(rawValue);
+    } catch (NumberFormatException e) {
+      throw new BadRequestException(
+          "Invalid decimal value for query parameter '" + paramName + "'");
+    }
+    if (!Double.isFinite(parsed)) {
+      throw new BadRequestException(
+          "Invalid decimal value for query parameter '" + paramName + "'");
     }
     return parsed;
   }

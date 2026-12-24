@@ -6,18 +6,24 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import io.github.venth.vpmcp.domain.AddDiagramNodeRequest;
 import io.github.venth.vpmcp.domain.BoundsDto;
+import io.github.venth.vpmcp.domain.CreateDiagramRequest;
 import io.github.venth.vpmcp.domain.CreateElementRequest;
 import io.github.venth.vpmcp.domain.CreateRelationshipRequest;
 import io.github.venth.vpmcp.domain.CreatedRelationshipDto;
 import io.github.venth.vpmcp.domain.DiagramElementRemovalDto;
 import io.github.venth.vpmcp.domain.DiagramGraph;
+import io.github.venth.vpmcp.domain.DiagramLayoutResultDto;
 import io.github.venth.vpmcp.domain.DiagramSummary;
 import io.github.venth.vpmcp.domain.ElementDeletionDto;
 import io.github.venth.vpmcp.domain.ElementDetailsDto;
 import io.github.venth.vpmcp.domain.ElementSearchResultDto;
 import io.github.venth.vpmcp.domain.HealthStatus;
+import io.github.venth.vpmcp.domain.LayoutDiagramRequest;
+import io.github.venth.vpmcp.domain.LinkSubdiagramRequest;
 import io.github.venth.vpmcp.domain.NodeDto;
+import io.github.venth.vpmcp.domain.SubdiagramLinkDto;
 import io.github.venth.vpmcp.domain.TaggedValueDto;
+import io.github.venth.vpmcp.domain.UpdateDiagramElementRequest;
 import io.github.venth.vpmcp.domain.UpdateElementRequest;
 import io.github.venth.vpmcp.ports.VpConflictException;
 import io.github.venth.vpmcp.ports.VpGateway;
@@ -415,6 +421,191 @@ class WriteRequestHandlerTest {
             HttpResponse.BodyHandlers.ofString());
     assertThat(postElementById.statusCode()).isEqualTo(405);
     assertThat(postElementById.headers().firstValue("Allow")).hasValue("GET, PATCH, DELETE");
+  }
+
+  @Test
+  void shouldHandleCreateDiagramLinkSubdiagramUpdateDiagramElementAndLayoutEndpoints()
+      throws Exception {
+    AtomicReference<CreateDiagramRequest> capturedCreateDiag = new AtomicReference<>();
+    AtomicReference<LinkSubdiagramRequest> capturedLinkSub = new AtomicReference<>();
+    AtomicReference<UpdateDiagramElementRequest> capturedUpdateElem = new AtomicReference<>();
+    AtomicReference<LayoutDiagramRequest> capturedLayout = new AtomicReference<>();
+
+    VpWriteGateway writeGateway =
+        new StubWriteGateway() {
+          @Override
+          public DiagramSummary createDiagram(CreateDiagramRequest request) {
+            capturedCreateDiag.set(request);
+            return new DiagramSummary("diag-new", request.getName(), "ClassDiagram");
+          }
+
+          @Override
+          public SubdiagramLinkDto linkSubdiagram(String elementId, LinkSubdiagramRequest request) {
+            capturedLinkSub.set(request);
+            return new SubdiagramLinkDto(
+                elementId, request.getDiagramId(), "Sub", "InteractionDiagram", false);
+          }
+
+          @Override
+          public NodeDto updateDiagramElement(
+              String diagramId, String diagramElementId, UpdateDiagramElementRequest request) {
+            capturedUpdateElem.set(request);
+            return new NodeDto(
+                diagramElementId,
+                "el-1",
+                "Order",
+                "Class",
+                "Class",
+                request.isDetachToRoot() ? "" : String.valueOf(request.getParentDiagramElementId()),
+                List.of(),
+                Optional.empty(),
+                Optional.of(new BoundsDto(10, 20, 140, 60)));
+          }
+
+          @Override
+          public DiagramLayoutResultDto layoutDiagram(
+              String diagramId, LayoutDiagramRequest request) {
+            capturedLayout.set(request);
+            return new DiagramLayoutResultDto(
+                diagramId, request.getLayoutType(), request.getOrientation(), 4);
+          }
+        };
+
+    startServer(writeGateway);
+
+    // 1. POST /diagrams -> 201 Created, PUT /diagrams -> 405 Allow: GET, POST
+    HttpResponse<String> createDiagResp =
+        httpClient.send(
+            HttpRequest.newBuilder(uri("/diagrams"))
+                .POST(
+                    HttpRequest.BodyPublishers.ofString(
+                        "{\"diagramType\":\"ClassDiagram\",\"name\":\"Domain\",\"documentation\":\"Core\"}"))
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertThat(createDiagResp.statusCode()).isEqualTo(201);
+    assertThat(capturedCreateDiag.get())
+        .isEqualTo(new CreateDiagramRequest("ClassDiagram", "Domain", "Core"));
+
+    HttpResponse<String> putDiagResp =
+        httpClient.send(
+            HttpRequest.newBuilder(uri("/diagrams"))
+                .PUT(HttpRequest.BodyPublishers.noBody())
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertThat(putDiagResp.statusCode()).isEqualTo(405);
+    assertThat(putDiagResp.headers().firstValue("Allow")).hasValue("GET, POST");
+
+    // 2. POST /elements/{id}/subdiagrams -> 200 OK
+    HttpResponse<String> linkResp =
+        httpClient.send(
+            HttpRequest.newBuilder(uri("/elements/el-1/subdiagrams"))
+                .POST(HttpRequest.BodyPublishers.ofString("{\"diagramId\":\"diag-sub\"}"))
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertThat(linkResp.statusCode()).isEqualTo(200);
+    assertThat(capturedLinkSub.get()).isEqualTo(new LinkSubdiagramRequest("diag-sub"));
+    assertThat(
+            JsonParser.parseString(linkResp.body())
+                .getAsJsonObject()
+                .get("alreadyLinked")
+                .getAsBoolean())
+        .isFalse();
+
+    // 3. PATCH /diagrams/{diagramId}/elements/{shapeId} (attach, detach null, detach "",
+    // bounds-only, invalid)
+    HttpResponse<String> patchAttach =
+        httpClient.send(
+            HttpRequest.newBuilder(uri("/diagrams/diag-1/elements/sh-1"))
+                .method(
+                    "PATCH",
+                    HttpRequest.BodyPublishers.ofString(
+                        "{\"x\":10,\"y\":20,\"parentDiagramElementId\":\"sh-pkg\"}"))
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertThat(patchAttach.statusCode()).isEqualTo(200);
+    assertThat(capturedUpdateElem.get().isParentChangeRequested()).isTrue();
+    assertThat(capturedUpdateElem.get().isDetachToRoot()).isFalse();
+    assertThat(capturedUpdateElem.get().getParentDiagramElementId()).isEqualTo("sh-pkg");
+
+    HttpResponse<String> patchDetachNull =
+        httpClient.send(
+            HttpRequest.newBuilder(uri("/diagrams/diag-1/elements/sh-1"))
+                .method(
+                    "PATCH",
+                    HttpRequest.BodyPublishers.ofString("{\"parentDiagramElementId\":null}"))
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertThat(patchDetachNull.statusCode()).isEqualTo(200);
+    assertThat(capturedUpdateElem.get().isParentChangeRequested()).isTrue();
+    assertThat(capturedUpdateElem.get().isDetachToRoot()).isTrue();
+
+    HttpResponse<String> patchDetachEmpty =
+        httpClient.send(
+            HttpRequest.newBuilder(uri("/diagrams/diag-1/elements/sh-1"))
+                .method(
+                    "PATCH",
+                    HttpRequest.BodyPublishers.ofString("{\"parentDiagramElementId\":\"\"}"))
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertThat(patchDetachEmpty.statusCode()).isEqualTo(200);
+    assertThat(capturedUpdateElem.get().isParentChangeRequested()).isTrue();
+    assertThat(capturedUpdateElem.get().isDetachToRoot()).isTrue();
+
+    HttpResponse<String> patchBoundsOnly =
+        httpClient.send(
+            HttpRequest.newBuilder(uri("/diagrams/diag-1/elements/sh-1"))
+                .method("PATCH", HttpRequest.BodyPublishers.ofString("{\"width\":200}"))
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertThat(patchBoundsOnly.statusCode()).isEqualTo(200);
+    assertThat(capturedUpdateElem.get().isParentChangeRequested()).isFalse();
+
+    HttpResponse<String> patchBadParentType =
+        httpClient.send(
+            HttpRequest.newBuilder(uri("/diagrams/diag-1/elements/sh-1"))
+                .method(
+                    "PATCH",
+                    HttpRequest.BodyPublishers.ofString("{\"parentDiagramElementId\":123}"))
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertThat(patchBadParentType.statusCode()).isEqualTo(400);
+
+    HttpResponse<String> postDiagramElem =
+        httpClient.send(
+            HttpRequest.newBuilder(uri("/diagrams/diag-1/elements/sh-1"))
+                .POST(HttpRequest.BodyPublishers.ofString("{}"))
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertThat(postDiagramElem.statusCode()).isEqualTo(405);
+    assertThat(postDiagramElem.headers().firstValue("Allow")).hasValue("PATCH, DELETE");
+
+    // 4. POST /diagrams/{id}/layout (empty body defaults to auto, explicit body passes options)
+    HttpResponse<String> layoutEmpty =
+        httpClient.send(
+            HttpRequest.newBuilder(uri("/diagrams/diag-1/layout"))
+                .POST(HttpRequest.BodyPublishers.noBody())
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertThat(layoutEmpty.statusCode()).isEqualTo(200);
+    assertThat(capturedLayout.get()).isEqualTo(new LayoutDiagramRequest(null, null));
+
+    HttpResponse<String> layoutExplicit =
+        httpClient.send(
+            HttpRequest.newBuilder(uri("/diagrams/diag-1/layout"))
+                .POST(
+                    HttpRequest.BodyPublishers.ofString(
+                        "{\"layoutType\":\"hierarchical\",\"orientation\":\"left_to_right\"}"))
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertThat(layoutExplicit.statusCode()).isEqualTo(200);
+    assertThat(capturedLayout.get())
+        .isEqualTo(new LayoutDiagramRequest("hierarchical", "left_to_right"));
+    assertThat(
+            JsonParser.parseString(layoutExplicit.body())
+                .getAsJsonObject()
+                .get("elementCount")
+                .getAsInt())
+        .isEqualTo(4);
   }
 
   private void startServer(VpWriteGateway writeGateway) throws Exception {

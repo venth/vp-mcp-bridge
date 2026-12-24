@@ -348,6 +348,67 @@ type ElementDeletion struct {
 	RemovedDiagramViewCount int    `json:"removedDiagramViewCount"`
 }
 
+// CreateDiagramRequest is the JSON request body for POST /diagrams.
+type CreateDiagramRequest struct {
+	DiagramType   string `json:"diagramType"`
+	Name          string `json:"name"`
+	Documentation string `json:"documentation,omitempty"`
+}
+
+// LinkSubdiagramRequest is the JSON request body for POST /elements/{id}/subdiagrams.
+type LinkSubdiagramRequest struct {
+	DiagramID string `json:"diagramId"`
+}
+
+// SubdiagramLink mirrors the JSON response for POST /elements/{id}/subdiagrams.
+type SubdiagramLink struct {
+	ElementID     string `json:"elementId"`
+	DiagramID     string `json:"diagramId"`
+	DiagramName   string `json:"diagramName"`
+	DiagramType   string `json:"diagramType"`
+	AlreadyLinked bool   `json:"alreadyLinked"`
+}
+
+// UpdateDiagramElementRequest is the JSON request body for PATCH /diagrams/{diagramId}/elements/{shapeId}.
+type UpdateDiagramElementRequest struct {
+	X                      *int    `json:"x,omitempty"`
+	Y                      *int    `json:"y,omitempty"`
+	Width                  *int    `json:"width,omitempty"`
+	Height                 *int    `json:"height,omitempty"`
+	ParentDiagramElementID *string `json:"parentDiagramElementId,omitempty"`
+}
+
+// LayoutDiagramRequest is the JSON request body for POST /diagrams/{id}/layout.
+type LayoutDiagramRequest struct {
+	LayoutType  string `json:"layoutType,omitempty"`
+	Orientation string `json:"orientation,omitempty"`
+}
+
+// DiagramLayoutResult mirrors the JSON response for POST /diagrams/{id}/layout.
+type DiagramLayoutResult struct {
+	DiagramID    string `json:"diagramId"`
+	LayoutType   string `json:"layoutType"`
+	Orientation  string `json:"orientation"`
+	ElementCount int    `json:"elementCount"`
+}
+
+// ExportDiagramImageOptions controls query parameters for GET /diagrams/{id}/export.
+type ExportDiagramImageOptions struct {
+	Format string
+	Scale  *float64
+}
+
+// DiagramImageExport mirrors the JSON response for GET /diagrams/{id}/export.
+type DiagramImageExport struct {
+	DiagramID  string `json:"diagramId"`
+	Format     string `json:"format"`
+	MimeType   string `json:"mimeType"`
+	Width      *int   `json:"width,omitempty"`
+	Height     *int   `json:"height,omitempty"`
+	DataBase64 string `json:"dataBase64,omitempty"`
+	SVG        string `json:"svg,omitempty"`
+}
+
 type errorPayload struct {
 	Status  int    `json:"status"`
 	Error   string `json:"error"`

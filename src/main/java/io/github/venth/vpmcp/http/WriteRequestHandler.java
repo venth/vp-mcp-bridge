@@ -7,14 +7,21 @@ import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import com.google.gson.JsonSyntaxException;
 import io.github.venth.vpmcp.domain.AddDiagramNodeRequest;
+import io.github.venth.vpmcp.domain.CreateDiagramRequest;
 import io.github.venth.vpmcp.domain.CreateElementRequest;
 import io.github.venth.vpmcp.domain.CreateRelationshipRequest;
 import io.github.venth.vpmcp.domain.CreatedRelationshipDto;
 import io.github.venth.vpmcp.domain.DiagramElementRemovalDto;
+import io.github.venth.vpmcp.domain.DiagramLayoutResultDto;
+import io.github.venth.vpmcp.domain.DiagramSummary;
 import io.github.venth.vpmcp.domain.ElementDeletionDto;
 import io.github.venth.vpmcp.domain.ElementDetailsDto;
 import io.github.venth.vpmcp.domain.IdValidator;
+import io.github.venth.vpmcp.domain.LayoutDiagramRequest;
+import io.github.venth.vpmcp.domain.LinkSubdiagramRequest;
 import io.github.venth.vpmcp.domain.NodeDto;
+import io.github.venth.vpmcp.domain.SubdiagramLinkDto;
+import io.github.venth.vpmcp.domain.UpdateDiagramElementRequest;
 import io.github.venth.vpmcp.domain.UpdateElementRequest;
 import io.github.venth.vpmcp.ports.VpValidationException;
 import io.github.venth.vpmcp.ports.VpWriteGateway;
@@ -133,6 +140,81 @@ final class WriteRequestHandler {
     }
     ElementDeletionDto deletion = writeGateway.deleteElement(elementId, confirm);
     return new WriteResponse(200, "OK", deletion);
+  }
+
+  WriteResponse handleCreateDiagram(String body) {
+    JsonObject json = parseJsonObject(body);
+    String diagramType = readOptionalString(json, "diagramType");
+    String name = readOptionalString(json, "name");
+    String documentation = readOptionalString(json, "documentation");
+
+    DiagramSummary created =
+        writeGateway.createDiagram(new CreateDiagramRequest(diagramType, name, documentation));
+    return new WriteResponse(201, "Created", created);
+  }
+
+  WriteResponse handleLinkSubdiagram(String elementId, String body) {
+    if (!IdValidator.isValid(elementId)) {
+      throw new VpValidationException("Invalid element identifier");
+    }
+    JsonObject json = parseJsonObject(body);
+    String diagramId = readOptionalString(json, "diagramId");
+
+    SubdiagramLinkDto linked =
+        writeGateway.linkSubdiagram(elementId, new LinkSubdiagramRequest(diagramId));
+    return new WriteResponse(200, "OK", linked);
+  }
+
+  WriteResponse handleUpdateDiagramElement(String diagramId, String shapeId, String body) {
+    if (!IdValidator.isValid(diagramId)) {
+      throw new VpValidationException("Invalid diagram identifier");
+    }
+    if (!IdValidator.isValid(shapeId)) {
+      throw new VpValidationException("Invalid diagram element identifier");
+    }
+    JsonObject json = parseJsonObject(body);
+    Integer x = readOptionalInteger(json, "x");
+    Integer y = readOptionalInteger(json, "y");
+    Integer width = readOptionalInteger(json, "width");
+    Integer height = readOptionalInteger(json, "height");
+
+    boolean parentChangeRequested = json.has("parentDiagramElementId");
+    String parentDiagramElementId = null;
+    if (parentChangeRequested) {
+      JsonElement parentElem = json.get("parentDiagramElementId");
+      if (!parentElem.isJsonNull()) {
+        if (!parentElem.isJsonPrimitive() || !parentElem.getAsJsonPrimitive().isString()) {
+          throw new VpValidationException(
+              "Field 'parentDiagramElementId' must be a string or null");
+        }
+        parentDiagramElementId = parentElem.getAsString();
+      }
+    }
+
+    NodeDto updated =
+        writeGateway.updateDiagramElement(
+            diagramId,
+            shapeId,
+            new UpdateDiagramElementRequest(
+                x, y, width, height, parentChangeRequested, parentDiagramElementId));
+    return new WriteResponse(200, "OK", updated);
+  }
+
+  WriteResponse handleLayoutDiagram(String diagramId, String body) {
+    if (!IdValidator.isValid(diagramId)) {
+      throw new VpValidationException("Invalid diagram identifier");
+    }
+    LayoutDiagramRequest layoutRequest;
+    if (body == null || body.isBlank()) {
+      layoutRequest = new LayoutDiagramRequest(null, null);
+    } else {
+      JsonObject json = parseJsonObject(body);
+      String layoutType = readOptionalString(json, "layoutType");
+      String orientation = readOptionalString(json, "orientation");
+      layoutRequest = new LayoutDiagramRequest(layoutType, orientation);
+    }
+    DiagramLayoutResultDto result = writeGateway.layoutDiagram(diagramId, layoutRequest);
+    return new WriteResponse(200, "OK", result);
   }
 
   private static JsonObject parseJsonObject(String body) {

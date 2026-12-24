@@ -2,6 +2,9 @@ package io.github.venth.vpmcp.adapter;
 
 import com.vp.plugin.ApplicationManager;
 import com.vp.plugin.DiagramManager;
+import com.vp.plugin.ExportDiagramAsImageOption;
+import com.vp.plugin.ExportDiagramAsImageResult;
+import com.vp.plugin.ModelConvertionManager;
 import com.vp.plugin.ProjectManager;
 import com.vp.plugin.diagram.IBaseDiagramElement;
 import com.vp.plugin.diagram.IConnectorUIModel;
@@ -22,13 +25,16 @@ import com.vp.plugin.model.IStereotype;
 import io.github.venth.vpmcp.domain.AttributeDetailsDto;
 import io.github.venth.vpmcp.domain.BoundsDto;
 import io.github.venth.vpmcp.domain.DiagramGraph;
+import io.github.venth.vpmcp.domain.DiagramImageExportDto;
 import io.github.venth.vpmcp.domain.DiagramRefDto;
 import io.github.venth.vpmcp.domain.DiagramSummary;
 import io.github.venth.vpmcp.domain.EdgeDto;
 import io.github.venth.vpmcp.domain.ElementChildSummary;
 import io.github.venth.vpmcp.domain.ElementDetailsDto;
 import io.github.venth.vpmcp.domain.ElementSearchResultDto;
+import io.github.venth.vpmcp.domain.ExportDiagramImageRequest;
 import io.github.venth.vpmcp.domain.HealthStatus;
+import io.github.venth.vpmcp.domain.IdValidator;
 import io.github.venth.vpmcp.domain.MessageDetailsDto;
 import io.github.venth.vpmcp.domain.ModelRelationshipDto;
 import io.github.venth.vpmcp.domain.NodeDto;
@@ -36,9 +42,16 @@ import io.github.venth.vpmcp.domain.OperationDetailsDto;
 import io.github.venth.vpmcp.domain.TaggedValueDto;
 import io.github.venth.vpmcp.domain.UseCaseDetailsDto;
 import io.github.venth.vpmcp.ports.VpGateway;
+import io.github.venth.vpmcp.ports.VpValidationException;
 import io.github.venth.vpmcp.sanitizer.TextSanitizer;
 import java.awt.Point;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -63,6 +76,7 @@ public final class VpApiGateway implements VpGateway {
   private final EdtExecutor edtExecutor;
   private final Supplier<ProjectManager> projectManagerSupplier;
   private final Supplier<DiagramManager> diagramManagerSupplier;
+  private final Supplier<ModelConvertionManager> modelConvertionManagerSupplier;
   private final TextSanitizer textSanitizer;
   private final ModelLabelResolver modelLabelResolver;
   private final SemanticDetailExtractor semanticDetailExtractor;
@@ -80,6 +94,10 @@ public final class VpApiGateway implements VpGateway {
           ApplicationManager appManager = ApplicationManager.instance();
           return appManager != null ? appManager.getDiagramManager() : null;
         },
+        () -> {
+          ApplicationManager appManager = ApplicationManager.instance();
+          return appManager != null ? appManager.getModelConvertionManager() : null;
+        },
         new TextSanitizer());
   }
 
@@ -87,7 +105,7 @@ public final class VpApiGateway implements VpGateway {
       EdtExecutor edtExecutor,
       Supplier<ProjectManager> projectManagerSupplier,
       TextSanitizer textSanitizer) {
-    this(edtExecutor, projectManagerSupplier, () -> null, textSanitizer);
+    this(edtExecutor, projectManagerSupplier, () -> null, () -> null, textSanitizer);
   }
 
   VpApiGateway(
@@ -95,11 +113,23 @@ public final class VpApiGateway implements VpGateway {
       Supplier<ProjectManager> projectManagerSupplier,
       Supplier<DiagramManager> diagramManagerSupplier,
       TextSanitizer textSanitizer) {
+    this(edtExecutor, projectManagerSupplier, diagramManagerSupplier, () -> null, textSanitizer);
+  }
+
+  VpApiGateway(
+      EdtExecutor edtExecutor,
+      Supplier<ProjectManager> projectManagerSupplier,
+      Supplier<DiagramManager> diagramManagerSupplier,
+      Supplier<ModelConvertionManager> modelConvertionManagerSupplier,
+      TextSanitizer textSanitizer) {
     this.edtExecutor = Objects.requireNonNull(edtExecutor, "edtExecutor must not be null");
     this.projectManagerSupplier =
         Objects.requireNonNull(projectManagerSupplier, "projectManagerSupplier must not be null");
     this.diagramManagerSupplier =
         Objects.requireNonNull(diagramManagerSupplier, "diagramManagerSupplier must not be null");
+    this.modelConvertionManagerSupplier =
+        Objects.requireNonNull(
+            modelConvertionManagerSupplier, "modelConvertionManagerSupplier must not be null");
     this.textSanitizer = Objects.requireNonNull(textSanitizer, "textSanitizer must not be null");
     this.modelLabelResolver = new ModelLabelResolver();
     this.semanticDetailExtractor = new SemanticDetailExtractor(this.textSanitizer);
@@ -311,6 +341,93 @@ public final class VpApiGateway implements VpGateway {
           IProject project = resolveActiveProject();
           return repositorySearchService.search(
               project, query, modelType, stereotype, limit, offset);
+        });
+  }
+
+  @Override
+  public Optional<DiagramImageExportDto> exportDiagramImage(
+      String diagramId, ExportDiagramImageRequest request) {
+    if (!IdValidator.isValid(diagramId)) {
+      throw new VpValidationException("Invalid diagramId");
+    }
+    ExportDiagramImageRequest effective =
+        request != null ? request : new ExportDiagramImageRequest(null, null);
+    String format = effective.getFormat();
+    if (!ExportDiagramImageRequest.isSupportedFormat(format)) {
+      throw new VpValidationException("Unsupported export format: " + format);
+    }
+    double scale = effective.getEffectiveScale();
+    if (!ExportDiagramImageRequest.isValidScale(scale)) {
+      throw new VpValidationException(
+          "scale must be between "
+              + ExportDiagramImageRequest.MIN_SCALE
+              + " and "
+              + ExportDiagramImageRequest.MAX_SCALE);
+    }
+
+    return edtExecutor.supply(
+        () -> {
+          IProject project = resolveActiveProject();
+          if (project == null) {
+            return Optional.empty();
+          }
+          IDiagramUIModel diagram = project.getDiagramById(diagramId);
+          if (diagram == null) {
+            return Optional.empty();
+          }
+          ModelConvertionManager modelConvertionManager = modelConvertionManagerSupplier.get();
+          if (modelConvertionManager == null) {
+            throw new IllegalStateException(
+                "Visual Paradigm ModelConvertionManager is unavailable");
+          }
+          int imageType =
+              ExportDiagramImageRequest.FORMAT_SVG.equals(format)
+                  ? ExportDiagramAsImageOption.IMAGE_TYPE_SVG
+                  : ExportDiagramAsImageOption.IMAGE_TYPE_PNG;
+          ExportDiagramAsImageOption option = new ExportDiagramAsImageOption(imageType);
+          option.setScale((float) scale);
+
+          Path tempFile = null;
+          try {
+            tempFile = Files.createTempFile("vp-mcp-export-", "." + format);
+            modelConvertionManager.exportDiagramAsImage(diagram, tempFile.toFile(), option);
+            byte[] bytes = Files.readAllBytes(tempFile);
+            if (bytes.length == 0) {
+              throw new IllegalStateException(
+                  "Visual Paradigm produced an empty image export for diagram " + diagramId);
+            }
+            Integer width = null;
+            Integer height = null;
+            ExportDiagramAsImageResult result = option.getResult();
+            if (result != null) {
+              if (result.getScaledWidth() > 0 && result.getScaledHeight() > 0) {
+                width = result.getScaledWidth();
+                height = result.getScaledHeight();
+              } else if (result.getOriginalWidth() > 0 && result.getOriginalHeight() > 0) {
+                width = result.getOriginalWidth();
+                height = result.getOriginalHeight();
+              }
+            }
+            String safeDiagramId = sanitizePlain(diagram.getId());
+            if (ExportDiagramImageRequest.FORMAT_SVG.equals(format)) {
+              return Optional.of(
+                  DiagramImageExportDto.svg(
+                      safeDiagramId, width, height, new String(bytes, StandardCharsets.UTF_8)));
+            }
+            return Optional.of(
+                DiagramImageExportDto.png(
+                    safeDiagramId, width, height, Base64.getEncoder().encodeToString(bytes)));
+          } catch (IOException e) {
+            throw new UncheckedIOException("Failed to export diagram image for " + diagramId, e);
+          } finally {
+            if (tempFile != null) {
+              try {
+                Files.deleteIfExists(tempFile);
+              } catch (IOException ignored) {
+                // Best-effort temp file cleanup
+              }
+            }
+          }
         });
   }
 

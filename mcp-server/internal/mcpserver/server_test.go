@@ -1,7 +1,9 @@
 package mcpserver_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"net"
 	"net/http"
@@ -74,12 +76,13 @@ func TestServerRegistersReadOnlyTools(t *testing.T) {
 	}
 
 	expected := map[string]bool{
-		"vp_health":             false,
-		"vp_list_diagrams":      false,
-		"vp_get_active_diagram": false,
-		"vp_get_diagram":        false,
-		"vp_get_element":        false,
-		"vp_search_elements":    false,
+		"vp_health":               false,
+		"vp_list_diagrams":        false,
+		"vp_get_active_diagram":   false,
+		"vp_get_diagram":          false,
+		"vp_get_element":          false,
+		"vp_search_elements":      false,
+		"vp_export_diagram_image": false,
 	}
 
 	descriptions := make(map[string]string, len(expected))
@@ -143,6 +146,10 @@ func TestServerRegistersWriteToolsByDefault(t *testing.T) {
 		"vp_create_relationship":    {destructive: false, idempotent: false},
 		"vp_remove_diagram_element": {destructive: false, idempotent: true},
 		"vp_delete_element":         {destructive: true, idempotent: true},
+		"vp_create_diagram":         {destructive: false, idempotent: false},
+		"vp_link_subdiagram":        {destructive: false, idempotent: true},
+		"vp_update_diagram_element": {destructive: false, idempotent: true},
+		"vp_layout_diagram":         {destructive: false, idempotent: true},
 	}
 
 	seenWrite := make(map[string]bool, len(expectedWrite))
@@ -175,8 +182,8 @@ func TestServerRegistersWriteToolsByDefault(t *testing.T) {
 			t.Errorf("expected write tool %q to be registered", name)
 		}
 	}
-	if len(listRes.Tools) != 12 {
-		t.Errorf("got %d total tools, want 12 (6 read + 6 write)", len(listRes.Tools))
+	if len(listRes.Tools) != 17 {
+		t.Errorf("got %d total tools, want 17 (7 read + 10 write)", len(listRes.Tools))
 	}
 }
 
@@ -211,11 +218,22 @@ func TestServerReadOnlyModeBlocksWriteToolsAndAllowsReadTools(t *testing.T) {
 		"vp_create_relationship":    true,
 		"vp_remove_diagram_element": true,
 		"vp_delete_element":         true,
+		"vp_create_diagram":         true,
+		"vp_link_subdiagram":        true,
+		"vp_update_diagram_element": true,
+		"vp_layout_diagram":         true,
 	}
+	sawExport := false
 	for _, tool := range listRes.Tools {
 		if writeTools[tool.Name] {
 			t.Fatalf("write tool %q must not be registered in read-only mode", tool.Name)
 		}
+		if tool.Name == "vp_export_diagram_image" {
+			sawExport = true
+		}
+	}
+	if !sawExport {
+		t.Fatalf("read-only tool vp_export_diagram_image must be registered in read-only mode")
 	}
 
 	// Read tool vp_health still works.
@@ -770,6 +788,58 @@ func TestServerWriteToolsEndToEnd(t *testing.T) {
 				"id":"elem-2","name":"PaymentGateway","modelType":"Class","deleted":true,
 				"removedChildCount":0,"removedDiagramCount":1,"removedDiagramViewCount":1
 			}`))
+		case r.Method == http.MethodPost && r.URL.Path == "/diagrams":
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if body["diagramType"] != "SequenceDiagram" || body["name"] != "Checkout Flow" {
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = w.Write([]byte(`{"status":400,"error":"Bad Request","message":"unexpected create diagram body"}`))
+				return
+			}
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"id":"diag-2","name":"Checkout Flow","type":"SequenceDiagram"}`))
+		case r.Method == http.MethodPost && r.URL.Path == "/elements/elem-1/subdiagrams":
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if body["diagramId"] != "diag-2" {
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = w.Write([]byte(`{"status":400,"error":"Bad Request","message":"unexpected link subdiagram body"}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{
+				"elementId":"elem-1","diagramId":"diag-2","diagramName":"Checkout Flow",
+				"diagramType":"SequenceDiagram","alreadyLinked":false
+			}`))
+		case r.Method == http.MethodPatch && r.URL.Path == "/diagrams/diag-1/elements/shape-2":
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			parentID := ""
+			if v, ok := body["parentDiagramElementId"]; ok {
+				if s, ok := v.(string); ok {
+					parentID = s
+				}
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"id":             "shape-2",
+				"modelElementId": "elem-2",
+				"name":           "PaymentGateway",
+				"shapeType":      "Class",
+				"modelType":      "Class",
+				"parentId":       parentID,
+				"stereotypes":    []string{},
+				"bounds":         map[string]any{"x": 200, "y": 240, "width": 180, "height": 90},
+			})
+		case r.Method == http.MethodPost && r.URL.Path == "/diagrams/diag-1/layout":
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if body["layoutType"] != "hierarchical" || body["orientation"] != "leftToRight" {
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = w.Write([]byte(`{"status":400,"error":"Bad Request","message":"unexpected layout body"}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{
+				"diagramId":"diag-1","layoutType":"hierarchical","orientation":"leftToRight","elementCount":6
+			}`))
 		default:
 			w.WriteHeader(http.StatusNotFound)
 			_, _ = w.Write([]byte(`{"status":404,"error":"Not Found","message":"Not found"}`))
@@ -935,6 +1005,277 @@ func TestServerWriteToolsEndToEnd(t *testing.T) {
 		}
 		if !out.Deleted || out.RemovedDiagramCount != 1 {
 			t.Fatalf("unexpected output: %+v", out)
+		}
+	})
+
+	t.Run("vp_create_diagram", func(t *testing.T) {
+		res, err := session.CallTool(ctx, &mcp.CallToolParams{
+			Name: "vp_create_diagram",
+			Arguments: map[string]any{
+				"diagram_type":  "SequenceDiagram",
+				"name":          "Checkout Flow",
+				"documentation": "Checkout sequence",
+			},
+		})
+		if err != nil || res.IsError {
+			t.Fatalf("vp_create_diagram failed: err=%v res=%v", err, res)
+		}
+		var out vpclient.DiagramSummary
+		if err := json.Unmarshal([]byte(extractText(t, res)), &out); err != nil {
+			t.Fatalf("unmarshal failed: %v", err)
+		}
+		if out.ID != "diag-2" || out.Name != "Checkout Flow" || out.Type != "SequenceDiagram" {
+			t.Fatalf("unexpected output: %+v", out)
+		}
+	})
+
+	t.Run("vp_link_subdiagram", func(t *testing.T) {
+		res, err := session.CallTool(ctx, &mcp.CallToolParams{
+			Name: "vp_link_subdiagram",
+			Arguments: map[string]any{
+				"element_id": "elem-1",
+				"diagram_id": "diag-2",
+			},
+		})
+		if err != nil || res.IsError {
+			t.Fatalf("vp_link_subdiagram failed: err=%v res=%v", err, res)
+		}
+		var out vpclient.SubdiagramLink
+		if err := json.Unmarshal([]byte(extractText(t, res)), &out); err != nil {
+			t.Fatalf("unmarshal failed: %v", err)
+		}
+		if out.ElementID != "elem-1" || out.DiagramID != "diag-2" || out.DiagramName != "Checkout Flow" || out.AlreadyLinked {
+			t.Fatalf("unexpected output: %+v", out)
+		}
+	})
+
+	t.Run("vp_update_diagram_element reparent and detach", func(t *testing.T) {
+		res, err := session.CallTool(ctx, &mcp.CallToolParams{
+			Name: "vp_update_diagram_element",
+			Arguments: map[string]any{
+				"diagram_id":                "diag-1",
+				"diagram_element_id":        "shape-2",
+				"x":                         200,
+				"y":                         240,
+				"width":                     180,
+				"height":                    90,
+				"parent_diagram_element_id": "pkg-shape-1",
+			},
+		})
+		if err != nil || res.IsError {
+			t.Fatalf("vp_update_diagram_element reparent failed: err=%v res=%v", err, res)
+		}
+		var out vpclient.Node
+		if err := json.Unmarshal([]byte(extractText(t, res)), &out); err != nil {
+			t.Fatalf("unmarshal failed: %v", err)
+		}
+		if out.ID != "shape-2" || out.ParentID != "pkg-shape-1" || out.Bounds == nil || out.Bounds.X != 200 {
+			t.Fatalf("unexpected reparent output: %+v", out)
+		}
+
+		resDetach, err := session.CallTool(ctx, &mcp.CallToolParams{
+			Name: "vp_update_diagram_element",
+			Arguments: map[string]any{
+				"diagram_id":                "diag-1",
+				"diagram_element_id":        "shape-2",
+				"parent_diagram_element_id": "",
+			},
+		})
+		if err != nil || resDetach.IsError {
+			t.Fatalf("vp_update_diagram_element detach failed: err=%v res=%v", err, resDetach)
+		}
+		var detached vpclient.Node
+		if err := json.Unmarshal([]byte(extractText(t, resDetach)), &detached); err != nil {
+			t.Fatalf("unmarshal failed: %v", err)
+		}
+		if detached.ParentID != "" {
+			t.Fatalf("expected empty parentId after detach, got %q", detached.ParentID)
+		}
+	})
+
+	t.Run("vp_layout_diagram", func(t *testing.T) {
+		res, err := session.CallTool(ctx, &mcp.CallToolParams{
+			Name: "vp_layout_diagram",
+			Arguments: map[string]any{
+				"diagram_id":  "diag-1",
+				"layout_type": "hierarchical",
+				"orientation": "leftToRight",
+			},
+		})
+		if err != nil || res.IsError {
+			t.Fatalf("vp_layout_diagram failed: err=%v res=%v", err, res)
+		}
+		var out vpclient.DiagramLayoutResult
+		if err := json.Unmarshal([]byte(extractText(t, res)), &out); err != nil {
+			t.Fatalf("unmarshal failed: %v", err)
+		}
+		if out.DiagramID != "diag-1" || out.LayoutType != "hierarchical" || out.Orientation != "leftToRight" || out.ElementCount != 6 {
+			t.Fatalf("unexpected output: %+v", out)
+		}
+	})
+}
+
+func TestServerExportDiagramImageEndToEnd(t *testing.T) {
+	pngMagic := []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0x00, 0x00, 0x00, 0x0d}
+	pngBase64 := base64.StdEncoding.EncodeToString(pngMagic)
+
+	var lastExportQuery string
+	httpSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		lastExportQuery = r.URL.RawQuery
+		switch r.URL.Path {
+		case "/diagrams/d1/export":
+			switch r.URL.Query().Get("format") {
+			case "svg":
+				_, _ = w.Write([]byte(`{
+					"diagramId": "d1",
+					"format": "svg",
+					"mimeType": "image/svg+xml",
+					"svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100\" height=\"50\"></svg>"
+				}`))
+			default:
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"diagramId":  "d1",
+					"format":     "png",
+					"mimeType":   "image/png",
+					"width":      800,
+					"height":     600,
+					"dataBase64": pngBase64,
+				})
+			}
+		case "/diagrams/d-nodims/export":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"diagramId":  "d-nodims",
+				"format":     "png",
+				"mimeType":   "image/png",
+				"dataBase64": pngBase64,
+			})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"status":404,"error":"Not Found","message":"Diagram not found"}`))
+		}
+	}))
+	defer httpSrv.Close()
+
+	vpClient, err := vpclient.NewClient(httpSrv.URL, nil)
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+
+	// Verify export works in read-only mode as well.
+	session, cleanup := connectInMemoryWithOptions(t, vpClient, mcpserver.Options{ReadOnly: true})
+	defer cleanup()
+	ctx := context.Background()
+
+	t.Run("PNG export returns ImageContent with raw PNG bytes and TextContent summary", func(t *testing.T) {
+		res, err := session.CallTool(ctx, &mcp.CallToolParams{
+			Name: "vp_export_diagram_image",
+			Arguments: map[string]any{
+				"diagram_id": "d1",
+				"scale":      1.5,
+			},
+		})
+		if err != nil {
+			t.Fatalf("CallTool vp_export_diagram_image failed: %v", err)
+		}
+		if res.IsError {
+			t.Fatalf("unexpected tool error: %+v", res.Content)
+		}
+		if lastExportQuery != "format=png&scale=1.5" {
+			t.Fatalf("got query %q, want %q", lastExportQuery, "format=png&scale=1.5")
+		}
+		if len(res.Content) != 2 {
+			t.Fatalf("got %d content items, want 2 (ImageContent + TextContent)", len(res.Content))
+		}
+		img, ok := res.Content[0].(*mcp.ImageContent)
+		if !ok {
+			t.Fatalf("expected Content[0] to be *mcp.ImageContent, got %T", res.Content[0])
+		}
+		if img.MIMEType != "image/png" {
+			t.Fatalf("got MIMEType %q, want %q", img.MIMEType, "image/png")
+		}
+		if !bytes.Equal(img.Data, pngMagic) {
+			t.Fatalf("decoded image bytes %x do not match expected PNG magic bytes %x", img.Data, pngMagic)
+		}
+		txt, ok := res.Content[1].(*mcp.TextContent)
+		if !ok {
+			t.Fatalf("expected Content[1] to be *mcp.TextContent, got %T", res.Content[1])
+		}
+		if txt.Text != "Exported diagram d1 as PNG (800x600)" {
+			t.Fatalf("got text summary %q, want %q", txt.Text, "Exported diagram d1 as PNG (800x600)")
+		}
+	})
+
+	t.Run("PNG export handles nil width and height gracefully", func(t *testing.T) {
+		res, err := session.CallTool(ctx, &mcp.CallToolParams{
+			Name:      "vp_export_diagram_image",
+			Arguments: map[string]any{"diagram_id": "d-nodims"},
+		})
+		if err != nil || res.IsError {
+			t.Fatalf("vp_export_diagram_image failed: err=%v res=%v", err, res)
+		}
+		if len(res.Content) != 2 {
+			t.Fatalf("got %d content items, want 2", len(res.Content))
+		}
+		txt, ok := res.Content[1].(*mcp.TextContent)
+		if !ok {
+			t.Fatalf("expected *mcp.TextContent, got %T", res.Content[1])
+		}
+		if txt.Text != "Exported diagram d-nodims as PNG" {
+			t.Fatalf("got text summary %q, want %q", txt.Text, "Exported diagram d-nodims as PNG")
+		}
+	})
+
+	t.Run("SVG export returns TextContent with SVG markup", func(t *testing.T) {
+		res, err := session.CallTool(ctx, &mcp.CallToolParams{
+			Name: "vp_export_diagram_image",
+			Arguments: map[string]any{
+				"diagram_id": "d1",
+				"format":     "svg",
+			},
+		})
+		if err != nil || res.IsError {
+			t.Fatalf("vp_export_diagram_image svg failed: err=%v res=%v", err, res)
+		}
+		if lastExportQuery != "format=svg" {
+			t.Fatalf("got query %q, want %q", lastExportQuery, "format=svg")
+		}
+		if len(res.Content) != 1 {
+			t.Fatalf("got %d content items, want 1", len(res.Content))
+		}
+		svgText := extractText(t, res)
+		if !strings.Contains(svgText, "<svg") {
+			t.Fatalf("expected SVG markup, got %q", svgText)
+		}
+	})
+
+	t.Run("rejects unsupported format and out-of-range scale", func(t *testing.T) {
+		resBadFmt, err := session.CallTool(ctx, &mcp.CallToolParams{
+			Name: "vp_export_diagram_image",
+			Arguments: map[string]any{
+				"diagram_id": "d1",
+				"format":     "jpeg",
+			},
+		})
+		if err != nil {
+			t.Fatalf("expected tool error, not protocol error: %v", err)
+		}
+		if !resBadFmt.IsError || !strings.Contains(extractText(t, resBadFmt), "unsupported export format") {
+			t.Fatalf("expected unsupported format error, got IsError=%v text=%q", resBadFmt.IsError, extractText(t, resBadFmt))
+		}
+
+		resBadScale, err := session.CallTool(ctx, &mcp.CallToolParams{
+			Name: "vp_export_diagram_image",
+			Arguments: map[string]any{
+				"diagram_id": "d1",
+				"scale":      5.0,
+			},
+		})
+		if err != nil {
+			t.Fatalf("expected tool error, not protocol error: %v", err)
+		}
+		if !resBadScale.IsError || !strings.Contains(extractText(t, resBadScale), "scale must be between") {
+			t.Fatalf("expected scale range error, got IsError=%v text=%q", resBadScale.IsError, extractText(t, resBadScale))
 		}
 	})
 }

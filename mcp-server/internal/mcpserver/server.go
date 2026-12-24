@@ -2,6 +2,9 @@ package mcpserver
 
 import (
 	"context"
+	"encoding/base64"
+	"fmt"
+	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -104,6 +107,44 @@ type RemoveDiagramElementInput struct {
 type DeleteElementInput struct {
 	ElementID string `json:"element_id" jsonschema:"ID of the model element to permanently delete from the project repository."`
 	Confirm   bool   `json:"confirm,omitempty" jsonschema:"Must be set to true to confirm permanent deletion of the model element, its children, and all diagram views (default: false)."`
+}
+
+// ExportDiagramImageInput defines the parameters for the vp_export_diagram_image tool.
+type ExportDiagramImageInput struct {
+	DiagramID string   `json:"diagram_id" jsonschema:"ID of the diagram to export (obtained from vp_list_diagrams or vp_get_active_diagram)."`
+	Format    string   `json:"format,omitempty" jsonschema:"Output format: 'png' (default, returned as an inline image) or 'svg' (returned as SVG markup text)."`
+	Scale     *float64 `json:"scale,omitempty" jsonschema:"Optional rendering scale factor between 0.25 and 4.0 (default: 1.0)."`
+}
+
+// CreateDiagramInput defines the parameters for the vp_create_diagram tool.
+type CreateDiagramInput struct {
+	DiagramType   string `json:"diagram_type" jsonschema:"Visual Paradigm diagram type (e.g. ClassDiagram, SequenceDiagram, UseCaseDiagram, ComponentDiagram, ActivityDiagram, BusinessProcessDiagram, DeploymentDiagram, StateDiagram, PackageDiagram)."`
+	Name          string `json:"name" jsonschema:"Name for the new diagram."`
+	Documentation string `json:"documentation,omitempty" jsonschema:"Optional documentation text describing the diagram's purpose."`
+}
+
+// LinkSubdiagramInput defines the parameters for the vp_link_subdiagram tool.
+type LinkSubdiagramInput struct {
+	ElementID string `json:"element_id" jsonschema:"ID of the model element to attach the sub-diagram to."`
+	DiagramID string `json:"diagram_id" jsonschema:"ID of the existing diagram to link as a drill-down sub-diagram."`
+}
+
+// UpdateDiagramElementInput defines the parameters for the vp_update_diagram_element tool.
+type UpdateDiagramElementInput struct {
+	DiagramID              string  `json:"diagram_id" jsonschema:"ID of the diagram containing the shape."`
+	DiagramElementID       string  `json:"diagram_element_id" jsonschema:"ID of the diagram element (shape) to move, resize, or reparent."`
+	X                      *int    `json:"x,omitempty" jsonschema:"Optional new X coordinate for the shape."`
+	Y                      *int    `json:"y,omitempty" jsonschema:"Optional new Y coordinate for the shape."`
+	Width                  *int    `json:"width,omitempty" jsonschema:"Optional new width for the shape."`
+	Height                 *int    `json:"height,omitempty" jsonschema:"Optional new height for the shape."`
+	ParentDiagramElementID *string `json:"parent_diagram_element_id,omitempty" jsonschema:"Optional parent container shape ID. Omit to leave parent unchanged, pass empty string \"\" to detach to the diagram root, or pass a container shape ID to reparent inside that container."`
+}
+
+// LayoutDiagramInput defines the parameters for the vp_layout_diagram tool.
+type LayoutDiagramInput struct {
+	DiagramID   string `json:"diagram_id" jsonschema:"ID of the diagram to automatically arrange."`
+	LayoutType  string `json:"layout_type,omitempty" jsonschema:"Optional layout algorithm (e.g. hierarchical, orthogonal, organic, tree, circular, balloon, compact, directedTree). Uses the bridge default when omitted."`
+	Orientation string `json:"orientation,omitempty" jsonschema:"Optional layout orientation (e.g. topToBottom, bottomToTop, leftToRight, rightToLeft). Uses the bridge default when omitted."`
 }
 
 // New constructs an MCP server wired to the given Visual Paradigm HTTP bridge client.
@@ -215,6 +256,84 @@ func New(client *vpclient.Client, version string, opts ...Options) *mcp.Server {
 			return nil, nil, err
 		}
 		return nil, res, nil
+	})
+
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "vp_export_diagram_image",
+		Description: "Render a Visual Paradigm diagram as a PNG image (default) or SVG vector markup so you can visually inspect layout, overlaps, readability, and visual structure. Use after creating, modifying, or laying out diagrams to verify the visual result.",
+		Annotations: readOnly,
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in ExportDiagramImageInput) (*mcp.CallToolResult, any, error) {
+		format := strings.ToLower(strings.TrimSpace(in.Format))
+		if format == "" {
+			format = "png"
+		}
+		if format != "png" && format != "svg" {
+			return nil, nil, fmt.Errorf("unsupported export format %q: must be \"png\" or \"svg\"", in.Format)
+		}
+		if in.Scale != nil && (*in.Scale < 0.25 || *in.Scale > 4.0) {
+			return nil, nil, fmt.Errorf("scale must be between 0.25 and 4.0, got %g", *in.Scale)
+		}
+
+		res, err := client.ExportDiagramImage(ctx, in.DiagramID, vpclient.ExportDiagramImageOptions{
+			Format: format,
+			Scale:  in.Scale,
+		})
+		if err != nil {
+			return nil, nil, err
+		}
+
+		resFormat := strings.ToLower(strings.TrimSpace(res.Format))
+		if resFormat == "" {
+			resFormat = format
+		}
+
+		switch resFormat {
+		case "svg":
+			if strings.TrimSpace(res.SVG) == "" {
+				return nil, nil, fmt.Errorf("diagram %s SVG export returned empty content", in.DiagramID)
+			}
+			return &mcp.CallToolResult{
+				Content: []mcp.Content{
+					&mcp.TextContent{Text: res.SVG},
+				},
+			}, nil, nil
+		case "png":
+			if strings.TrimSpace(res.DataBase64) == "" {
+				return nil, nil, fmt.Errorf("diagram %s PNG export returned empty image data", in.DiagramID)
+			}
+			pngBytes, err := base64.StdEncoding.DecodeString(res.DataBase64)
+			if err != nil {
+				return nil, nil, fmt.Errorf("decode PNG export for diagram %s: %w", in.DiagramID, err)
+			}
+			if len(pngBytes) == 0 {
+				return nil, nil, fmt.Errorf("diagram %s PNG export decoded to empty bytes", in.DiagramID)
+			}
+			mimeType := strings.TrimSpace(res.MimeType)
+			if mimeType == "" {
+				mimeType = "image/png"
+			}
+			diagramID := res.DiagramID
+			if diagramID == "" {
+				diagramID = in.DiagramID
+			}
+			summary := fmt.Sprintf("Exported diagram %s as PNG", diagramID)
+			if res.Width != nil && res.Height != nil {
+				summary = fmt.Sprintf("Exported diagram %s as PNG (%dx%d)", diagramID, *res.Width, *res.Height)
+			}
+			return &mcp.CallToolResult{
+				Content: []mcp.Content{
+					&mcp.ImageContent{
+						MIMEType: mimeType,
+						Data:     pngBytes,
+					},
+					&mcp.TextContent{
+						Text: summary,
+					},
+				},
+			}, nil, nil
+		default:
+			return nil, nil, fmt.Errorf("unexpected export format %q returned by bridge", res.Format)
+		}
 	})
 
 	if !opt.ReadOnly {
@@ -344,6 +463,85 @@ func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 		},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in DeleteElementInput) (*mcp.CallToolResult, *vpclient.ElementDeletion, error) {
 		res, err := client.DeleteElement(ctx, in.ElementID, in.Confirm)
+		if err != nil {
+			return nil, nil, err
+		}
+		return nil, res, nil
+	})
+
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "vp_create_diagram",
+		Description: "Create a new empty diagram of a specified type in the active Visual Paradigm project. Use this before populating a new view with vp_add_node_to_diagram and vp_create_relationship, or before attaching it as a drill-down view via vp_link_subdiagram.",
+		Annotations: &mcp.ToolAnnotations{
+			ReadOnlyHint:    false,
+			DestructiveHint: boolPtr(false),
+			IdempotentHint:  false,
+		},
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in CreateDiagramInput) (*mcp.CallToolResult, *vpclient.DiagramSummary, error) {
+		res, err := client.CreateDiagram(ctx, vpclient.CreateDiagramRequest{
+			DiagramType:   in.DiagramType,
+			Name:          in.Name,
+			Documentation: in.Documentation,
+		})
+		if err != nil {
+			return nil, nil, err
+		}
+		return nil, res, nil
+	})
+
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "vp_link_subdiagram",
+		Description: "Attach an existing diagram as a drill-down sub-diagram on a Visual Paradigm model element (e.g., linking a SequenceDiagram or ActivityDiagram to a UseCase or Component). Idempotent when the link already exists.",
+		Annotations: &mcp.ToolAnnotations{
+			ReadOnlyHint:    false,
+			DestructiveHint: boolPtr(false),
+			IdempotentHint:  true,
+		},
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in LinkSubdiagramInput) (*mcp.CallToolResult, *vpclient.SubdiagramLink, error) {
+		res, err := client.LinkSubdiagram(ctx, in.ElementID, vpclient.LinkSubdiagramRequest{
+			DiagramID: in.DiagramID,
+		})
+		if err != nil {
+			return nil, nil, err
+		}
+		return nil, res, nil
+	})
+
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "vp_update_diagram_element",
+		Description: "Move, resize, or reparent a visual shape on a Visual Paradigm diagram. Use to adjust coordinates/dimensions, nest a shape inside a container (such as a Package or Component), or detach a shape back to the diagram root by passing parent_diagram_element_id=\"\".",
+		Annotations: &mcp.ToolAnnotations{
+			ReadOnlyHint:    false,
+			DestructiveHint: boolPtr(false),
+			IdempotentHint:  true,
+		},
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in UpdateDiagramElementInput) (*mcp.CallToolResult, *vpclient.Node, error) {
+		res, err := client.UpdateDiagramElement(ctx, in.DiagramID, in.DiagramElementID, vpclient.UpdateDiagramElementRequest{
+			X:                      in.X,
+			Y:                      in.Y,
+			Width:                  in.Width,
+			Height:                 in.Height,
+			ParentDiagramElementID: in.ParentDiagramElementID,
+		})
+		if err != nil {
+			return nil, nil, err
+		}
+		return nil, res, nil
+	})
+
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "vp_layout_diagram",
+		Description: "Automatically arrange shapes and connectors on a Visual Paradigm diagram using a layout algorithm and optional orientation. Use after adding or modifying multiple diagram nodes to eliminate overlaps and improve readability.",
+		Annotations: &mcp.ToolAnnotations{
+			ReadOnlyHint:    false,
+			DestructiveHint: boolPtr(false),
+			IdempotentHint:  true,
+		},
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in LayoutDiagramInput) (*mcp.CallToolResult, *vpclient.DiagramLayoutResult, error) {
+		res, err := client.LayoutDiagram(ctx, in.DiagramID, vpclient.LayoutDiagramRequest{
+			LayoutType:  in.LayoutType,
+			Orientation: in.Orientation,
+		})
 		if err != nil {
 			return nil, nil, err
 		}

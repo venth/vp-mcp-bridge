@@ -7,8 +7,16 @@ import com.vp.plugin.DiagramManager;
 import com.vp.plugin.ProjectManager;
 import com.vp.plugin.diagram.IConnectorUIModel;
 import com.vp.plugin.diagram.IDiagramElement;
+import com.vp.plugin.diagram.IDiagramTypeConstants;
 import com.vp.plugin.diagram.IDiagramUIModel;
 import com.vp.plugin.diagram.IShapeUIModel;
+import com.vp.plugin.diagram.LayoutOption;
+import com.vp.plugin.diagram.LayoutOption$ConnectorEndPointStyle;
+import com.vp.plugin.diagram.LayoutOption$ConnectorStyle;
+import com.vp.plugin.diagram.LayoutOption$DirectedTree;
+import com.vp.plugin.diagram.LayoutOption$Hierarchical;
+import com.vp.plugin.diagram.LayoutOption$Orientation;
+import com.vp.plugin.diagram.LayoutOption$ShapePlacement;
 import com.vp.plugin.model.IActor;
 import com.vp.plugin.model.IAssociation;
 import com.vp.plugin.model.IAttribute;
@@ -36,14 +44,21 @@ import com.vp.plugin.model.IUsage;
 import com.vp.plugin.model.IUseCase;
 import io.github.venth.vpmcp.domain.AddDiagramNodeRequest;
 import io.github.venth.vpmcp.domain.BoundsDto;
+import io.github.venth.vpmcp.domain.CreateDiagramRequest;
 import io.github.venth.vpmcp.domain.CreateElementRequest;
 import io.github.venth.vpmcp.domain.CreateRelationshipRequest;
 import io.github.venth.vpmcp.domain.CreatedRelationshipDto;
 import io.github.venth.vpmcp.domain.DiagramElementRemovalDto;
+import io.github.venth.vpmcp.domain.DiagramLayoutResultDto;
+import io.github.venth.vpmcp.domain.DiagramSummary;
 import io.github.venth.vpmcp.domain.ElementDeletionDto;
 import io.github.venth.vpmcp.domain.ElementDetailsDto;
+import io.github.venth.vpmcp.domain.LayoutDiagramRequest;
+import io.github.venth.vpmcp.domain.LinkSubdiagramRequest;
 import io.github.venth.vpmcp.domain.NodeDto;
+import io.github.venth.vpmcp.domain.SubdiagramLinkDto;
 import io.github.venth.vpmcp.domain.TaggedValueDto;
+import io.github.venth.vpmcp.domain.UpdateDiagramElementRequest;
 import io.github.venth.vpmcp.domain.UpdateElementRequest;
 import io.github.venth.vpmcp.ports.VpConflictException;
 import io.github.venth.vpmcp.ports.VpNotFoundException;
@@ -739,6 +754,267 @@ class VpWriteApiGatewayTest {
     assertThat(project.txEnded.get()).isEqualTo(1);
   }
 
+  @Test
+  void shouldCreateDiagramWithAliasesDocumentationAndValidation() {
+    FakeProject project = new FakeProject();
+    FakeDiagramManager dm = new FakeDiagramManager();
+    VpWriteApiGateway gateway = newGateway(project, dm, new FakeFactory());
+
+    DiagramSummary created =
+        gateway.createDiagram(
+            new CreateDiagramRequest("SequenceDiagram", "  Checkout Flow  ", "Main sequence"));
+
+    assertThat(project.lastOperationOnEdt.get()).isTrue();
+    assertThat(project.txStarted.get()).isEqualTo(1);
+    assertThat(project.txEnded.get()).isEqualTo(1);
+    assertThat(created.getName()).isEqualTo("Checkout Flow");
+    assertThat(created.getType()).isEqualTo(IDiagramTypeConstants.DIAGRAM_TYPE_INTERACTION_DIAGRAM);
+    assertThat(dm.lastCreatedDiagram.documentation).isEqualTo("Main sequence");
+    assertThat(dm.lastCreatedDiagram.htmlDocumentation).isEmpty();
+
+    DiagramSummary bpmn =
+        gateway.createDiagram(new CreateDiagramRequest("BPMNDiagram", "Order Process", null));
+    assertThat(bpmn.getType())
+        .isEqualTo(IDiagramTypeConstants.DIAGRAM_TYPE_BUSINESS_PROCESS_DIAGRAM);
+
+    assertThatThrownBy(() -> gateway.createDiagram(null)).isInstanceOf(VpValidationException.class);
+    assertThatThrownBy(
+            () -> gateway.createDiagram(new CreateDiagramRequest("UnknownDiagram", "D1", null)))
+        .isInstanceOf(VpValidationException.class);
+    assertThatThrownBy(
+            () -> gateway.createDiagram(new CreateDiagramRequest("ClassDiagram", "   ", null)))
+        .isInstanceOf(VpValidationException.class);
+    assertThatThrownBy(
+            () ->
+                gateway.createDiagram(
+                    new CreateDiagramRequest("ClassDiagram", "a".repeat(256), null)))
+        .isInstanceOf(VpValidationException.class);
+
+    dm.returnNullOnCreateDiagram = true;
+    assertThatThrownBy(
+            () -> gateway.createDiagram(new CreateDiagramRequest("ClassDiagram", "Fails", null)))
+        .isInstanceOf(VpConflictException.class);
+  }
+
+  @Test
+  void shouldLinkSubdiagramIdempotentlyIncludingSubtreeChildLookup() {
+    FakeProject project = new FakeProject();
+    FakeModelElement rootPkg = new FakeModelElement("pkg-1", "Orders", "Package", IPackage.class);
+    FakeModelElement nestedClass =
+        new FakeModelElement("cls-nested", "Order", "Class", IClass.class);
+    rootPkg.children.add(nestedClass);
+    project.elements.put("pkg-1", rootPkg);
+    // cls-nested intentionally NOT in project.elements map to test allLevelModelElementIterator
+    // subtree fallback!
+
+    FakeDiagram subDiag = new FakeDiagram("diag-sub", "Order Details", "ClassDiagram");
+    project.diagrams.put("diag-sub", subDiag);
+
+    VpWriteApiGateway gateway = newGateway(project, new FakeDiagramManager(), new FakeFactory());
+
+    SubdiagramLinkDto first =
+        gateway.linkSubdiagram("cls-nested", new LinkSubdiagramRequest("diag-sub"));
+    assertThat(first.getElementId()).isEqualTo("cls-nested");
+    assertThat(first.getDiagramId()).isEqualTo("diag-sub");
+    assertThat(first.getDiagramName()).isEqualTo("Order Details");
+    assertThat(first.getDiagramType()).isEqualTo("ClassDiagram");
+    assertThat(first.isAlreadyLinked()).isFalse();
+    assertThat(project.txStarted.get()).isEqualTo(1);
+    assertThat(nestedClass.subDiagrams).containsExactly(subDiag.proxy);
+
+    // Second call must be idempotent and NOT start a transaction
+    SubdiagramLinkDto second =
+        gateway.linkSubdiagram("cls-nested", new LinkSubdiagramRequest("diag-sub"));
+    assertThat(second.isAlreadyLinked()).isTrue();
+    assertThat(project.txStarted.get()).isEqualTo(1);
+
+    assertThatThrownBy(
+            () -> gateway.linkSubdiagram("missing", new LinkSubdiagramRequest("diag-sub")))
+        .isInstanceOf(VpNotFoundException.class);
+    assertThatThrownBy(
+            () -> gateway.linkSubdiagram("cls-nested", new LinkSubdiagramRequest("missing-diag")))
+        .isInstanceOf(VpNotFoundException.class);
+    assertThatThrownBy(
+            () -> gateway.linkSubdiagram("../bad", new LinkSubdiagramRequest("diag-sub")))
+        .isInstanceOf(VpValidationException.class);
+  }
+
+  @Test
+  void shouldUpdateDiagramElementBoundsAndReparentWithCycleGuard() {
+    FakeProject project = new FakeProject();
+    FakeDiagram diag = new FakeDiagram("diag-1", "Main", "ClassDiagram");
+    project.diagrams.put("diag-1", diag);
+
+    FakeModelElement pkgA = new FakeModelElement("m-pkgA", "PkgA", "Package", IPackage.class);
+    FakeModelElement pkgB = new FakeModelElement("m-pkgB", "PkgB", "Package", IPackage.class);
+    FakeModelElement cls = new FakeModelElement("m-cls", "Order", "Class", IClass.class);
+    FakeShape shapePkgA = new FakeShape("sh-pkgA", "Package", pkgA, diag);
+    shapePkgA.x = 10;
+    shapePkgA.y = 10;
+    shapePkgA.width = 400;
+    shapePkgA.height = 300;
+    FakeShape shapePkgB = new FakeShape("sh-pkgB", "Package", pkgB, diag);
+    shapePkgB.x = 450;
+    shapePkgB.y = 10;
+    shapePkgB.width = 400;
+    shapePkgB.height = 300;
+    FakeShape shapeCls = new FakeShape("sh-cls", "Class", cls, diag);
+    shapeCls.x = 20;
+    shapeCls.y = 30;
+    shapeCls.width = 120;
+    shapeCls.height = 60;
+    FakeConnector conn =
+        new FakeConnector("conn-1", "Association", null, shapePkgA, shapePkgB, diag);
+    diag.shapes.addAll(List.of(shapePkgA, shapePkgB, shapeCls));
+    diag.connectors.add(conn);
+
+    VpWriteApiGateway gateway = newGateway(project, new FakeDiagramManager(), new FakeFactory());
+
+    // 1. Partial bounds update (only x and width)
+    NodeDto moved =
+        gateway.updateDiagramElement(
+            "diag-1", "sh-cls", UpdateDiagramElementRequest.boundsOnly(50, null, 180, null));
+    assertThat(moved.getBounds()).contains(new BoundsDto(50, 30, 180, 60));
+    assertThat(moved.getParentId()).isEmpty();
+    assertThat(project.txStarted.get()).isEqualTo(1);
+
+    // 2. Attach to pkgA with updated y
+    NodeDto attached =
+        gateway.updateDiagramElement(
+            "diag-1",
+            "sh-cls",
+            UpdateDiagramElementRequest.attachToParent(null, 80, null, null, "sh-pkgA"));
+    assertThat(attached.getParentId()).isEqualTo("sh-pkgA");
+    assertThat(attached.getBounds()).contains(new BoundsDto(50, 80, 180, 60));
+    assertThat(shapePkgA.children).contains(shapeCls);
+
+    // 3. Cycle rejection: pkgA cannot become child of its own child sh-cls
+    assertThatThrownBy(
+            () ->
+                gateway.updateDiagramElement(
+                    "diag-1",
+                    "sh-pkgA",
+                    UpdateDiagramElementRequest.attachToParent(null, null, null, null, "sh-cls")))
+        .isInstanceOf(VpConflictException.class)
+        .hasMessageContaining("descendant");
+
+    // 4. Self-parent rejection
+    assertThatThrownBy(
+            () ->
+                gateway.updateDiagramElement(
+                    "diag-1",
+                    "sh-cls",
+                    UpdateDiagramElementRequest.attachToParent(null, null, null, null, "sh-cls")))
+        .isInstanceOf(VpConflictException.class)
+        .hasMessageContaining("own parent");
+
+    // 5. Reparent from pkgA to pkgB
+    NodeDto movedParent =
+        gateway.updateDiagramElement(
+            "diag-1",
+            "sh-cls",
+            UpdateDiagramElementRequest.attachToParent(480, 50, null, null, "sh-pkgB"));
+    assertThat(movedParent.getParentId()).isEqualTo("sh-pkgB");
+    assertThat(shapePkgA.children).doesNotContain(shapeCls);
+    assertThat(shapePkgB.children).contains(shapeCls);
+
+    // 6. Detach to root
+    NodeDto detached =
+        gateway.updateDiagramElement(
+            "diag-1", "sh-cls", UpdateDiagramElementRequest.detachToRoot(null, null, null, null));
+    assertThat(detached.getParentId()).isEmpty();
+    assertThat(shapePkgB.children).doesNotContain(shapeCls);
+
+    // 7. Reject connector update & connector parent & validation errors
+    assertThatThrownBy(
+            () ->
+                gateway.updateDiagramElement(
+                    "diag-1", "conn-1", UpdateDiagramElementRequest.boundsOnly(10, 10, null, null)))
+        .isInstanceOf(VpConflictException.class);
+    assertThatThrownBy(
+            () ->
+                gateway.updateDiagramElement(
+                    "diag-1",
+                    "sh-cls",
+                    UpdateDiagramElementRequest.attachToParent(null, null, null, null, "conn-1")))
+        .isInstanceOf(VpConflictException.class);
+    assertThatThrownBy(
+            () ->
+                gateway.updateDiagramElement(
+                    "diag-1",
+                    "sh-cls",
+                    UpdateDiagramElementRequest.boundsOnly(null, null, 0, null)))
+        .isInstanceOf(VpValidationException.class);
+    assertThatThrownBy(
+            () ->
+                gateway.updateDiagramElement(
+                    "diag-1",
+                    "sh-cls",
+                    UpdateDiagramElementRequest.boundsOnly(null, null, null, null)))
+        .isInstanceOf(VpValidationException.class);
+    assertThatThrownBy(
+            () ->
+                gateway.updateDiagramElement(
+                    "diag-1", "missing", UpdateDiagramElementRequest.boundsOnly(1, 2, null, null)))
+        .isInstanceOf(VpNotFoundException.class);
+  }
+
+  @Test
+  void shouldLayoutDiagramAutoTypedAndOrientedWithValidation() {
+    FakeProject project = new FakeProject();
+    FakeDiagram diag = new FakeDiagram("diag-lay", "Arch", "ClassDiagram");
+    diag.shapes.add(new FakeShape("sh-1", "Class", null, diag));
+    diag.shapes.add(new FakeShape("sh-2", "Class", null, diag));
+    project.diagrams.put("diag-lay", diag);
+
+    FakeDiagramManager dm = new FakeDiagramManager();
+    VpWriteApiGateway gateway = newGateway(project, dm, new FakeFactory());
+
+    DiagramLayoutResultDto autoRes = gateway.layoutDiagram("diag-lay", null);
+    assertThat(autoRes).isEqualTo(new DiagramLayoutResultDto("diag-lay", "auto", null, 2));
+    assertThat(dm.autoLayoutCalls).isEqualTo(1);
+
+    DiagramLayoutResultDto orthoRes =
+        gateway.layoutDiagram("diag-lay", new LayoutDiagramRequest("orthogonal", null));
+    assertThat(orthoRes).isEqualTo(new DiagramLayoutResultDto("diag-lay", "orthogonal", null, 2));
+    assertThat(dm.lastLayoutConstant).isEqualTo(DiagramManager.LAYOUT_ORTHOGONAL);
+
+    DiagramLayoutResultDto hierRes =
+        gateway.layoutDiagram(
+            "diag-lay", new LayoutDiagramRequest("hierarchical", "left_to_right"));
+    assertThat(hierRes)
+        .isEqualTo(new DiagramLayoutResultDto("diag-lay", "hierarchical", "left_to_right", 2));
+    assertThat(dm.lastLayoutOption).isInstanceOf(LayoutOption$Hierarchical.class);
+    assertThat(((LayoutOption$Hierarchical) dm.lastLayoutOption).getOrientation())
+        .isEqualTo(LayoutOption$Orientation.LeftToRight);
+
+    DiagramLayoutResultDto treeRes =
+        gateway.layoutDiagram(
+            "diag-lay", new LayoutDiagramRequest("directed_tree", "bottom_to_top"));
+    assertThat(treeRes)
+        .isEqualTo(new DiagramLayoutResultDto("diag-lay", "directed_tree", "bottom_to_top", 2));
+    assertThat(dm.lastLayoutOption).isInstanceOf(LayoutOption$DirectedTree.class);
+    assertThat(((LayoutOption$DirectedTree) dm.lastLayoutOption).getOrientation())
+        .isEqualTo(LayoutOption$Orientation.BottomToTop);
+
+    assertThatThrownBy(
+            () -> gateway.layoutDiagram("diag-lay", new LayoutDiagramRequest("bogus", null)))
+        .isInstanceOf(VpValidationException.class);
+    assertThatThrownBy(
+            () ->
+                gateway.layoutDiagram(
+                    "diag-lay", new LayoutDiagramRequest("hierarchical", "diagonal")))
+        .isInstanceOf(VpValidationException.class);
+    assertThatThrownBy(
+            () ->
+                gateway.layoutDiagram(
+                    "diag-lay", new LayoutDiagramRequest("orthogonal", "left_to_right")))
+        .isInstanceOf(VpValidationException.class);
+    assertThatThrownBy(
+            () -> gateway.layoutDiagram("missing-diag", new LayoutDiagramRequest("auto", null)))
+        .isInstanceOf(VpNotFoundException.class);
+  }
+
   private static VpWriteApiGateway newGateway(
       FakeProject project, FakeDiagramManager dm, FakeFactory factory) {
     ProjectManager pm =
@@ -790,6 +1066,8 @@ class VpWriteApiGatewayTest {
                       case "getDiagramById":
                         FakeDiagram diag = diagrams.get(args[0]);
                         return diag != null ? diag.proxy : null;
+                      case "allLevelModelElementIterator":
+                        return elements.values().stream().map(e -> e.proxy).iterator();
                       case "startProjectTransaction":
                         txStarted.incrementAndGet();
                         return tx;
@@ -802,8 +1080,10 @@ class VpWriteApiGatewayTest {
 
   private static final class FakeDiagram {
     final String id;
-    final String name;
+    String name;
     final String type;
+    String documentation = "";
+    String htmlDocumentation = "";
     final List<FakeShape> shapes = new ArrayList<>();
     final List<FakeConnector> connectors = new ArrayList<>();
     final List<String> removedElementIds = new ArrayList<>();
@@ -826,8 +1106,26 @@ class VpWriteApiGatewayTest {
                         return this.id;
                       case "getName":
                         return this.name;
+                      case "setName":
+                        this.name = (String) args[0];
+                        return null;
                       case "getType":
                         return this.type;
+                      case "getDocumentation":
+                        return this.documentation;
+                      case "setDocumentation":
+                        this.documentation = (String) args[0];
+                        return null;
+                      case "getHtmlDocumentation":
+                        return this.htmlDocumentation;
+                      case "setHtmlDocumentation":
+                        this.htmlDocumentation = (String) args[0];
+                        return null;
+                      case "toDiagramElementArray":
+                        List<IDiagramElement> all = new ArrayList<>();
+                        shapes.forEach(s -> all.add(s.proxy));
+                        connectors.forEach(c -> all.add(c.proxy));
+                        return all.toArray(new IDiagramElement[0]);
                       case "toShapeUIModelArray":
                         return shapes.stream().map(s -> s.proxy).toArray(IShapeUIModel[]::new);
                       case "toConnectorUIModelArray":
@@ -854,6 +1152,10 @@ class VpWriteApiGatewayTest {
                           connectors.removeIf(c -> c.proxy == toRemove);
                         }
                         return null;
+                      case "equals":
+                        return p == args[0];
+                      case "hashCode":
+                        return System.identityHashCode(p);
                       default:
                         return null;
                     }
@@ -863,6 +1165,9 @@ class VpWriteApiGatewayTest {
   }
 
   private static final class FakeShape {
+    private static final java.util.Map<IShapeUIModel, FakeShape> REGISTRY =
+        new java.util.IdentityHashMap<>();
+
     final String id;
     final String shapeType;
     final FakeModelElement model;
@@ -905,8 +1210,22 @@ class VpWriteApiGatewayTest {
                         return this.diagram != null ? this.diagram.proxy : null;
                       case "getParent":
                         return this.parent != null ? this.parent.proxy : null;
+                      case "addChild":
+                        IShapeUIModel childToAdd = (IShapeUIModel) args[0];
+                        FakeShape fakeChild = FakeShape.fromProxy(childToAdd);
+                        if (fakeChild != null) {
+                          fakeChild.parent = this;
+                          if (!this.children.contains(fakeChild)) {
+                            this.children.add(fakeChild);
+                          }
+                        }
+                        return true;
                       case "removeChild":
                         IShapeUIModel childToRemove = (IShapeUIModel) args[0];
+                        FakeShape fakeRemoved = FakeShape.fromProxy(childToRemove);
+                        if (fakeRemoved != null && fakeRemoved.parent == this) {
+                          fakeRemoved.parent = null;
+                        }
                         this.children.removeIf(c -> c.proxy == childToRemove);
                         return null;
                       case "getX":
@@ -953,6 +1272,11 @@ class VpWriteApiGatewayTest {
                         return null;
                     }
                   });
+      REGISTRY.put(this.proxy, this);
+    }
+
+    static FakeShape fromProxy(IShapeUIModel proxy) {
+      return REGISTRY.get(proxy);
     }
   }
 
@@ -1040,6 +1364,11 @@ class VpWriteApiGatewayTest {
 
   private static final class FakeDiagramManager {
     final AtomicInteger seq = new AtomicInteger(1);
+    FakeDiagram lastCreatedDiagram;
+    boolean returnNullOnCreateDiagram;
+    int autoLayoutCalls;
+    int lastLayoutConstant = -1;
+    LayoutOption lastLayoutOption;
     final DiagramManager proxy;
 
     FakeDiagramManager() {
@@ -1049,6 +1378,45 @@ class VpWriteApiGatewayTest {
                   DiagramManager.class.getClassLoader(),
                   new Class<?>[] {DiagramManager.class},
                   (p, m, args) -> {
+                    if ("createDiagram".equals(m.getName()) && args.length == 1) {
+                      if (returnNullOnCreateDiagram) {
+                        return null;
+                      }
+                      String type = (String) args[0];
+                      FakeDiagram created =
+                          new FakeDiagram("diag-new-" + seq.getAndIncrement(), "", type);
+                      lastCreatedDiagram = created;
+                      return created.proxy;
+                    }
+                    if ("autoLayout".equals(m.getName())) {
+                      autoLayoutCalls++;
+                      return null;
+                    }
+                    if ("layout".equals(m.getName()) && args.length == 2) {
+                      lastLayoutConstant = (Integer) args[1];
+                      return null;
+                    }
+                    if ("createHierarchicalLayoutOption".equals(m.getName())) {
+                      return new LayoutOption$Hierarchical(
+                          30,
+                          30,
+                          15,
+                          LayoutOption$Orientation.TopToBottom,
+                          LayoutOption$ShapePlacement.Pendulum,
+                          LayoutOption$ConnectorStyle.Orthogonal);
+                    }
+                    if ("createDirectedTreeLayoutOption".equals(m.getName())) {
+                      return new LayoutOption$DirectedTree(
+                          30,
+                          30,
+                          LayoutOption$Orientation.TopToBottom,
+                          LayoutOption$ConnectorEndPointStyle.ShapeCentered,
+                          true);
+                    }
+                    if ("openAndLayoutDiagram".equals(m.getName()) && args.length == 2) {
+                      lastLayoutOption = (LayoutOption) args[1];
+                      return null;
+                    }
                     if ("createDiagramElement".equals(m.getName())
                         && args[0] instanceof IDiagramUIModel
                         && args[1] instanceof IModelElement) {
@@ -1119,6 +1487,7 @@ class VpWriteApiGatewayTest {
     final List<FakeModelElement> operations = new ArrayList<>();
     final List<FakeModelElement> lifelines = new ArrayList<>();
     final List<FakeShape> diagramViews = new ArrayList<>();
+    final List<IDiagramUIModel> subDiagrams = new ArrayList<>();
     IModelElement from;
     IModelElement to;
     IModelElement fromEndModel;
@@ -1241,6 +1610,13 @@ class VpWriteApiGatewayTest {
                         return this.diagramViews.stream()
                             .map(v -> v.proxy)
                             .toArray(IDiagramElement[]::new);
+                      case "addSubDiagram":
+                        this.subDiagrams.add((IDiagramUIModel) args[0]);
+                        return null;
+                      case "indexOfSubDiagram":
+                        return this.subDiagrams.indexOf(args[0]);
+                      case "toSubDiagramArray":
+                        return this.subDiagrams.toArray(new IDiagramUIModel[0]);
                       case "setFrom":
                         if (this.setEndpointException != null) {
                           throw this.setEndpointException;

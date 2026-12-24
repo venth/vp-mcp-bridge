@@ -9,6 +9,7 @@ import com.google.gson.JsonParser;
 import io.github.venth.vpmcp.domain.AttributeDetailsDto;
 import io.github.venth.vpmcp.domain.BoundsDto;
 import io.github.venth.vpmcp.domain.DiagramGraph;
+import io.github.venth.vpmcp.domain.DiagramImageExportDto;
 import io.github.venth.vpmcp.domain.DiagramRefDto;
 import io.github.venth.vpmcp.domain.DiagramSummary;
 import io.github.venth.vpmcp.domain.EdgeDto;
@@ -16,6 +17,7 @@ import io.github.venth.vpmcp.domain.ElementChildSummary;
 import io.github.venth.vpmcp.domain.ElementDetailsDto;
 import io.github.venth.vpmcp.domain.ElementSearchResultDto;
 import io.github.venth.vpmcp.domain.ElementSummaryDto;
+import io.github.venth.vpmcp.domain.ExportDiagramImageRequest;
 import io.github.venth.vpmcp.domain.HealthStatus;
 import io.github.venth.vpmcp.domain.MessageDetailsDto;
 import io.github.venth.vpmcp.domain.ModelRelationshipDto;
@@ -953,6 +955,112 @@ class LoopbackHttpServerTest {
         .isEqualTo("Unexpected bridge error (IllegalStateException)");
     String stderrText = capturedErr.toString(StandardCharsets.UTF_8);
     assertThat(stderrText).contains("IllegalStateException").contains("Unexpected VP failure");
+  }
+
+  @Test
+  void shouldServeReadOnlyExportDiagramEndpointAndBlockWriteRoutesWhenWriteGatewayIsAbsent()
+      throws Exception {
+    AtomicReference<String> capturedDiagramId = new AtomicReference<>();
+    AtomicReference<ExportDiagramImageRequest> capturedReq = new AtomicReference<>();
+
+    VpGateway gateway =
+        new StubVpGateway() {
+          @Override
+          public Optional<DiagramImageExportDto> exportDiagramImage(
+              String diagramId, ExportDiagramImageRequest request) {
+            capturedDiagramId.set(diagramId);
+            capturedReq.set(request);
+            if (!"diag-1".equals(diagramId)) {
+              return Optional.empty();
+            }
+            if (ExportDiagramImageRequest.FORMAT_SVG.equals(request.getFormat())) {
+              return Optional.of(DiagramImageExportDto.svg(diagramId, 640, 480, "<svg/>"));
+            }
+            return Optional.of(DiagramImageExportDto.png(diagramId, 1280, 960, "iVBORw0="));
+          }
+        };
+
+    // Read-only server (no writeGateway)
+    server = new LoopbackHttpServer(gateway, 0);
+    server.start();
+
+    HttpResponse<String> pngResp =
+        httpClient.send(
+            HttpRequest.newBuilder(uri("/diagrams/diag-1/export")).GET().build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertThat(pngResp.statusCode()).isEqualTo(200);
+    assertThat(capturedDiagramId.get()).isEqualTo("diag-1");
+    assertThat(capturedReq.get()).isEqualTo(new ExportDiagramImageRequest(null, null));
+    JsonObject pngJson = JsonParser.parseString(pngResp.body()).getAsJsonObject();
+    assertThat(pngJson.get("format").getAsString()).isEqualTo("png");
+    assertThat(pngJson.get("dataBase64").getAsString()).isEqualTo("iVBORw0=");
+
+    HttpResponse<String> svgResp =
+        httpClient.send(
+            HttpRequest.newBuilder(uri("/diagrams/diag-1/export?format=svg&scale=1.5"))
+                .GET()
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertThat(svgResp.statusCode()).isEqualTo(200);
+    assertThat(capturedReq.get()).isEqualTo(new ExportDiagramImageRequest("svg", 1.5));
+    JsonObject svgJson = JsonParser.parseString(svgResp.body()).getAsJsonObject();
+    assertThat(svgJson.get("format").getAsString()).isEqualTo("svg");
+    assertThat(svgJson.get("svg").getAsString()).isEqualTo("<svg/>");
+
+    HttpResponse<String> notFoundResp =
+        httpClient.send(
+            HttpRequest.newBuilder(uri("/diagrams/missing/export")).GET().build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertThat(notFoundResp.statusCode()).isEqualTo(404);
+
+    HttpResponse<String> badScaleResp =
+        httpClient.send(
+            HttpRequest.newBuilder(uri("/diagrams/diag-1/export?scale=abc")).GET().build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertThat(badScaleResp.statusCode()).isEqualTo(400);
+
+    HttpResponse<String> postExportResp =
+        httpClient.send(
+            HttpRequest.newBuilder(uri("/diagrams/diag-1/export"))
+                .POST(HttpRequest.BodyPublishers.noBody())
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertThat(postExportResp.statusCode()).isEqualTo(405);
+    assertThat(postExportResp.headers().firstValue("Allow")).hasValue("GET");
+
+    // In read-only mode, write endpoints are unavailable
+    HttpResponse<String> postDiagrams =
+        httpClient.send(
+            HttpRequest.newBuilder(uri("/diagrams"))
+                .POST(HttpRequest.BodyPublishers.ofString("{}"))
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertThat(postDiagrams.statusCode()).isEqualTo(405);
+    assertThat(postDiagrams.headers().firstValue("Allow")).hasValue("GET");
+
+    HttpResponse<String> postLayout =
+        httpClient.send(
+            HttpRequest.newBuilder(uri("/diagrams/diag-1/layout"))
+                .POST(HttpRequest.BodyPublishers.noBody())
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertThat(postLayout.statusCode()).isEqualTo(404);
+
+    HttpResponse<String> patchElem =
+        httpClient.send(
+            HttpRequest.newBuilder(uri("/diagrams/diag-1/elements/sh-1"))
+                .method("PATCH", HttpRequest.BodyPublishers.ofString("{\"x\":1}"))
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertThat(patchElem.statusCode()).isEqualTo(404);
+
+    HttpResponse<String> postSubdiag =
+        httpClient.send(
+            HttpRequest.newBuilder(uri("/elements/el-1/subdiagrams"))
+                .POST(HttpRequest.BodyPublishers.ofString("{\"diagramId\":\"diag-1\"}"))
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertThat(postSubdiag.statusCode()).isEqualTo(404);
   }
 
   @Test
