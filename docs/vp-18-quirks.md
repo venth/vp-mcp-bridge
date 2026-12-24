@@ -42,8 +42,8 @@ Visual Paradigm splits associations between model elements across three independ
    - Opposite element: `end.getOppositeEnd().getModelElement()` (falling back to `rel.getTo()` / `rel.getFrom()`).
    - **Write Pitfall (`VpWriteApiGateway.attachRelationshipEndpoints`):** For `IEndRelationship`, after calling `rel.setFrom(...)` and `rel.setTo(...)`, verify that `getFromEnd().getModelElement()` and `getToEnd().getModelElement()` are populated (calling `setModelElement(...)` if `null`). If Visual Paradigm rejects the endpoints (throws an exception or leaves `getFrom() == null` / `getTo() == null`), delete the orphaned relationship via `rel.delete()`. Elements implementing `INoChildrenNoRelationshipBaseModelElement` cannot participate in relationships.
 3. **Traceability (*Transit*) Relationships:**
-   - Available only on `IHasChildrenBaseModelElement` via `getTransitFrom()` and `getTransitTo()`.
-   - Returns a raw string of IDs separated by commas or semicolons (`[,;]`), which must be split and resolved via `IProject.getModelElementById(...)`.
+   - Exposes both typed Model Transitor properties via `IModelElement.getModelPropertyByName("transitFrom")` (`ITransitFromProperty`) / `getModelPropertyByName("transitTo")` (`ITransitToProperty`) — subclasses of `ITransitProperty` providing `addValue(IModelElement)`, `removeValue(IModelElement)`, and `getValueAsModelArray()` — and raw ID string getters (`getTransitFrom()` / `getTransitTo()`, comma/semicolon-delimited) on `IHasChildrenBaseModelElement`, `INoChildrenBaseModelElement`, and `INoChildrenNoRelationshipBaseModelElement`.
+   - `TraceabilityService.resolveTransitNeighbors(...)` reads `ITransitProperty.getValueAsModelArray()` first and merges any additional IDs from the raw string getters resolved via `findModelElementById(...)`.
 
 ---
 
@@ -126,6 +126,15 @@ Visual Paradigm splits associations between model elements across three independ
 
 ---
 
-## 8. Document Maintenance Rule
+## 8. Traceability Links (`Transit` & UML `Trace`) (`TraceabilityService`, `VpWriteApiGateway`)
+
+- **Model Transitor (`Transit`) Property API & Directionality:** In Visual Paradigm 18.1, Model Transitor links are accessed via `IModelElement.getModelPropertyByName("transitFrom")` (`ITransitFromProperty`, upstream sources) and `getModelPropertyByName("transitTo")` (`ITransitToProperty`, downstream targets), both extending `com.vp.plugin.model.property.ITransitProperty`. A link `source -> target` stores `target` in `source`'s `transitTo` property and `source` in `target`'s `transitFrom` property. Model Transitor links do not carry link names, documentation, or standalone relationship IDs.
+- **Model Transitor Symmetry & Safe Mutations (`VpWriteApiGateway.addTransitLink`, `removeTransitLink`):** When adding or removing a `transit` link inside `IProject.startProjectTransaction()`, `VpWriteApiGateway` mutates `source`'s `ITransitToProperty` (`addValue(target)` / `removeValue(target)`) and inspects `target`'s `ITransitFromProperty`, updating the inverse side only if Visual Paradigm did not already synchronize it. Verified in headless E2E (`TestTraceabilityE2E`) across cross-notation `UseCase -> BPTask` and `Class -> UseCase` links that both upstream and downstream queries reflect the mutation immediately and deletion preserves both endpoint elements.
+- **Model Transitor Marks `IProject.isModified()` Dirty:** Verified in headless E2E (`TestTraceabilityE2E` immediately following `vp_save_project`) that adding a `transit` link via `ITransitProperty.addValue(...)` inside a project transaction transitions `IProject.isModified()` from `false` to `true`.
+- **UML `Trace` Representation (`IDependency` + `«trace»` Stereotype vs. `IRQTrace`):** Visual Paradigm 18.1's Open API does not define a generic UML `ITrace` model interface; `IModelElementFactory` provides `createDependency()` (`IDependency`), `createAbstraction()` (`IAbstraction`), and the SysML Requirements-specific `createRQTrace()` (`IRQTrace`). `VpWriteApiGateway.createTraceabilityLink` creates cross-edition UML `«trace»` links as `IDependency` instances with stereotype `"trace"` (supporting `name`, `documentation`, and arbitrary endpoint types including `UseCase`, `BPTask`, and `Class`), while `TraceabilityService` reads both `"trace"`-stereotyped `IDependency`/`IAbstraction` relationships and existing `IRQTrace` relationships. Because all three implement `IRelationship` (and `"Dependency"`, `"Abstraction"`, and `"RQTrace"` are listed in `RepositoryNavigationService.EXCLUDED_ORPHAN_TYPES`), `vp_find_orphan_elements` never flags them as orphans (verified in `TestTraceabilityE2E`). Calling `rel.delete()` removes only the `trace` relationship while preserving both endpoints.
+
+---
+
+## 9. Document Maintenance Rule
 
 Whenever a new Open API surprise, inconsistency, or workaround is verified in E2E tests (live or headless) or in `openapi.jar`, add a short, concrete entry to the appropriate section of this file, citing the verified class/method names and the corresponding implementation in this repository.
