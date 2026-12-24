@@ -144,6 +144,20 @@ type MessageDetails struct {
 	OperationName  string `json:"operationName,omitempty"`
 }
 
+// CombinedFragmentOperand mirrors io.github.venth.vpmcp.domain.CombinedFragmentOperandDto.
+type CombinedFragmentOperand struct {
+	ID    string `json:"id"`
+	Name  string `json:"name,omitempty"`
+	Guard string `json:"guard,omitempty"`
+}
+
+// CombinedFragmentDetails mirrors io.github.venth.vpmcp.domain.CombinedFragmentDetailsDto.
+type CombinedFragmentDetails struct {
+	Operator           string                    `json:"operator,omitempty"`
+	Operands           []CombinedFragmentOperand `json:"operands,omitempty"`
+	CoveredLifelineIDs []string                  `json:"coveredLifelineIds,omitempty"`
+}
+
 // UseCaseExtensionPoint mirrors io.github.venth.vpmcp.domain.UseCaseExtensionPointDto.
 type UseCaseExtensionPoint struct {
 	ID             string `json:"id"`
@@ -225,28 +239,29 @@ type ElementSearchResult struct {
 
 // ElementDetails mirrors io.github.venth.vpmcp.domain.ElementDetailsDto.
 type ElementDetails struct {
-	ID                     string                `json:"id"`
-	Name                   string                `json:"name"`
-	ModelType              string                `json:"modelType"`
-	ParentID               string                `json:"parentId"`
-	ChildIDs               []string              `json:"childIds"`
-	Stereotypes            []string              `json:"stereotypes"`
-	Documentation          string                `json:"documentation"`
-	Children               []ElementChildSummary `json:"children,omitempty"`
-	ChildrenTruncated      bool                  `json:"childrenTruncated,omitempty"`
-	ClassifierID           string                `json:"classifierId,omitempty"`
-	Relationships          []ModelRelationship   `json:"relationships,omitempty"`
-	RelationshipsTruncated bool                  `json:"relationshipsTruncated,omitempty"`
-	Diagrams               []DiagramRef          `json:"diagrams,omitempty"`
-	DiagramsTruncated      bool                  `json:"diagramsTruncated,omitempty"`
-	SubDiagrams            []DiagramRef          `json:"subDiagrams,omitempty"`
-	SubDiagramsTruncated   bool                  `json:"subDiagramsTruncated,omitempty"`
-	TaggedValues           []TaggedValue         `json:"taggedValues,omitempty"`
-	TaggedValuesTruncated  bool                  `json:"taggedValuesTruncated,omitempty"`
-	Operation              *OperationDetails     `json:"operation,omitempty"`
-	Attribute              *AttributeDetails     `json:"attribute,omitempty"`
-	Message                *MessageDetails       `json:"message,omitempty"`
-	UseCase                *UseCaseDetails       `json:"useCase,omitempty"`
+	ID                     string                   `json:"id"`
+	Name                   string                   `json:"name"`
+	ModelType              string                   `json:"modelType"`
+	ParentID               string                   `json:"parentId"`
+	ChildIDs               []string                 `json:"childIds"`
+	Stereotypes            []string                 `json:"stereotypes"`
+	Documentation          string                   `json:"documentation"`
+	Children               []ElementChildSummary    `json:"children,omitempty"`
+	ChildrenTruncated      bool                     `json:"childrenTruncated,omitempty"`
+	ClassifierID           string                   `json:"classifierId,omitempty"`
+	Relationships          []ModelRelationship      `json:"relationships,omitempty"`
+	RelationshipsTruncated bool                     `json:"relationshipsTruncated,omitempty"`
+	Diagrams               []DiagramRef             `json:"diagrams,omitempty"`
+	DiagramsTruncated      bool                     `json:"diagramsTruncated,omitempty"`
+	SubDiagrams            []DiagramRef             `json:"subDiagrams,omitempty"`
+	SubDiagramsTruncated   bool                     `json:"subDiagramsTruncated,omitempty"`
+	TaggedValues           []TaggedValue            `json:"taggedValues,omitempty"`
+	TaggedValuesTruncated  bool                     `json:"taggedValuesTruncated,omitempty"`
+	Operation              *OperationDetails        `json:"operation,omitempty"`
+	Attribute              *AttributeDetails        `json:"attribute,omitempty"`
+	Message                *MessageDetails          `json:"message,omitempty"`
+	UseCase                *UseCaseDetails          `json:"useCase,omitempty"`
+	CombinedFragment       *CombinedFragmentDetails `json:"combinedFragment,omitempty"`
 }
 
 // GetDiagramOptions controls optional payload fields returned by GET /diagrams/{id}.
@@ -273,6 +288,38 @@ type SearchElementsOptions struct {
 	Offset     int
 }
 
+// AttributeSpec is the JSON specification for UML Attribute properties.
+type AttributeSpec struct {
+	Visibility   *string `json:"visibility,omitempty"`
+	Type         *string `json:"type,omitempty"`
+	TypeID       *string `json:"typeId,omitempty"`
+	Multiplicity *string `json:"multiplicity,omitempty"`
+	InitialValue *string `json:"initialValue,omitempty"`
+	IsStatic     *bool   `json:"isStatic,omitempty"`
+}
+
+// ParameterSpec is the JSON specification for a UML Operation parameter.
+type ParameterSpec struct {
+	Name         string  `json:"name"`
+	Type         *string `json:"type,omitempty"`
+	TypeID       *string `json:"typeId,omitempty"`
+	Direction    *string `json:"direction,omitempty"`
+	Multiplicity *string `json:"multiplicity,omitempty"`
+	DefaultValue *string `json:"defaultValue,omitempty"`
+}
+
+// OperationSpec is the JSON specification for UML Operation properties.
+// Parameters uses a pointer to a slice so nil omits the field (unchanged on update)
+// while an empty slice pointer serializes as "parameters":[] (clear all).
+type OperationSpec struct {
+	Visibility   *string          `json:"visibility,omitempty"`
+	ReturnType   *string          `json:"returnType,omitempty"`
+	ReturnTypeID *string          `json:"returnTypeId,omitempty"`
+	IsStatic     *bool            `json:"isStatic,omitempty"`
+	IsAbstract   *bool            `json:"isAbstract,omitempty"`
+	Parameters   *[]ParameterSpec `json:"parameters,omitempty"`
+}
+
 // UpdateElementRequest is the JSON request body for PATCH /elements/{id}.
 type UpdateElementRequest struct {
 	Name               *string           `json:"name,omitempty"`
@@ -281,15 +328,21 @@ type UpdateElementRequest struct {
 	RemoveStereotypes  []string          `json:"removeStereotypes,omitempty"`
 	SetTaggedValues    map[string]string `json:"setTaggedValues,omitempty"`
 	RemoveTaggedValues []string          `json:"removeTaggedValues,omitempty"`
+	Attribute          *AttributeSpec    `json:"attribute,omitempty"`
+	Operation          *OperationSpec    `json:"operation,omitempty"`
+	BaseClassifierID   *string           `json:"baseClassifierId,omitempty"`
 }
 
 // CreateElementRequest is the JSON request body for POST /elements.
 type CreateElementRequest struct {
-	ModelType     string   `json:"modelType"`
-	Name          string   `json:"name,omitempty"`
-	ParentID      string   `json:"parentId,omitempty"`
-	Documentation string   `json:"documentation,omitempty"`
-	Stereotypes   []string `json:"stereotypes,omitempty"`
+	ModelType        string         `json:"modelType"`
+	Name             string         `json:"name,omitempty"`
+	ParentID         string         `json:"parentId,omitempty"`
+	Documentation    string         `json:"documentation,omitempty"`
+	Stereotypes      []string       `json:"stereotypes,omitempty"`
+	Attribute        *AttributeSpec `json:"attribute,omitempty"`
+	Operation        *OperationSpec `json:"operation,omitempty"`
+	BaseClassifierID string         `json:"baseClassifierId,omitempty"`
 }
 
 // AddDiagramNodeRequest is the JSON request body for POST /diagrams/{id}/nodes.
@@ -312,19 +365,54 @@ type CreateRelationshipRequest struct {
 	DiagramID        string   `json:"diagramId,omitempty"`
 	FromShapeID      string   `json:"fromShapeId,omitempty"`
 	ToShapeID        string   `json:"toShapeId,omitempty"`
+	MessageKind      string   `json:"messageKind,omitempty"`
+	OperationID      string   `json:"operationId,omitempty"`
+	Guard            string   `json:"guard,omitempty"`
 }
 
 // CreatedRelationship mirrors the JSON response for POST /relationships.
 type CreatedRelationship struct {
-	ID            string   `json:"id"`
-	ModelType     string   `json:"modelType"`
-	Name          string   `json:"name"`
-	FromID        string   `json:"fromId"`
-	ToID          string   `json:"toId"`
-	Stereotypes   []string `json:"stereotypes"`
-	Documentation string   `json:"documentation,omitempty"`
-	DiagramID     string   `json:"diagramId,omitempty"`
-	ConnectorID   string   `json:"connectorId,omitempty"`
+	ID            string          `json:"id"`
+	ModelType     string          `json:"modelType"`
+	Name          string          `json:"name"`
+	FromID        string          `json:"fromId"`
+	ToID          string          `json:"toId"`
+	Stereotypes   []string        `json:"stereotypes"`
+	Documentation string          `json:"documentation,omitempty"`
+	DiagramID     string          `json:"diagramId,omitempty"`
+	ConnectorID   string          `json:"connectorId,omitempty"`
+	Message       *MessageDetails `json:"message,omitempty"`
+}
+
+// CombinedFragmentOperandSpec defines an operand when creating a CombinedFragment.
+type CombinedFragmentOperandSpec struct {
+	Name  string `json:"name,omitempty"`
+	Guard string `json:"guard,omitempty"`
+}
+
+// CreateCombinedFragmentRequest is the JSON request body for POST /combined-fragments.
+type CreateCombinedFragmentRequest struct {
+	DiagramID          string                        `json:"diagramId"`
+	Name               string                        `json:"name,omitempty"`
+	Operator           string                        `json:"operator"`
+	Operands           []CombinedFragmentOperandSpec `json:"operands"`
+	X                  *int                          `json:"x,omitempty"`
+	Y                  *int                          `json:"y,omitempty"`
+	Width              *int                          `json:"width,omitempty"`
+	Height             *int                          `json:"height,omitempty"`
+	CoveredLifelineIDs []string                      `json:"coveredLifelineIds,omitempty"`
+	Documentation      string                        `json:"documentation,omitempty"`
+}
+
+// CreatedCombinedFragment mirrors the JSON response for POST /combined-fragments.
+type CreatedCombinedFragment struct {
+	DiagramID          string                    `json:"diagramId"`
+	ElementID          string                    `json:"elementId"`
+	ShapeID            string                    `json:"shapeId"`
+	Name               string                    `json:"name"`
+	Operator           string                    `json:"operator"`
+	Operands           []CombinedFragmentOperand `json:"operands"`
+	CoveredLifelineIDs []string                  `json:"coveredLifelineIds,omitempty"`
 }
 
 // DiagramElementRemoval mirrors the JSON response for DELETE /diagrams/{diagramId}/elements/{shapeId}.

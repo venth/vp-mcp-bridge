@@ -1601,3 +1601,510 @@ func TestClientExportDiagramImage(t *testing.T) {
 		}
 	})
 }
+
+func boolPtr(b bool) *bool { return &b }
+
+func TestClientCreateElementRichUML(t *testing.T) {
+	t.Run("creates Attribute with AttributeSpec", func(t *testing.T) {
+		var gotBody map[string]any
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_ = json.NewDecoder(r.Body).Decode(&gotBody)
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{
+				"id": "attr-1",
+				"name": "amount",
+				"modelType": "Attribute",
+				"parentId": "cls-1",
+				"childIds": [],
+				"stereotypes": [],
+				"documentation": "",
+				"attribute": {
+					"visibility": "private",
+					"type": "Money",
+					"typeElementId": "cls-money",
+					"multiplicity": "1",
+					"initialValue": "0",
+					"isStatic": true
+				}
+			}`))
+		}))
+		defer srv.Close()
+
+		client, err := vpclient.NewClient(srv.URL, nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+
+		got, err := client.CreateElement(context.Background(), vpclient.CreateElementRequest{
+			ModelType: "Attribute",
+			Name:      "amount",
+			ParentID:  "cls-1",
+			Attribute: &vpclient.AttributeSpec{
+				Visibility:   strPtr("private"),
+				TypeID:       strPtr("cls-money"),
+				Multiplicity: strPtr("1"),
+				InitialValue: strPtr("0"),
+				IsStatic:     boolPtr(true),
+			},
+		})
+		if err != nil {
+			t.Fatalf("CreateElement failed: %v", err)
+		}
+		attrBody, ok := gotBody["attribute"].(map[string]any)
+		if !ok {
+			t.Fatalf("expected attribute object in body, got %v", gotBody)
+		}
+		if attrBody["visibility"] != "private" || attrBody["typeId"] != "cls-money" || attrBody["multiplicity"] != "1" || attrBody["initialValue"] != "0" || attrBody["isStatic"] != true {
+			t.Fatalf("unexpected attribute body: %v", attrBody)
+		}
+		if _, hasType := attrBody["type"]; hasType {
+			t.Fatalf("expected nil type to be omitted, got %v", attrBody)
+		}
+		if got.Attribute == nil || got.Attribute.TypeElementID != "cls-money" || !got.Attribute.IsStatic {
+			t.Fatalf("unexpected attribute response: %+v", got.Attribute)
+		}
+	})
+
+	t.Run("creates Operation with OperationSpec and parameters", func(t *testing.T) {
+		var gotBody map[string]any
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_ = json.NewDecoder(r.Body).Decode(&gotBody)
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{
+				"id": "op-1",
+				"name": "charge",
+				"modelType": "Operation",
+				"parentId": "cls-1",
+				"childIds": [],
+				"stereotypes": [],
+				"documentation": "",
+				"operation": {
+					"visibility": "public",
+					"returnType": "boolean",
+					"isStatic": false,
+					"isAbstract": true,
+					"parameters": [
+						{"name": "amount", "type": "Money", "typeElementId": "cls-money", "direction": "in", "multiplicity": "1", "defaultValue": "0"}
+					]
+				}
+			}`))
+		}))
+		defer srv.Close()
+
+		client, err := vpclient.NewClient(srv.URL, nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+
+		params := []vpclient.ParameterSpec{
+			{
+				Name:         "amount",
+				TypeID:       strPtr("cls-money"),
+				Direction:    strPtr("in"),
+				Multiplicity: strPtr("1"),
+				DefaultValue: strPtr("0"),
+			},
+		}
+		got, err := client.CreateElement(context.Background(), vpclient.CreateElementRequest{
+			ModelType: "Operation",
+			Name:      "charge",
+			ParentID:  "cls-1",
+			Operation: &vpclient.OperationSpec{
+				Visibility: strPtr("public"),
+				ReturnType: strPtr("boolean"),
+				IsStatic:   boolPtr(false),
+				IsAbstract: boolPtr(true),
+				Parameters: &params,
+			},
+		})
+		if err != nil {
+			t.Fatalf("CreateElement failed: %v", err)
+		}
+		opBody, ok := gotBody["operation"].(map[string]any)
+		if !ok {
+			t.Fatalf("expected operation object in body, got %v", gotBody)
+		}
+		if opBody["visibility"] != "public" || opBody["returnType"] != "boolean" || opBody["isStatic"] != false || opBody["isAbstract"] != true {
+			t.Fatalf("unexpected operation body: %v", opBody)
+		}
+		gotParams, ok := opBody["parameters"].([]any)
+		if !ok || len(gotParams) != 1 {
+			t.Fatalf("expected 1 parameter in body, got %v", opBody["parameters"])
+		}
+		p0 := gotParams[0].(map[string]any)
+		if p0["name"] != "amount" || p0["typeId"] != "cls-money" || p0["direction"] != "in" || p0["multiplicity"] != "1" || p0["defaultValue"] != "0" {
+			t.Fatalf("unexpected parameter[0]: %v", p0)
+		}
+		if got.Operation == nil || got.Operation.ReturnType != "boolean" || !got.Operation.IsAbstract || len(got.Operation.Parameters) != 1 {
+			t.Fatalf("unexpected operation response: %+v", got.Operation)
+		}
+	})
+
+	t.Run("creates InteractionLifeLine with baseClassifierId", func(t *testing.T) {
+		var gotBody map[string]any
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_ = json.NewDecoder(r.Body).Decode(&gotBody)
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{
+				"id": "ll-1",
+				"name": "paymentSvc",
+				"modelType": "InteractionLifeLine",
+				"parentId": "",
+				"childIds": [],
+				"stereotypes": [],
+				"documentation": "",
+				"classifierId": "cls-payment"
+			}`))
+		}))
+		defer srv.Close()
+
+		client, err := vpclient.NewClient(srv.URL, nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+
+		got, err := client.CreateElement(context.Background(), vpclient.CreateElementRequest{
+			ModelType:        "InteractionLifeLine",
+			Name:             "paymentSvc",
+			BaseClassifierID: "cls-payment",
+		})
+		if err != nil {
+			t.Fatalf("CreateElement failed: %v", err)
+		}
+		if gotBody["baseClassifierId"] != "cls-payment" {
+			t.Fatalf("expected baseClassifierId=cls-payment, got %v", gotBody)
+		}
+		if got.ClassifierID != "cls-payment" {
+			t.Fatalf("expected classifierId=cls-payment, got %+v", got)
+		}
+	})
+}
+
+func TestClientUpdateElementRichUML(t *testing.T) {
+	t.Run("Operation parameters omitted vs empty slice vs populated", func(t *testing.T) {
+		var rawBodies []map[string]any
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var b map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&b)
+			rawBodies = append(rawBodies, b)
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"id":"op-1","name":"charge","modelType":"Operation","parentId":"cls-1","childIds":[],"stereotypes":[],"documentation":""}`))
+		}))
+		defer srv.Close()
+
+		client, err := vpclient.NewClient(srv.URL, nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+
+		// 1. Parameters nil -> omitted
+		_, err = client.UpdateElement(context.Background(), "op-1", vpclient.UpdateElementRequest{
+			Operation: &vpclient.OperationSpec{
+				Visibility: strPtr("protected"),
+			},
+		})
+		if err != nil {
+			t.Fatalf("UpdateElement (nil params) failed: %v", err)
+		}
+
+		// 2. Parameters &[]ParameterSpec{} -> serialized as "parameters": []
+		emptyParams := []vpclient.ParameterSpec{}
+		_, err = client.UpdateElement(context.Background(), "op-1", vpclient.UpdateElementRequest{
+			Operation: &vpclient.OperationSpec{
+				Parameters: &emptyParams,
+			},
+		})
+		if err != nil {
+			t.Fatalf("UpdateElement (empty params) failed: %v", err)
+		}
+
+		// 3. Parameters populated
+		populated := []vpclient.ParameterSpec{{Name: "id", Type: strPtr("String")}}
+		_, err = client.UpdateElement(context.Background(), "op-1", vpclient.UpdateElementRequest{
+			Operation: &vpclient.OperationSpec{
+				Parameters: &populated,
+			},
+		})
+		if err != nil {
+			t.Fatalf("UpdateElement (populated params) failed: %v", err)
+		}
+
+		if len(rawBodies) != 3 {
+			t.Fatalf("expected 3 requests, got %d", len(rawBodies))
+		}
+		op0 := rawBodies[0]["operation"].(map[string]any)
+		if _, hasParams := op0["parameters"]; hasParams {
+			t.Fatalf("expected nil parameters to be omitted, got %v", op0)
+		}
+		op1 := rawBodies[1]["operation"].(map[string]any)
+		p1, hasP1 := op1["parameters"]
+		if !hasP1 {
+			t.Fatalf("expected empty slice parameters to be present in JSON, got %v", op1)
+		}
+		p1Slice, ok := p1.([]any)
+		if !ok || len(p1Slice) != 0 {
+			t.Fatalf("expected parameters to be [], got %#v", p1)
+		}
+		op2 := rawBodies[2]["operation"].(map[string]any)
+		p2Slice, ok := op2["parameters"].([]any)
+		if !ok || len(p2Slice) != 1 {
+			t.Fatalf("expected 1 parameter, got %#v", op2["parameters"])
+		}
+	})
+
+	t.Run("baseClassifierId empty string detaches while nil omits", func(t *testing.T) {
+		var rawBodies []map[string]any
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var b map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&b)
+			rawBodies = append(rawBodies, b)
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"id":"ll-1","name":"ll","modelType":"InteractionLifeLine","parentId":"","childIds":[],"stereotypes":[],"documentation":""}`))
+		}))
+		defer srv.Close()
+
+		client, err := vpclient.NewClient(srv.URL, nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+
+		_, err = client.UpdateElement(context.Background(), "ll-1", vpclient.UpdateElementRequest{
+			BaseClassifierID: strPtr(""),
+		})
+		if err != nil {
+			t.Fatalf("UpdateElement (detach) failed: %v", err)
+		}
+		_, err = client.UpdateElement(context.Background(), "ll-1", vpclient.UpdateElementRequest{
+			Name: strPtr("renamed"),
+		})
+		if err != nil {
+			t.Fatalf("UpdateElement (nil baseClassifierId) failed: %v", err)
+		}
+
+		val, present := rawBodies[0]["baseClassifierId"]
+		if !present || val != "" {
+			t.Fatalf("expected baseClassifierId=\"\" in JSON, got present=%v val=%v", present, val)
+		}
+		if _, present := rawBodies[1]["baseClassifierId"]; present {
+			t.Fatalf("expected nil baseClassifierId to be omitted, got %v", rawBodies[1])
+		}
+	})
+}
+
+func TestClientCreateRelationshipRichMessage(t *testing.T) {
+	var gotBody map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&gotBody)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{
+			"id": "msg-1",
+			"modelType": "Message",
+			"name": "charge",
+			"fromId": "ll-1",
+			"toId": "ll-2",
+			"stereotypes": [],
+			"diagramId": "seq-1",
+			"connectorId": "conn-msg-1",
+			"message": {
+				"messageKind": "synch",
+				"sequenceNumber": "1",
+				"guard": "[amount > 0]",
+				"operationId": "op-1",
+				"operationName": "charge"
+			}
+		}`))
+	}))
+	defer srv.Close()
+
+	client, err := vpclient.NewClient(srv.URL, nil)
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+
+	got, err := client.CreateRelationship(context.Background(), vpclient.CreateRelationshipRequest{
+		RelationshipType: "Message",
+		FromID:           "ll-1",
+		ToID:             "ll-2",
+		Name:             "charge",
+		DiagramID:        "seq-1",
+		MessageKind:      "synch",
+		OperationID:      "op-1",
+		Guard:            "[amount > 0]",
+	})
+	if err != nil {
+		t.Fatalf("CreateRelationship failed: %v", err)
+	}
+	if gotBody["messageKind"] != "synch" || gotBody["operationId"] != "op-1" || gotBody["guard"] != "[amount > 0]" {
+		t.Fatalf("unexpected request body: %v", gotBody)
+	}
+	if got.Message == nil || got.Message.MessageKind != "synch" || got.Message.OperationID != "op-1" || got.Message.OperationName != "charge" || got.Message.Guard != "[amount > 0]" {
+		t.Fatalf("unexpected message response: %+v", got.Message)
+	}
+}
+
+func TestClientCreateCombinedFragment(t *testing.T) {
+	t.Run("sends POST /combined-fragments and decodes response", func(t *testing.T) {
+		var gotMethod, gotPath string
+		var gotBody map[string]any
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			gotMethod = r.Method
+			gotPath = r.URL.Path
+			_ = json.NewDecoder(r.Body).Decode(&gotBody)
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{
+				"diagramId": "seq-1",
+				"elementId": "cf-1",
+				"shapeId": "cf-shape-1",
+				"name": "PaymentBranch",
+				"operator": "alt",
+				"operands": [
+					{"id": "opd-1", "name": "ok", "guard": "[amount > 0]"},
+					{"id": "opd-2", "name": "fallback", "guard": "else"}
+				],
+				"coveredLifelineIds": ["ll-1", "ll-2"]
+			}`))
+		}))
+		defer srv.Close()
+
+		client, err := vpclient.NewClient(srv.URL, nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+
+		got, err := client.CreateCombinedFragment(context.Background(), vpclient.CreateCombinedFragmentRequest{
+			DiagramID: "seq-1",
+			Name:      "PaymentBranch",
+			Operator:  "alt",
+			Operands: []vpclient.CombinedFragmentOperandSpec{
+				{Name: "ok", Guard: "[amount > 0]"},
+				{Name: "fallback", Guard: "else"},
+			},
+			X:                  intPtr(50),
+			Y:                  intPtr(150),
+			Width:              intPtr(400),
+			Height:             intPtr(220),
+			CoveredLifelineIDs: []string{"ll-1", "ll-2"},
+			Documentation:      "Handles payment branches",
+		})
+		if err != nil {
+			t.Fatalf("CreateCombinedFragment failed: %v", err)
+		}
+		if gotMethod != http.MethodPost || gotPath != "/combined-fragments" {
+			t.Fatalf("unexpected request: %s %s", gotMethod, gotPath)
+		}
+		if gotBody["diagramId"] != "seq-1" || gotBody["operator"] != "alt" || gotBody["x"] != float64(50) || gotBody["documentation"] != "Handles payment branches" {
+			t.Fatalf("unexpected body: %v", gotBody)
+		}
+		if got.ElementID != "cf-1" || got.ShapeID != "cf-shape-1" || got.Operator != "alt" || len(got.Operands) != 2 || len(got.CoveredLifelineIDs) != 2 {
+			t.Fatalf("unexpected created combined fragment: %+v", got)
+		}
+		if got.Operands[0].ID != "opd-1" || got.Operands[0].Guard != "[amount > 0]" {
+			t.Fatalf("unexpected operand[0]: %+v", got.Operands[0])
+		}
+	})
+
+	t.Run("normalizes nil operands to empty slice", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"diagramId":"seq-1","elementId":"cf-1","shapeId":"cf-shape-1","name":"opt","operator":"opt"}`))
+		}))
+		defer srv.Close()
+
+		client, err := vpclient.NewClient(srv.URL, nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+
+		got, err := client.CreateCombinedFragment(context.Background(), vpclient.CreateCombinedFragmentRequest{
+			DiagramID: "seq-1",
+			Operator:  "opt",
+			Operands:  []vpclient.CombinedFragmentOperandSpec{{Guard: "[valid]"}},
+		})
+		if err != nil {
+			t.Fatalf("CreateCombinedFragment failed: %v", err)
+		}
+		if got.Operands == nil || len(got.Operands) != 0 {
+			t.Fatalf("expected non-nil empty operands slice, got %#v", got.Operands)
+		}
+	})
+
+	t.Run("propagates 400, 404, and 409 API errors", func(t *testing.T) {
+		for _, status := range []int{http.StatusBadRequest, http.StatusNotFound, http.StatusConflict} {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(status)
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"status":  status,
+					"error":   http.StatusText(status),
+					"message": "combined fragment error",
+				})
+			}))
+
+			client, err := vpclient.NewClient(srv.URL, nil)
+			if err != nil {
+				srv.Close()
+				t.Fatalf("NewClient failed: %v", err)
+			}
+
+			_, err = client.CreateCombinedFragment(context.Background(), vpclient.CreateCombinedFragmentRequest{
+				DiagramID: "seq-1",
+				Operator:  "alt",
+				Operands:  []vpclient.CombinedFragmentOperandSpec{{Guard: "[ok]"}},
+			})
+			srv.Close()
+
+			var apiErr *vpclient.APIError
+			if !errors.As(err, &apiErr) || apiErr.StatusCode != status {
+				t.Fatalf("expected HTTP %d *APIError, got %T: %v", status, err, err)
+			}
+		}
+	})
+}
+
+func TestClientGetElementCombinedFragment(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{
+			"id": "cf-1",
+			"name": "RetryLoop",
+			"modelType": "CombinedFragment",
+			"parentId": "",
+			"childIds": ["opd-1"],
+			"stereotypes": [],
+			"documentation": "Retries up to 3 times",
+			"combinedFragment": {
+				"operator": "loop",
+				"operands": [
+					{"id": "opd-1", "name": "retry", "guard": "[attempts < 3]"}
+				],
+				"coveredLifelineIds": ["ll-1", "ll-2"]
+			}
+		}`))
+	}))
+	defer srv.Close()
+
+	client, err := vpclient.NewClient(srv.URL, nil)
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+
+	got, err := client.GetElement(context.Background(), "cf-1", vpclient.GetElementOptions{})
+	if err != nil {
+		t.Fatalf("GetElement failed: %v", err)
+	}
+	if got.CombinedFragment == nil {
+		t.Fatalf("expected CombinedFragment details, got nil")
+	}
+	if got.CombinedFragment.Operator != "loop" || len(got.CombinedFragment.Operands) != 1 || len(got.CombinedFragment.CoveredLifelineIDs) != 2 {
+		t.Fatalf("unexpected CombinedFragment details: %+v", got.CombinedFragment)
+	}
+	if got.CombinedFragment.Operands[0].ID != "opd-1" || got.CombinedFragment.Operands[0].Guard != "[attempts < 3]" {
+		t.Fatalf("unexpected CombinedFragment operand[0]: %+v", got.CombinedFragment.Operands[0])
+	}
+}

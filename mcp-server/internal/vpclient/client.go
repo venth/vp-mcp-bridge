@@ -298,6 +298,18 @@ func (c *Client) CreateRelationship(ctx context.Context, req CreateRelationshipR
 	return &out, nil
 }
 
+// CreateCombinedFragment calls POST /combined-fragments.
+func (c *Client) CreateCombinedFragment(ctx context.Context, req CreateCombinedFragmentRequest) (*CreatedCombinedFragment, error) {
+	var out CreatedCombinedFragment
+	if err := c.doJSON(ctx, http.MethodPost, "/combined-fragments", nil, req, &out); err != nil {
+		return nil, err
+	}
+	if out.Operands == nil {
+		out.Operands = []CombinedFragmentOperand{}
+	}
+	return &out, nil
+}
+
 // RemoveDiagramElement calls DELETE /diagrams/{diagramId}/elements/{shapeId}.
 func (c *Client) RemoveDiagramElement(ctx context.Context, diagramID, shapeID string) (*DiagramElementRemoval, error) {
 	dID := strings.TrimSpace(diagramID)

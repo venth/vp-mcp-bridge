@@ -140,16 +140,17 @@ func TestServerRegistersWriteToolsByDefault(t *testing.T) {
 		idempotent  bool
 	}
 	expectedWrite := map[string]wantWriteMeta{
-		"vp_update_element":         {destructive: false, idempotent: true},
-		"vp_create_element":         {destructive: false, idempotent: false},
-		"vp_add_node_to_diagram":    {destructive: false, idempotent: false},
-		"vp_create_relationship":    {destructive: false, idempotent: false},
-		"vp_remove_diagram_element": {destructive: false, idempotent: true},
-		"vp_delete_element":         {destructive: true, idempotent: true},
-		"vp_create_diagram":         {destructive: false, idempotent: false},
-		"vp_link_subdiagram":        {destructive: false, idempotent: true},
-		"vp_update_diagram_element": {destructive: false, idempotent: true},
-		"vp_layout_diagram":         {destructive: false, idempotent: true},
+		"vp_update_element":           {destructive: false, idempotent: true},
+		"vp_create_element":           {destructive: false, idempotent: false},
+		"vp_add_node_to_diagram":      {destructive: false, idempotent: false},
+		"vp_create_relationship":      {destructive: false, idempotent: false},
+		"vp_create_combined_fragment": {destructive: false, idempotent: false},
+		"vp_remove_diagram_element":   {destructive: false, idempotent: true},
+		"vp_delete_element":           {destructive: true, idempotent: true},
+		"vp_create_diagram":           {destructive: false, idempotent: false},
+		"vp_link_subdiagram":          {destructive: false, idempotent: true},
+		"vp_update_diagram_element":   {destructive: false, idempotent: true},
+		"vp_layout_diagram":           {destructive: false, idempotent: true},
 	}
 
 	seenWrite := make(map[string]bool, len(expectedWrite))
@@ -182,8 +183,8 @@ func TestServerRegistersWriteToolsByDefault(t *testing.T) {
 			t.Errorf("expected write tool %q to be registered", name)
 		}
 	}
-	if len(listRes.Tools) != 17 {
-		t.Errorf("got %d total tools, want 17 (7 read + 10 write)", len(listRes.Tools))
+	if len(listRes.Tools) != 18 {
+		t.Errorf("got %d total tools, want 18 (7 read + 11 write)", len(listRes.Tools))
 	}
 }
 
@@ -212,16 +213,17 @@ func TestServerReadOnlyModeBlocksWriteToolsAndAllowsReadTools(t *testing.T) {
 		t.Fatalf("ListTools failed: %v", err)
 	}
 	writeTools := map[string]bool{
-		"vp_update_element":         true,
-		"vp_create_element":         true,
-		"vp_add_node_to_diagram":    true,
-		"vp_create_relationship":    true,
-		"vp_remove_diagram_element": true,
-		"vp_delete_element":         true,
-		"vp_create_diagram":         true,
-		"vp_link_subdiagram":        true,
-		"vp_update_diagram_element": true,
-		"vp_layout_diagram":         true,
+		"vp_update_element":           true,
+		"vp_create_element":           true,
+		"vp_add_node_to_diagram":      true,
+		"vp_create_relationship":      true,
+		"vp_create_combined_fragment": true,
+		"vp_remove_diagram_element":   true,
+		"vp_delete_element":           true,
+		"vp_create_diagram":           true,
+		"vp_link_subdiagram":          true,
+		"vp_update_diagram_element":   true,
+		"vp_layout_diagram":           true,
 	}
 	sawExport := false
 	for _, tool := range listRes.Tools {
@@ -249,6 +251,17 @@ func TestServerReadOnlyModeBlocksWriteToolsAndAllowsReadTools(t *testing.T) {
 	})
 	if err == nil {
 		t.Fatalf("expected error calling unregistered write tool in read-only mode, got nil")
+	}
+	_, err = session.CallTool(ctx, &mcp.CallToolParams{
+		Name: "vp_create_combined_fragment",
+		Arguments: map[string]any{
+			"diagram_id": "seq-1",
+			"operator":   "alt",
+			"operands":   []map[string]any{{"guard": "[ok]"}},
+		},
+	})
+	if err == nil {
+		t.Fatalf("expected error calling unregistered vp_create_combined_fragment in read-only mode, got nil")
 	}
 }
 
@@ -1276,6 +1289,344 @@ func TestServerExportDiagramImageEndToEnd(t *testing.T) {
 		}
 		if !resBadScale.IsError || !strings.Contains(extractText(t, resBadScale), "scale must be between") {
 			t.Fatalf("expected scale range error, got IsError=%v text=%q", resBadScale.IsError, extractText(t, resBadScale))
+		}
+	})
+}
+
+func TestServerRichUMLModelingEndToEnd(t *testing.T) {
+	var lastBody map[string]any
+	httpSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		lastBody = nil
+		if r.Body != nil && r.Method != http.MethodGet {
+			_ = json.NewDecoder(r.Body).Decode(&lastBody)
+		}
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/elements":
+			switch lastBody["modelType"] {
+			case "Attribute":
+				w.WriteHeader(http.StatusCreated)
+				_, _ = w.Write([]byte(`{
+					"id":"attr-1","name":"amount","modelType":"Attribute","parentId":"cls-1",
+					"childIds":[],"stereotypes":[],"documentation":"",
+					"attribute":{"visibility":"private","type":"Money","typeElementId":"cls-money","multiplicity":"1","initialValue":"0","isStatic":true}
+				}`))
+			case "Operation":
+				w.WriteHeader(http.StatusCreated)
+				_, _ = w.Write([]byte(`{
+					"id":"op-1","name":"charge","modelType":"Operation","parentId":"cls-1",
+					"childIds":[],"stereotypes":[],"documentation":"",
+					"operation":{"visibility":"public","returnType":"boolean","isStatic":false,"isAbstract":true,"parameters":[{"name":"amount","type":"Money","typeElementId":"cls-money","direction":"in"}]}
+				}`))
+			case "InteractionLifeLine":
+				w.WriteHeader(http.StatusCreated)
+				_, _ = w.Write([]byte(`{
+					"id":"ll-1","name":"payment","modelType":"InteractionLifeLine","parentId":"",
+					"childIds":[],"stereotypes":[],"documentation":"","classifierId":"cls-payment"
+				}`))
+			default:
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = w.Write([]byte(`{"status":400,"error":"Bad Request","message":"unexpected modelType"}`))
+			}
+		case r.Method == http.MethodPatch && r.URL.Path == "/elements/op-1":
+			_, _ = w.Write([]byte(`{
+				"id":"op-1","name":"charge","modelType":"Operation","parentId":"cls-1",
+				"childIds":[],"stereotypes":[],"documentation":""
+			}`))
+		case r.Method == http.MethodPatch && r.URL.Path == "/elements/ll-1":
+			_, _ = w.Write([]byte(`{
+				"id":"ll-1","name":"payment","modelType":"InteractionLifeLine","parentId":"",
+				"childIds":[],"stereotypes":[],"documentation":""
+			}`))
+		case r.Method == http.MethodPost && r.URL.Path == "/relationships":
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{
+				"id":"msg-1","modelType":"Message","name":"charge","fromId":"ll-1","toId":"ll-2",
+				"stereotypes":[],"diagramId":"seq-1","connectorId":"conn-1",
+				"message":{"messageKind":"synch","sequenceNumber":"1","guard":"[amount > 0]","operationId":"op-1","operationName":"charge"}
+			}`))
+		case r.Method == http.MethodPost && r.URL.Path == "/combined-fragments":
+			if lastBody["diagramId"] == "missing" {
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = w.Write([]byte(`{"status":404,"error":"Not Found","message":"Diagram not found: missing"}`))
+				return
+			}
+			if lastBody["operator"] == "invalid" {
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = w.Write([]byte(`{"status":400,"error":"Bad Request","message":"Unsupported operator: invalid"}`))
+				return
+			}
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{
+				"diagramId":"seq-1","elementId":"cf-1","shapeId":"cf-shape-1","name":"PaymentBranch","operator":"alt",
+				"operands":[{"id":"opd-1","name":"ok","guard":"[amount > 0]"},{"id":"opd-2","name":"fallback","guard":"else"}],
+				"coveredLifelineIds":["ll-1","ll-2"]
+			}`))
+		case r.Method == http.MethodGet && r.URL.Path == "/elements/cf-1":
+			_, _ = w.Write([]byte(`{
+				"id":"cf-1","name":"PaymentBranch","modelType":"CombinedFragment","parentId":"",
+				"childIds":["opd-1","opd-2"],"stereotypes":[],"documentation":"",
+				"combinedFragment":{"operator":"alt","operands":[{"id":"opd-1","name":"ok","guard":"[amount > 0]"}],"coveredLifelineIds":["ll-1"]}
+			}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"status":404,"error":"Not Found","message":"Not found"}`))
+		}
+	}))
+	defer httpSrv.Close()
+
+	vpClient, err := vpclient.NewClient(httpSrv.URL, nil)
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+
+	session, cleanup := connectInMemory(t, vpClient)
+	defer cleanup()
+	ctx := context.Background()
+
+	t.Run("vp_create_element Attribute maps snake_case to camelCase", func(t *testing.T) {
+		res, err := session.CallTool(ctx, &mcp.CallToolParams{
+			Name: "vp_create_element",
+			Arguments: map[string]any{
+				"model_type": "Attribute",
+				"name":       "amount",
+				"parent_id":  "cls-1",
+				"attribute": map[string]any{
+					"visibility":    "private",
+					"type_id":       "cls-money",
+					"multiplicity":  "1",
+					"initial_value": "0",
+					"is_static":     true,
+				},
+			},
+		})
+		if err != nil || res.IsError {
+			t.Fatalf("vp_create_element Attribute failed: err=%v res=%v", err, res)
+		}
+		attrBody := lastBody["attribute"].(map[string]any)
+		if attrBody["typeId"] != "cls-money" || attrBody["initialValue"] != "0" || attrBody["isStatic"] != true {
+			t.Fatalf("unexpected attribute HTTP body: %v", attrBody)
+		}
+	})
+
+	t.Run("vp_create_element Operation maps snake_case to camelCase", func(t *testing.T) {
+		res, err := session.CallTool(ctx, &mcp.CallToolParams{
+			Name: "vp_create_element",
+			Arguments: map[string]any{
+				"model_type": "Operation",
+				"name":       "charge",
+				"parent_id":  "cls-1",
+				"operation": map[string]any{
+					"visibility":  "public",
+					"return_type": "boolean",
+					"is_static":   false,
+					"is_abstract": true,
+					"parameters": []map[string]any{
+						{
+							"name":          "amount",
+							"type_id":       "cls-money",
+							"direction":     "in",
+							"multiplicity":  "1",
+							"default_value": "0",
+						},
+					},
+				},
+			},
+		})
+		if err != nil || res.IsError {
+			t.Fatalf("vp_create_element Operation failed: err=%v res=%v", err, res)
+		}
+		opBody := lastBody["operation"].(map[string]any)
+		if opBody["returnType"] != "boolean" || opBody["isAbstract"] != true {
+			t.Fatalf("unexpected operation HTTP body: %v", opBody)
+		}
+		p0 := opBody["parameters"].([]any)[0].(map[string]any)
+		if p0["typeId"] != "cls-money" || p0["defaultValue"] != "0" {
+			t.Fatalf("unexpected parameter[0] HTTP body: %v", p0)
+		}
+	})
+
+	t.Run("vp_create_element InteractionLifeLine maps base_classifier_id", func(t *testing.T) {
+		res, err := session.CallTool(ctx, &mcp.CallToolParams{
+			Name: "vp_create_element",
+			Arguments: map[string]any{
+				"model_type":         "InteractionLifeLine",
+				"name":               "payment",
+				"base_classifier_id": "cls-payment",
+			},
+		})
+		if err != nil || res.IsError {
+			t.Fatalf("vp_create_element InteractionLifeLine failed: err=%v res=%v", err, res)
+		}
+		if lastBody["baseClassifierId"] != "cls-payment" {
+			t.Fatalf("expected baseClassifierId=cls-payment, got %v", lastBody)
+		}
+	})
+
+	t.Run("vp_update_element Operation parameters omitted vs empty array", func(t *testing.T) {
+		resOmit, err := session.CallTool(ctx, &mcp.CallToolParams{
+			Name: "vp_update_element",
+			Arguments: map[string]any{
+				"element_id": "op-1",
+				"operation": map[string]any{
+					"visibility": "protected",
+				},
+			},
+		})
+		if err != nil || resOmit.IsError {
+			t.Fatalf("vp_update_element omit params failed: err=%v res=%v", err, resOmit)
+		}
+		opBody := lastBody["operation"].(map[string]any)
+		if _, hasParams := opBody["parameters"]; hasParams {
+			t.Fatalf("expected omitted parameters to stay absent in HTTP JSON, got %v", opBody)
+		}
+
+		resClear, err := session.CallTool(ctx, &mcp.CallToolParams{
+			Name: "vp_update_element",
+			Arguments: map[string]any{
+				"element_id": "op-1",
+				"operation": map[string]any{
+					"parameters": []any{},
+				},
+			},
+		})
+		if err != nil || resClear.IsError {
+			t.Fatalf("vp_update_element clear params failed: err=%v res=%v", err, resClear)
+		}
+		opBodyClear := lastBody["operation"].(map[string]any)
+		paramsVal, hasParams := opBodyClear["parameters"]
+		if !hasParams {
+			t.Fatalf("expected empty parameters array to be serialized in HTTP JSON, got %v", opBodyClear)
+		}
+		if s, ok := paramsVal.([]any); !ok || len(s) != 0 {
+			t.Fatalf("expected parameters=[], got %#v", paramsVal)
+		}
+	})
+
+	t.Run("vp_update_element InteractionLifeLine detaches base_classifier_id with empty string", func(t *testing.T) {
+		res, err := session.CallTool(ctx, &mcp.CallToolParams{
+			Name: "vp_update_element",
+			Arguments: map[string]any{
+				"element_id":         "ll-1",
+				"base_classifier_id": "",
+			},
+		})
+		if err != nil || res.IsError {
+			t.Fatalf("vp_update_element detach failed: err=%v res=%v", err, res)
+		}
+		val, present := lastBody["baseClassifierId"]
+		if !present || val != "" {
+			t.Fatalf("expected baseClassifierId=\"\" in HTTP JSON, got present=%v val=%v", present, val)
+		}
+	})
+
+	t.Run("vp_create_relationship rich Message", func(t *testing.T) {
+		res, err := session.CallTool(ctx, &mcp.CallToolParams{
+			Name: "vp_create_relationship",
+			Arguments: map[string]any{
+				"relationship_type": "Message",
+				"from_id":           "ll-1",
+				"to_id":             "ll-2",
+				"name":              "charge",
+				"diagram_id":        "seq-1",
+				"message_kind":      "synch",
+				"operation_id":      "op-1",
+				"guard":             "[amount > 0]",
+			},
+		})
+		if err != nil || res.IsError {
+			t.Fatalf("vp_create_relationship Message failed: err=%v res=%v", err, res)
+		}
+		if lastBody["messageKind"] != "synch" || lastBody["operationId"] != "op-1" || lastBody["guard"] != "[amount > 0]" {
+			t.Fatalf("unexpected message HTTP body: %v", lastBody)
+		}
+		var out vpclient.CreatedRelationship
+		if err := json.Unmarshal([]byte(extractText(t, res)), &out); err != nil {
+			t.Fatalf("unmarshal failed: %v", err)
+		}
+		if out.Message == nil || out.Message.MessageKind != "synch" || out.Message.OperationID != "op-1" {
+			t.Fatalf("unexpected message output: %+v", out.Message)
+		}
+	})
+
+	t.Run("vp_create_combined_fragment success and error propagation", func(t *testing.T) {
+		res, err := session.CallTool(ctx, &mcp.CallToolParams{
+			Name: "vp_create_combined_fragment",
+			Arguments: map[string]any{
+				"diagram_id": "seq-1",
+				"name":       "PaymentBranch",
+				"operator":   "alt",
+				"operands": []map[string]any{
+					{"name": "ok", "guard": "[amount > 0]"},
+					{"name": "fallback", "guard": "else"},
+				},
+				"x":                    50,
+				"y":                    150,
+				"width":                400,
+				"height":               220,
+				"covered_lifeline_ids": []string{"ll-1", "ll-2"},
+				"documentation":        "Handles payment branches",
+			},
+		})
+		if err != nil || res.IsError {
+			t.Fatalf("vp_create_combined_fragment failed: err=%v res=%v", err, res)
+		}
+		if lastBody["diagramId"] != "seq-1" || lastBody["operator"] != "alt" {
+			t.Fatalf("unexpected combined fragment HTTP body: %v", lastBody)
+		}
+		var out vpclient.CreatedCombinedFragment
+		if err := json.Unmarshal([]byte(extractText(t, res)), &out); err != nil {
+			t.Fatalf("unmarshal failed: %v", err)
+		}
+		if out.ElementID != "cf-1" || out.ShapeID != "cf-shape-1" || len(out.Operands) != 2 {
+			t.Fatalf("unexpected combined fragment output: %+v", out)
+		}
+
+		res404, err := session.CallTool(ctx, &mcp.CallToolParams{
+			Name: "vp_create_combined_fragment",
+			Arguments: map[string]any{
+				"diagram_id": "missing",
+				"operator":   "alt",
+				"operands":   []map[string]any{{"guard": "[ok]"}},
+			},
+		})
+		if err != nil {
+			t.Fatalf("expected tool error, not protocol error: %v", err)
+		}
+		if !res404.IsError || !strings.Contains(extractText(t, res404), "Diagram not found: missing") {
+			t.Fatalf("expected 404 tool error, got IsError=%v text=%q", res404.IsError, extractText(t, res404))
+		}
+
+		res400, err := session.CallTool(ctx, &mcp.CallToolParams{
+			Name: "vp_create_combined_fragment",
+			Arguments: map[string]any{
+				"diagram_id": "seq-1",
+				"operator":   "invalid",
+				"operands":   []map[string]any{{"guard": "[ok]"}},
+			},
+		})
+		if err != nil {
+			t.Fatalf("expected tool error, not protocol error: %v", err)
+		}
+		if !res400.IsError || !strings.Contains(extractText(t, res400), "Unsupported operator") {
+			t.Fatalf("expected 400 tool error, got IsError=%v text=%q", res400.IsError, extractText(t, res400))
+		}
+	})
+
+	t.Run("vp_get_element decodes combinedFragment", func(t *testing.T) {
+		res, err := session.CallTool(ctx, &mcp.CallToolParams{
+			Name:      "vp_get_element",
+			Arguments: map[string]any{"element_id": "cf-1"},
+		})
+		if err != nil || res.IsError {
+			t.Fatalf("vp_get_element cf-1 failed: err=%v res=%v", err, res)
+		}
+		var out vpclient.ElementDetails
+		if err := json.Unmarshal([]byte(extractText(t, res)), &out); err != nil {
+			t.Fatalf("unmarshal failed: %v", err)
+		}
+		if out.CombinedFragment == nil || out.CombinedFragment.Operator != "alt" || len(out.CombinedFragment.Operands) != 1 {
+			t.Fatalf("unexpected combinedFragment details: %+v", out.CombinedFragment)
 		}
 	})
 }

@@ -54,6 +54,56 @@ type Options struct {
 	ReadOnly bool
 }
 
+// AttributeInput defines UML Attribute properties for vp_create_element and vp_update_element.
+type AttributeInput struct {
+	Visibility   *string `json:"visibility,omitempty" jsonschema:"Optional UML visibility (public, private, protected, package)."`
+	Type         *string `json:"type,omitempty" jsonschema:"Optional primitive or textual type name (e.g. String, int, Money). Mutually exclusive with type_id. Pass empty string \"\" on update to clear."`
+	TypeID       *string `json:"type_id,omitempty" jsonschema:"Optional model element ID of a classifier (Class, Interface, DataType) to reference as the attribute type. Mutually exclusive with type. Pass empty string \"\" on update to clear."`
+	Multiplicity *string `json:"multiplicity,omitempty" jsonschema:"Optional UML multiplicity (e.g. 1, 0..1, 0..*, 1..*). Pass empty string \"\" on update to clear."`
+	InitialValue *string `json:"initial_value,omitempty" jsonschema:"Optional initial value expression. Pass empty string \"\" on update to clear."`
+	IsStatic     *bool   `json:"is_static,omitempty" jsonschema:"Optional static (classifier-scoped) flag."`
+}
+
+// ParameterInput defines a UML Operation parameter.
+type ParameterInput struct {
+	Name         string  `json:"name" jsonschema:"Parameter name."`
+	Type         *string `json:"type,omitempty" jsonschema:"Optional primitive or textual type name. Mutually exclusive with type_id."`
+	TypeID       *string `json:"type_id,omitempty" jsonschema:"Optional model element ID of a classifier to reference as the parameter type. Mutually exclusive with type."`
+	Direction    *string `json:"direction,omitempty" jsonschema:"Optional parameter direction (in, out, inout)."`
+	Multiplicity *string `json:"multiplicity,omitempty" jsonschema:"Optional parameter multiplicity (e.g. 1, 0..*)."`
+	DefaultValue *string `json:"default_value,omitempty" jsonschema:"Optional default value expression."`
+}
+
+// OperationInput defines UML Operation properties for vp_create_element and vp_update_element.
+type OperationInput struct {
+	Visibility   *string           `json:"visibility,omitempty" jsonschema:"Optional UML visibility (public, private, protected, package)."`
+	ReturnType   *string           `json:"return_type,omitempty" jsonschema:"Optional primitive or textual return type name (e.g. void, boolean, String). Mutually exclusive with return_type_id. Pass empty string \"\" on update to clear."`
+	ReturnTypeID *string           `json:"return_type_id,omitempty" jsonschema:"Optional model element ID of a classifier to reference as the return type. Mutually exclusive with return_type. Pass empty string \"\" on update to clear."`
+	IsStatic     *bool             `json:"is_static,omitempty" jsonschema:"Optional static (classifier-scoped) flag."`
+	IsAbstract   *bool             `json:"is_abstract,omitempty" jsonschema:"Optional abstract operation flag."`
+	Parameters   *[]ParameterInput `json:"parameters,omitempty" jsonschema:"Optional full list of operation parameters (replaces existing parameters on update). Omit to leave unchanged; pass an empty array [] to clear all parameters."`
+}
+
+// CombinedFragmentOperandInput defines an operand (branch) of a UML CombinedFragment.
+type CombinedFragmentOperandInput struct {
+	Name  string `json:"name,omitempty" jsonschema:"Optional name for the interaction operand."`
+	Guard string `json:"guard,omitempty" jsonschema:"Optional interaction constraint or guard expression (e.g. \"[amount > 0]\" or \"else\")."`
+}
+
+// CreateCombinedFragmentInput defines the parameters for the vp_create_combined_fragment tool.
+type CreateCombinedFragmentInput struct {
+	DiagramID          string                         `json:"diagram_id" jsonschema:"ID of the target SequenceDiagram (InteractionDiagram) where the combined fragment will be created."`
+	Name               string                         `json:"name,omitempty" jsonschema:"Optional name for the combined fragment."`
+	Operator           string                         `json:"operator" jsonschema:"Interaction operator: alt, opt, loop, par, break, critical, neg, assert, ignore, consider, strict, or seq."`
+	Operands           []CombinedFragmentOperandInput `json:"operands" jsonschema:"One or more interaction operands (branches) with optional names and guard expressions."`
+	X                  *int                           `json:"x,omitempty" jsonschema:"Optional X coordinate for the combined fragment frame on the diagram."`
+	Y                  *int                           `json:"y,omitempty" jsonschema:"Optional Y coordinate for the combined fragment frame on the diagram."`
+	Width              *int                           `json:"width,omitempty" jsonschema:"Optional width for the combined fragment frame."`
+	Height             *int                           `json:"height,omitempty" jsonschema:"Optional height for the combined fragment frame."`
+	CoveredLifelineIDs []string                       `json:"covered_lifeline_ids,omitempty" jsonschema:"Optional list of InteractionLifeLine model element IDs covered by this combined fragment."`
+	Documentation      string                         `json:"documentation,omitempty" jsonschema:"Optional documentation text for the combined fragment."`
+}
+
 // UpdateElementInput defines the parameters for the vp_update_element tool.
 type UpdateElementInput struct {
 	ElementID          string            `json:"element_id" jsonschema:"ID of the model element to update."`
@@ -63,15 +113,21 @@ type UpdateElementInput struct {
 	RemoveStereotypes  []string          `json:"remove_stereotypes,omitempty" jsonschema:"Optional list of stereotypes to remove from the element."`
 	SetTaggedValues    map[string]string `json:"set_tagged_values,omitempty" jsonschema:"Optional map of tagged value names to string values to create or update."`
 	RemoveTaggedValues []string          `json:"remove_tagged_values,omitempty" jsonschema:"Optional list of tagged value names to remove."`
+	Attribute          *AttributeInput   `json:"attribute,omitempty" jsonschema:"Optional UML Attribute properties to update (valid only when target element is an Attribute)."`
+	Operation          *OperationInput   `json:"operation,omitempty" jsonschema:"Optional UML Operation properties to update (valid only when target element is an Operation)."`
+	BaseClassifierID   *string           `json:"base_classifier_id,omitempty" jsonschema:"Optional classifier model element ID to bind to an InteractionLifeLine. Omit to leave unchanged, or pass empty string \"\" to detach the base classifier."`
 }
 
 // CreateElementInput defines the parameters for the vp_create_element tool.
 type CreateElementInput struct {
-	ModelType     string   `json:"model_type" jsonschema:"Visual Paradigm model element type. Supported types: Package, Class, Interface, Actor, UseCase, Component, Attribute, Operation, InteractionLifeLine, NOTE."`
-	Name          string   `json:"name,omitempty" jsonschema:"Optional name for the new model element."`
-	ParentID      string   `json:"parent_id,omitempty" jsonschema:"Optional ID of the parent container element (e.g., Package or Class)."`
-	Documentation string   `json:"documentation,omitempty" jsonschema:"Optional documentation text for the new element."`
-	Stereotypes   []string `json:"stereotypes,omitempty" jsonschema:"Optional list of stereotypes to apply to the new element."`
+	ModelType        string          `json:"model_type" jsonschema:"Visual Paradigm model element type. Supported types: Package, Class, Interface, Actor, UseCase, Component, Attribute, Operation, InteractionLifeLine, NOTE."`
+	Name             string          `json:"name,omitempty" jsonschema:"Optional name for the new model element."`
+	ParentID         string          `json:"parent_id,omitempty" jsonschema:"Optional ID of the parent container element (e.g., Package or Class)."`
+	Documentation    string          `json:"documentation,omitempty" jsonschema:"Optional documentation text for the new element."`
+	Stereotypes      []string        `json:"stereotypes,omitempty" jsonschema:"Optional list of stereotypes to apply to the new element."`
+	Attribute        *AttributeInput `json:"attribute,omitempty" jsonschema:"Optional UML Attribute properties (valid when model_type is Attribute): visibility, type or type_id, multiplicity, initial_value, is_static."`
+	Operation        *OperationInput `json:"operation,omitempty" jsonschema:"Optional UML Operation properties (valid when model_type is Operation): visibility, return_type or return_type_id, is_static, is_abstract, parameters."`
+	BaseClassifierID string          `json:"base_classifier_id,omitempty" jsonschema:"Optional classifier model element ID (Class, Interface, Component, Actor) to bind as the base classifier when model_type is InteractionLifeLine."`
 }
 
 // AddNodeToDiagramInput defines the parameters for the vp_add_node_to_diagram tool.
@@ -95,6 +151,9 @@ type CreateRelationshipInput struct {
 	DiagramID        string   `json:"diagram_id,omitempty" jsonschema:"Optional diagram ID on which to also create a visual connector."`
 	FromShapeID      string   `json:"from_shape_id,omitempty" jsonschema:"Optional source diagram shape ID when creating a connector on diagram_id."`
 	ToShapeID        string   `json:"to_shape_id,omitempty" jsonschema:"Optional target diagram shape ID when creating a connector on diagram_id."`
+	MessageKind      string   `json:"message_kind,omitempty" jsonschema:"Optional UML Message kind (valid when relationship_type is Message): synch, asynch, reply, create, or destroy."`
+	OperationID      string   `json:"operation_id,omitempty" jsonschema:"Optional Operation model element ID to bind to a Message (valid when relationship_type is Message)."`
+	Guard            string   `json:"guard,omitempty" jsonschema:"Optional guard expression for a Message (valid when relationship_type is Message)."`
 }
 
 // RemoveDiagramElementInput defines the parameters for the vp_remove_diagram_element tool.
@@ -346,7 +405,7 @@ func New(client *vpclient.Client, version string, opts ...Options) *mcp.Server {
 func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vp_update_element",
-		Description: "Update an existing Visual Paradigm model element's name, documentation (pass empty string to clear), stereotypes (add/remove), or tagged values (set/remove).",
+		Description: "Update an existing Visual Paradigm model element's name, documentation (pass empty string to clear), stereotypes (add/remove), tagged values (set/remove), UML Attribute properties (visibility, type/type_id, multiplicity, initial_value, is_static), UML Operation properties (visibility, return_type/return_type_id, is_static, is_abstract, parameters), or InteractionLifeLine base_classifier_id (pass empty string \"\" to detach).",
 		Annotations: &mcp.ToolAnnotations{
 			ReadOnlyHint:    false,
 			DestructiveHint: boolPtr(false),
@@ -360,6 +419,9 @@ func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 			RemoveStereotypes:  in.RemoveStereotypes,
 			SetTaggedValues:    in.SetTaggedValues,
 			RemoveTaggedValues: in.RemoveTaggedValues,
+			Attribute:          toAttributeSpec(in.Attribute),
+			Operation:          toOperationSpec(in.Operation),
+			BaseClassifierID:   in.BaseClassifierID,
 		})
 		if err != nil {
 			return nil, nil, err
@@ -369,7 +431,7 @@ func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vp_create_element",
-		Description: "Create a new model element in the active Visual Paradigm project. Supported model_type values: Package, Class, Interface, Actor, UseCase, Component, Attribute, Operation, InteractionLifeLine, NOTE.",
+		Description: "Create a new model element in the active Visual Paradigm project. Supported model_type values: Package, Class, Interface, Actor, UseCase, Component, Attribute, Operation, InteractionLifeLine, NOTE. Supports rich UML configuration for Attribute (visibility, type/type_id, multiplicity, initial_value, is_static), Operation (visibility, return_type/return_type_id, is_static, is_abstract, parameters), and InteractionLifeLine (base_classifier_id).",
 		Annotations: &mcp.ToolAnnotations{
 			ReadOnlyHint:    false,
 			DestructiveHint: boolPtr(false),
@@ -377,11 +439,14 @@ func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 		},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in CreateElementInput) (*mcp.CallToolResult, any, error) {
 		elem, err := client.CreateElement(ctx, vpclient.CreateElementRequest{
-			ModelType:     in.ModelType,
-			Name:          in.Name,
-			ParentID:      in.ParentID,
-			Documentation: in.Documentation,
-			Stereotypes:   in.Stereotypes,
+			ModelType:        in.ModelType,
+			Name:             in.Name,
+			ParentID:         in.ParentID,
+			Documentation:    in.Documentation,
+			Stereotypes:      in.Stereotypes,
+			Attribute:        toAttributeSpec(in.Attribute),
+			Operation:        toOperationSpec(in.Operation),
+			BaseClassifierID: in.BaseClassifierID,
 		})
 		if err != nil {
 			return nil, nil, err
@@ -413,7 +478,7 @@ func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vp_create_relationship",
-		Description: "Create a model relationship between two elements (and optionally draw a connector on a diagram). Supported relationship_type values: Association, Dependency, Generalization, Realization, Usage, Message.",
+		Description: "Create a model relationship between two elements (and optionally draw a connector on a diagram). Supported relationship_type values: Association, Dependency, Generalization, Realization, Usage, Message. For Message relationships, supports message_kind (synch, asynch, reply, create, destroy), operation_id binding, and guard expressions.",
 		Annotations: &mcp.ToolAnnotations{
 			ReadOnlyHint:    false,
 			DestructiveHint: boolPtr(false),
@@ -430,11 +495,41 @@ func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 			DiagramID:        in.DiagramID,
 			FromShapeID:      in.FromShapeID,
 			ToShapeID:        in.ToShapeID,
+			MessageKind:      in.MessageKind,
+			OperationID:      in.OperationID,
+			Guard:            in.Guard,
 		})
 		if err != nil {
 			return nil, nil, err
 		}
 		return nil, rel, nil
+	})
+
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "vp_create_combined_fragment",
+		Description: "Create a UML CombinedFragment (e.g. alt, opt, loop, par, break) with one or more guarded interaction operands directly on a SequenceDiagram, optionally specifying bounds and covered lifelines.",
+		Annotations: &mcp.ToolAnnotations{
+			ReadOnlyHint:    false,
+			DestructiveHint: boolPtr(false),
+			IdempotentHint:  false,
+		},
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in CreateCombinedFragmentInput) (*mcp.CallToolResult, *vpclient.CreatedCombinedFragment, error) {
+		res, err := client.CreateCombinedFragment(ctx, vpclient.CreateCombinedFragmentRequest{
+			DiagramID:          in.DiagramID,
+			Name:               in.Name,
+			Operator:           in.Operator,
+			Operands:           toCombinedFragmentOperandSpecs(in.Operands),
+			X:                  in.X,
+			Y:                  in.Y,
+			Width:              in.Width,
+			Height:             in.Height,
+			CoveredLifelineIDs: in.CoveredLifelineIDs,
+			Documentation:      in.Documentation,
+		})
+		if err != nil {
+			return nil, nil, err
+		}
+		return nil, res, nil
 	})
 
 	mcp.AddTool(server, &mcp.Tool{
@@ -547,6 +642,59 @@ func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 		}
 		return nil, res, nil
 	})
+}
+
+func toAttributeSpec(in *AttributeInput) *vpclient.AttributeSpec {
+	if in == nil {
+		return nil
+	}
+	return &vpclient.AttributeSpec{
+		Visibility:   in.Visibility,
+		Type:         in.Type,
+		TypeID:       in.TypeID,
+		Multiplicity: in.Multiplicity,
+		InitialValue: in.InitialValue,
+		IsStatic:     in.IsStatic,
+	}
+}
+
+func toOperationSpec(in *OperationInput) *vpclient.OperationSpec {
+	if in == nil {
+		return nil
+	}
+	spec := &vpclient.OperationSpec{
+		Visibility:   in.Visibility,
+		ReturnType:   in.ReturnType,
+		ReturnTypeID: in.ReturnTypeID,
+		IsStatic:     in.IsStatic,
+		IsAbstract:   in.IsAbstract,
+	}
+	if in.Parameters != nil {
+		params := make([]vpclient.ParameterSpec, len(*in.Parameters))
+		for i, p := range *in.Parameters {
+			params[i] = vpclient.ParameterSpec{
+				Name:         p.Name,
+				Type:         p.Type,
+				TypeID:       p.TypeID,
+				Direction:    p.Direction,
+				Multiplicity: p.Multiplicity,
+				DefaultValue: p.DefaultValue,
+			}
+		}
+		spec.Parameters = &params
+	}
+	return spec
+}
+
+func toCombinedFragmentOperandSpecs(in []CombinedFragmentOperandInput) []vpclient.CombinedFragmentOperandSpec {
+	out := make([]vpclient.CombinedFragmentOperandSpec, len(in))
+	for i, op := range in {
+		out[i] = vpclient.CombinedFragmentOperandSpec{
+			Name:  op.Name,
+			Guard: op.Guard,
+		}
+	}
+	return out
 }
 
 func boolPtr(v bool) *bool {
