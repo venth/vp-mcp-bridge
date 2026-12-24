@@ -65,31 +65,56 @@ This document outlines the planned evolution of `vp-mcp-bridge` after the initia
 
 ---
 
-## v0.3.0 — Batch Workflows, Model Governance & Extended MCP Surface
+## v0.3.0 — Batch Workflows, Model Governance & Extended MCP Surface (Completed)
 
-The focus of `v0.3.0` shifts to reducing round-trips on larger models, auditing repository hygiene, and utilizing additional MCP protocol primitives.
+**Milestone Goal:** Reduce round-trips on larger models, enable repository-wide hygiene and traceability auditing, and expose read-only MCP Resources and Prompts alongside the existing tool surface—all verified end-to-end in headless mode.
 
-### 1. Atomic Batch Mutations
-* **`vp_batch_mutate`:** Execute multi-step authoring plans in a single MCP tool call using local temporary aliases (`$ref`) — e.g., creating multiple classes/tasks, placing them on a diagram, and wiring relationships in one EDT transaction pass.
-* **Validation-First Execution:** Pre-validate type whitelists, parent compatibility, and `$ref` resolution before applying mutations.
+### Package 1: Repository Navigation, Orphan Auditing & Project State
+- **Goal & Outcome:** Give agents full visibility into the model repository beyond open diagrams—including package hierarchies, off-diagram elements, unused orphans, duplicate names, project metadata, and explicit in-place saving.
+- **Scope & MCP Tools:**
+  - [x] `vp_get_project_info` (Read-Only) — project name, backing file status (basename only), dirty state, diagram counts by type, total element count, and VP edition.
+  - [x] `vp_list_packages` (Read-Only) — fast package/container hierarchy skeleton with configurable `max_depth`.
+  - [x] `vp_get_model_tree` (Read-Only) — hierarchical repository tree including off-diagram elements, type filtering, `off_diagram_only`, and node caps.
+  - [x] `vp_find_orphan_elements` (Read-Only) — unused off-diagram element audit (filtering VP internal metadata) and duplicate name detection (`same_package` / `global`).
+  - [x] `vp_save_project` (Write) — explicit in-place project save (`ProjectManager.saveProject()`) with pre-check to prevent blocking GUI dialogs.
 
-### 2. Repository Navigation & Model Auditing (Read-Only)
-* **`vp_get_model_tree` / `vp_list_packages`:** Navigate package hierarchies and inspect elements that exist in the model repository without appearing on any diagram.
-* **`vp_find_orphan_elements`:** Detect unused repository elements and duplicate names across packages to assist with large-model cleanup.
-* **Traceability Links:** Read and create `Transit` / `Trace` relationships across requirements, use cases, BPMN processes, and domain classes.
-* **`vp_get_project_info` & `vp_save_project`:** Expose project metadata (name, diagram counts, dirty state) and optional explicit save triggers.
+### Package 2: Traceability Links (`Transit` & UML `Trace`)
+- **Goal & Outcome:** Enable cross-notation traceability across requirements, use cases, BPMN processes, and domain classes using both Visual Paradigm Model Transitor (`transit`) and UML `«trace»` (`trace`) relationships.
+- **Scope & MCP Tools:**
+  - [x] `vp_get_traceability` (Read-Only) — multi-hop upstream/downstream traceability traversal with cycle protection and node caps.
+  - [x] `vp_create_traceability_link` (Write) — idempotent creation of `transit` and UML `«trace»` links.
+  - [x] `vp_delete_traceability_link` (Write) — link removal (with optional `relationship_id` disambiguation) preserving both endpoint elements.
+  - [x] Extend `vp_get_element` with a 1-hop `traceability` summary when direct `transit` or `trace` links exist.
 
-### 3. MCP Resources & Prompts
-* **MCP Resources:** Expose read-only context URIs such as `vp://diagrams` and `vp://active-diagram` for clients supporting direct resource subscriptions.
-* **MCP Prompts:** Provide reusable prompt templates (e.g., diagram review for modeling anti-patterns, BPMN-to-specification summary, domain model consistency check).
+### Package 3: Atomic Batch Mutations (`vp_batch_mutate`)
+- **Goal & Outcome:** Execute multi-step constructive authoring plans in a single MCP tool call and Swing EDT pass with local alias substitution (`$ref:<alias>`), read-only `dry_run` pre-validation, and reverse-order compensation on runtime failure.
+- **Scope & Deliverables:**
+  - [x] `vp_batch_mutate` (Write) — validate upfront (Phase 1) and execute 1–100 constructive operations atomically with `$ref:<alias>` resolution, `dry_run=true` support, and reverse-order rollback on mid-batch failure.
+  - [x] Reject destructive operations and `save_project` inside batches.
+  - [x] Headless E2E verification covering `dry_run` (zero mutation / `isModified == false`), multi-step `$ref` chaining, and mid-batch rollback leaving zero lingering diagrams or orphans.
+
+### Package 4: MCP Resources, Prompts & `v0.3.0` Release Gate
+- **Goal & Outcome:** Expose read-only MCP Resources, Resource Templates, and structured MCP Prompts (available in both default and `--read-only` modes), bump release metadata to `0.3.0`, and pass the full release gate.
+- **Scope & Deliverables:**
+  - [x] **4 Static MCP Resources (`application/json`):** `vp://project`, `vp://diagrams`, `vp://active-diagram`, `vp://packages`.
+  - [x] **2 MCP Resource Templates (`application/json`):** `vp://diagrams/{id}`, `vp://elements/{id}`.
+  - [x] **3 Read-Only MCP Prompts:** `vp_review_diagram`, `vp_bpmn_to_spec`, `vp_domain_consistency_check`.
+  - [x] Release gate: bump active versions to `0.3.0`, update `CHANGELOG.md`, `README.md`, and `ROADMAP.md`, and verify all Maven, Go, Bash, and headless E2E quality gates.
 
 ---
 
 ## Future / Backlog
 
-* **Additional Modeling Notations:** ArchiMate, ERD, Deployment, and SysML diagram support based on verified `openapi.jar` coverage.
-* **Windows Native Tooling:** PowerShell equivalents for helper scripts (`scripts/*.ps1`) and Windows Visual Paradigm installation auto-detection in the E2E harness.
-* **Model Diffing:** Read-only comparison between two project snapshots to summarize structural changes in pull requests or design reviews.
+Prioritized roadmap based on verified Visual Paradigm 18.1 `openapi.jar` capabilities:
+
+1. **Remaining Rich UML:** Activity, State Machine, Component, and Deployment diagrams (completing core UML & BPMN 2.0 modeling coverage).
+2. **Requirements & Test Cases:** `IRequirement`, `IRequirementDerive`, and `ITestCase` (extending end-to-end traceability).
+3. **Built-In Deterministic UML & BPMN 2.0 Linter / Validator with Explanations:** Offline notation validation inside the Visual Paradigm plugin (detecting structural/notation errors and explaining *why* they are invalid, without risky auto-rewrites) exposed both directly in Visual Paradigm UI and as a read-only MCP tool (`vp_validate_diagram`) so AI reviews can focus on higher-level business/architectural semantics.
+4. **Physical ERD:** `IDBTable`, `IDBColumn`, `IDBForeignKey`, `IDBIndex`.
+5. **ArchiMate (3.x / 4):** Dedicated element and relationship interfaces (selecting target version per diagram).
+6. **VP Decision Tables (`IDTB*` / `IDM*`) & Business Rules (Spike-First):** Note that `openapi.jar` exposes Visual Paradigm's proprietary Decision Table Builder (`IDTB*`) and Decision Model (`IDM*`) rather than OMG-DMN, requiring a runtime spike before freezing a contract.
+7. **Windows Native Tooling:** PowerShell equivalents for helper scripts (`scripts/*.ps1`) and Windows Visual Paradigm installation auto-detection in the E2E harness.
+8. **Model Diffing:** Read-only comparison between two project snapshots to summarize structural changes in pull requests or design reviews.
 
 ---
 

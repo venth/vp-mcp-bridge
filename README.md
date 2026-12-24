@@ -22,23 +22,30 @@ vp-mcp-bridge.jar (Visual Paradigm Java Plugin)
 Visual Paradigm Open API (active project repository & diagrams)
 ```
 
-## MCP Tools
+## MCP Tools (27 Total: 12 Read-Only, 15 Write)
 
-### Read-Only Tools
+### Read-Only Tools (12)
+
+All 12 read-only tools remain available in both default mode and `--read-only` / `VP_MCP_READ_ONLY` mode.
 
 | Tool | Description |
 | --- | --- |
 | `vp_health` | Check whether Visual Paradigm Desktop and the `vp-mcp-bridge` plugin are reachable and which project is currently open. |
+| `vp_get_project_info` | Inspect active project metadata: name, backing file status (safe basename only), dirty/unsaved state, diagram count and counts by type, total model element count, and Visual Paradigm edition. |
+| `vp_list_packages` | Return a fast structural hierarchy of container elements (`Package`, `Model`, `Subsystem`) in the repository with optional `root_element_id` and `max_depth` (`1–20`, default `5`). |
+| `vp_get_model_tree` | Traverse the hierarchical model repository tree including off-diagram elements. Supports `root_element_id`, `max_depth` (`1–10`, default `3`), `types`, `off_diagram_only`, and `max_nodes` (`1–2000`, default `500`). |
+| `vp_find_orphan_elements` | Audit repository hygiene by finding model elements with zero diagram views (excluding VP internal metadata, relationships, structural sub-elements, and containers) and duplicate element names (`same_package` or `global` scope). |
+| `vp_get_traceability` | Traverse upstream and/or downstream traceability links (`transit` via VP Model Transitor and UML `trace` relationships) from `element_id` up to `max_depth` (`1–5`, default `1`) hops with cycle protection and `max_nodes` cap. |
 | `vp_list_diagrams` | List all diagrams (`id`, `name`, `type`) in the active Visual Paradigm project. |
 | `vp_get_active_diagram` | Read the semantic graph (`nodes`, containers via `parentId`, `edges`) of the currently open/active diagram. On BPMN 2.0 `BusinessProcessDiagram`, nodes and edges include lightweight `bpmn` metadata (task/event/gateway types, `loopType`, `collapsed` state, boundary event `attachedToId`, sequence/message flow conditions and `isDefault`). Supports optional `include_bounds` and `include_docs` flags (both `false` by default). |
 | `vp_get_diagram` | Read the semantic graph of a specific diagram by `diagram_id`. For `InteractionDiagram`, edges are sorted chronologically from top to bottom. For BPMN 2.0 `BusinessProcessDiagram`, nodes and edges include lightweight `bpmn` metadata while UML diagrams remain completely unchanged. Supports optional `include_bounds` and `include_docs`. |
-| `vp_get_element` | Read full details of a model element by `element_id` (name, `modelType`, `parentId`, `childIds`, stereotypes, cleaned documentation, semantic operation/attribute/message/combined-fragment/BPMN 2.0 details, `classifierId`, and by default resolved children, model relationships, where-used diagrams, sub-diagrams, tagged values, and use case scenarios/flows). For BPMN 2.0 constructs (`Pool`, `Lane`, `Task`, `SubProcess`, `CallActivity`, `Event`, `Gateway`, `SequenceFlow`, `MessageFlow`), returns a structured `bpmn` details object. |
+| `vp_get_element` | Read full details of a model element by `element_id` (name, `modelType`, `parentId`, `childIds`, stereotypes, cleaned documentation, semantic operation/attribute/message/combined-fragment/BPMN 2.0 details, optional 1-hop `traceability` summary when direct `transit`/`trace` links exist, `classifierId`, and by default resolved children, model relationships, where-used diagrams, sub-diagrams, tagged values, and use case scenarios/flows). |
 | `vp_search_elements` | Search model elements across the entire project repository without opening diagrams. Supports `q` (name substring), `model_type`, `stereotype`, `limit` (`1–200`, default `50`), and `offset` pagination. |
-| `vp_export_diagram_image` | Export a diagram (`diagram_id`) as a visual image (`format`: `png` default or `svg`; optional `scale`: `0.25–4.0`, default `1.0`) for multimodal visual inspection without writing to arbitrary local paths. Returns MCP `ImageContent` (`image/png`) for PNG or SVG markup text for SVG. Remains available in `--read-only` mode. |
+| `vp_export_diagram_image` | Export a diagram (`diagram_id`) as a visual image (`format`: `png` default or `svg`; optional `scale`: `0.25–4.0`, default `1.0`) for multimodal visual inspection without writing to arbitrary local paths. Returns MCP `ImageContent` (`image/png`) for PNG or SVG markup text for SVG. |
 
-### Write Tools
+### Write Tools (15)
 
-Write tools mutate the currently open Visual Paradigm project inside a Visual Paradigm project transaction on the Swing EDT.
+Write tools mutate the currently open Visual Paradigm project inside a Visual Paradigm project transaction on the Swing EDT. **All 15 write tools are excluded in `--read-only` / `VP_MCP_READ_ONLY` mode.**
 
 | Tool | Description |
 | --- | --- |
@@ -53,6 +60,10 @@ Write tools mutate the currently open Visual Paradigm project inside a Visual Pa
 | `vp_create_combined_fragment` | Create a UML `CombinedFragment` (`operator`: `alt`, `opt`, `loop`, `par`, `break`, `critical`, `neg`, `assert`, `ignore`, `consider`, `strict`, `seq`) with ordered `operands` (`name`, `guard`), optional `covered_lifeline_ids`, optional bounds (`x`, `y`, `width`, `height`), and place it on a target `InteractionDiagram` (`diagram_id`) in a single EDT transaction. |
 | `vp_remove_diagram_element` | Remove a visual shape or connector (`shape_id`) from a specific diagram (`diagram_id`) without deleting the underlying model element from the repository. |
 | `vp_delete_element` | Permanently delete a model element, its child elements, and all of its diagram views from the project repository. **Requires `confirm=true`.** When `confirm` is omitted or `false`, the call is rejected with an impact summary reporting the number of child elements and diagram views that would be affected. |
+| `vp_save_project` | Explicitly save the currently open Visual Paradigm project in place to its backing `.vpp` file. Fails cleanly without opening a dialog if the project has no backing file. |
+| `vp_create_traceability_link` | Idempotently create a `transit` (VP Model Transitor) or `trace` (UML `«trace»` dependency relationship) traceability link from `source_id` (upstream) to `target_id` (downstream). |
+| `vp_delete_traceability_link` | Remove an existing `transit` or `trace` traceability link between `source_id` and `target_id` without deleting either endpoint element (supports optional `relationship_id` disambiguation for `trace`). |
+| `vp_batch_mutate` | Validate upfront (supporting `dry_run=true`) and execute 1–100 constructive modeling operations in a single Swing EDT pass with local `$ref:<alias>` substitution and reverse-order compensation on runtime failure. Destructive operations and `save_project` are rejected. |
 
 > **Note on Undo / Transactions:** Each write operation executes inside `IProject.startProjectTransaction()` / `endTransaction()` on the Swing EDT. Visual Paradigm 18.1's Open API does not expose a programmatic rollback or custom Undo label API, so save and back up your `.vpp` project before running bulk mutations.
 >
@@ -169,6 +180,29 @@ Update or clear flow conditions and messages cleanly (without leaving orphaned `
 }
 ```
 
+## MCP Resources (6 Read-Only)
+
+All MCP Resources and Resource Templates return `application/json` and remain available in both default mode and `--read-only` / `VP_MCP_READ_ONLY` mode.
+
+| URI / Template | Kind | Description |
+| --- | --- | --- |
+| `vp://project` | Static | Active project metadata, backing file status, dirty state, and element/diagram counts (`GET /project`). |
+| `vp://diagrams` | Static | List of all diagrams in the active project (`GET /diagrams`). |
+| `vp://active-diagram` | Static | Full semantic graph of the currently active diagram (`GET /diagrams/active`; returns a clean MCP error if no active diagram is open). |
+| `vp://packages` | Static | Package hierarchy skeleton of the active project (`GET /packages`). |
+| `vp://diagrams/{id}` | Template | Full semantic graph of the diagram identified by `{id}` (`GET /diagrams/{id}`). |
+| `vp://elements/{id}` | Template | Full details of the model element identified by `{id}`, including where-used diagrams, sub-diagrams, and 1-hop traceability summary (`GET /elements/{id}`). |
+
+## MCP Prompts (3 Read-Only)
+
+All MCP Prompts provide structured, strictly read-only inspection workflows grounded in the server's real tool names and remain available in both default mode and `--read-only` / `VP_MCP_READ_ONLY` mode.
+
+| Prompt | Arguments | Description |
+| --- | --- | --- |
+| `vp_review_diagram` | `diagram_id` (optional) | Guided UML and BPMN 2.0 diagram review for modeling anti-patterns with convention explanations and concrete remediation advice (defaults to the active diagram). |
+| `vp_bpmn_to_spec` | `diagram_id` (optional) | Guided extraction of a structured business process specification from a BPMN 2.0 diagram, covering participants, triggers, activities, gateways, boundary exceptions, message flows, and traceability. |
+| `vp_domain_consistency_check` | `root_element_id` (optional) | Guided repository-wide domain consistency audit combining project metadata, package/model trees, orphan and duplicate detection, and traceability checks. |
+
 ## Read-Only Mode
 
 To prevent any model or diagram modifications, start `vp-mcp` in read-only mode using either the CLI flag or environment variable:
@@ -176,7 +210,7 @@ To prevent any model or diagram modifications, start `vp-mcp` in read-only mode 
 - **CLI flag:** `./bin/vp-mcp --read-only`
 - **Environment variable:** `VP_MCP_READ_ONLY=true` (or `VP_MCP_READ_ONLY=1`)
 
-In read-only mode, **write tools are not registered with the MCP server at all**—only the read-only tools appear in `tools/list` and can be invoked.
+In read-only mode, **write tools are not registered with the MCP server at all**—only the 12 read-only tools, 6 MCP resources/templates, and 3 MCP prompts are exposed.
 
 ## MCP Client Configuration
 
@@ -362,7 +396,7 @@ The GitHub Actions workflow in [.github/workflows/ci.yml](.github/workflows/ci.y
 
 ## Roadmap
 
-Planned capabilities for `v0.2.0` (diagram authoring, visual export, BPMN 2.0) and `v0.3.0` (batch mutations, model auditing, MCP resources and prompts) are tracked in [ROADMAP.md](ROADMAP.md).
+Completed releases (`v0.1.0`, `v0.2.0`, `v0.3.0`) and upcoming priorities (remaining rich UML diagrams, requirements & test cases, built-in UML/BPMN 2.0 validator, physical ERD, ArchiMate, VP Decision Tables) are tracked in [ROADMAP.md](ROADMAP.md).
 
 
 ## License & Disclaimer
