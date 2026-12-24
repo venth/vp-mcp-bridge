@@ -15,6 +15,7 @@ import io.github.venth.vpmcp.domain.ElementDetailsDto;
 import io.github.venth.vpmcp.domain.LayoutDiagramRequest;
 import io.github.venth.vpmcp.domain.LinkSubdiagramRequest;
 import io.github.venth.vpmcp.domain.NodeDto;
+import io.github.venth.vpmcp.domain.ProjectSaveResultDto;
 import io.github.venth.vpmcp.domain.SubdiagramLinkDto;
 import io.github.venth.vpmcp.domain.UpdateDiagramElementRequest;
 import io.github.venth.vpmcp.domain.UpdateElementRequest;
@@ -51,6 +52,10 @@ public interface VpWriteGateway {
   }
 
   default CreatedCombinedFragmentDto createCombinedFragment(CreateCombinedFragmentRequest request) {
+    throw new UnsupportedOperationException("Not yet implemented");
+  }
+
+  default ProjectSaveResultDto saveProject() {
     throw new UnsupportedOperationException("Not yet implemented");
   }
 }

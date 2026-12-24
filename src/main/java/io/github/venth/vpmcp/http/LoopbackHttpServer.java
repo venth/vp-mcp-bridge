@@ -10,6 +10,10 @@ import io.github.venth.vpmcp.domain.ErrorResponse;
 import io.github.venth.vpmcp.domain.ExportDiagramImageRequest;
 import io.github.venth.vpmcp.domain.HealthStatus;
 import io.github.venth.vpmcp.domain.IdValidator;
+import io.github.venth.vpmcp.domain.ModelTreeDto;
+import io.github.venth.vpmcp.domain.OrphanAuditResultDto;
+import io.github.venth.vpmcp.domain.PackageListDto;
+import io.github.venth.vpmcp.domain.ProjectInfoDto;
 import io.github.venth.vpmcp.ports.VpConflictException;
 import io.github.venth.vpmcp.ports.VpGateway;
 import io.github.venth.vpmcp.ports.VpGatewayTimeoutException;
@@ -68,6 +72,12 @@ public final class LoopbackHttpServer implements AutoCloseable {
       SHUTDOWN_TOKEN_HEADER.toLowerCase(Locale.ROOT);
   private static final int DEFAULT_SEARCH_LIMIT = 50;
   private static final int MAX_SEARCH_LIMIT = 200;
+  private static final int DEFAULT_PACKAGE_MAX_DEPTH = 5;
+  private static final int MAX_PACKAGE_MAX_DEPTH = 20;
+  private static final int DEFAULT_TREE_MAX_DEPTH = 3;
+  private static final int MAX_TREE_MAX_DEPTH = 10;
+  private static final int DEFAULT_TREE_MAX_NODES = 500;
+  private static final int MAX_TREE_MAX_NODES = 2000;
 
   private final VpGateway gateway;
   private final WriteRequestHandler writeHandler;
@@ -323,6 +333,72 @@ public final class LoopbackHttpServer implements AutoCloseable {
         }
         HealthStatus health = gateway.getHealth();
         writeJsonResponse(socket, in, out, 200, "OK", health, Collections.emptyMap());
+        return;
+      }
+
+      if ("/project".equals(request.rawPath)) {
+        if (!requireGet(socket, in, out, request.method, "/project")) {
+          return;
+        }
+        ProjectInfoDto projectInfo = gateway.getProjectInfo();
+        writeJsonResponse(socket, in, out, 200, "OK", projectInfo, Collections.emptyMap());
+        return;
+      }
+
+      if (writeHandler != null && "/project/save".equals(request.rawPath)) {
+        if (!requireMethod(socket, in, out, request.method, "POST", "/project/save")) {
+          return;
+        }
+        WriteRequestHandler.WriteResponse res = writeHandler.handleSaveProject();
+        writeJsonResponse(
+            socket, in, out, res.status, res.reasonPhrase, res.payload, Collections.emptyMap());
+        return;
+      }
+
+      if ("/packages".equals(request.rawPath)) {
+        if (!requireGet(socket, in, out, request.method, "/packages")) {
+          return;
+        }
+        Map<String, String> queryParams = parseQueryParams(request.rawQuery);
+        String rootElementId = queryParams.get("rootElementId");
+        int maxDepth =
+            parseIntParam(
+                queryParams, "maxDepth", DEFAULT_PACKAGE_MAX_DEPTH, 1, MAX_PACKAGE_MAX_DEPTH);
+        PackageListDto packages = gateway.listPackages(rootElementId, maxDepth);
+        writeJsonResponse(socket, in, out, 200, "OK", packages, Collections.emptyMap());
+        return;
+      }
+
+      if ("/model-tree".equals(request.rawPath)) {
+        if (!requireGet(socket, in, out, request.method, "/model-tree")) {
+          return;
+        }
+        Map<String, String> queryParams = parseQueryParams(request.rawQuery);
+        String rootElementId = queryParams.get("rootElementId");
+        int maxDepth =
+            parseIntParam(queryParams, "maxDepth", DEFAULT_TREE_MAX_DEPTH, 1, MAX_TREE_MAX_DEPTH);
+        List<String> types = parseCsvParam(queryParams, "types");
+        boolean offDiagramOnly = parseBooleanParam(queryParams, "offDiagramOnly", false);
+        int maxNodes =
+            parseIntParam(queryParams, "maxNodes", DEFAULT_TREE_MAX_NODES, 1, MAX_TREE_MAX_NODES);
+        ModelTreeDto tree =
+            gateway.getModelTree(rootElementId, maxDepth, types, offDiagramOnly, maxNodes);
+        writeJsonResponse(socket, in, out, 200, "OK", tree, Collections.emptyMap());
+        return;
+      }
+
+      if ("/orphans".equals(request.rawPath)) {
+        if (!requireGet(socket, in, out, request.method, "/orphans")) {
+          return;
+        }
+        Map<String, String> queryParams = parseQueryParams(request.rawQuery);
+        String rootElementId = queryParams.get("rootElementId");
+        List<String> types = parseCsvParam(queryParams, "types");
+        boolean includeDuplicates = parseBooleanParam(queryParams, "includeDuplicates", true);
+        String duplicateScope = queryParams.get("duplicateScope");
+        OrphanAuditResultDto audit =
+            gateway.findOrphanElements(rootElementId, types, includeDuplicates, duplicateScope);
+        writeJsonResponse(socket, in, out, 200, "OK", audit, Collections.emptyMap());
         return;
       }
 
@@ -808,6 +884,22 @@ public final class LoopbackHttpServer implements AutoCloseable {
       start = amp + 1;
     }
     return params;
+  }
+
+  private static List<String> parseCsvParam(Map<String, String> queryParams, String paramName) {
+    String rawValue = queryParams.get(paramName);
+    if (rawValue == null || rawValue.isBlank()) {
+      return List.of();
+    }
+    String[] parts = rawValue.split(",");
+    List<String> values = new ArrayList<>(parts.length);
+    for (String part : parts) {
+      String trimmed = part.trim();
+      if (!trimmed.isEmpty()) {
+        values.add(trimmed);
+      }
+    }
+    return List.copyOf(values);
   }
 
   private static boolean parseBooleanParam(

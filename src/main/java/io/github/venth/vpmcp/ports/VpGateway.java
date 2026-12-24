@@ -7,6 +7,10 @@ import io.github.venth.vpmcp.domain.ElementDetailsDto;
 import io.github.venth.vpmcp.domain.ElementSearchResultDto;
 import io.github.venth.vpmcp.domain.ExportDiagramImageRequest;
 import io.github.venth.vpmcp.domain.HealthStatus;
+import io.github.venth.vpmcp.domain.ModelTreeDto;
+import io.github.venth.vpmcp.domain.OrphanAuditResultDto;
+import io.github.venth.vpmcp.domain.PackageListDto;
+import io.github.venth.vpmcp.domain.ProjectInfoDto;
 import java.util.List;
 import java.util.Optional;
 
@@ -50,6 +54,28 @@ public interface VpGateway {
 
   default Optional<DiagramImageExportDto> exportDiagramImage(
       String diagramId, ExportDiagramImageRequest request) {
+    throw new UnsupportedOperationException("Not yet implemented");
+  }
+
+  default ProjectInfoDto getProjectInfo() {
+    throw new UnsupportedOperationException("Not yet implemented");
+  }
+
+  default PackageListDto listPackages(String rootElementId, int maxDepth) {
+    throw new UnsupportedOperationException("Not yet implemented");
+  }
+
+  default ModelTreeDto getModelTree(
+      String rootElementId,
+      int maxDepth,
+      List<String> types,
+      boolean offDiagramOnly,
+      int maxNodes) {
+    throw new UnsupportedOperationException("Not yet implemented");
+  }
+
+  default OrphanAuditResultDto findOrphanElements(
+      String rootElementId, List<String> types, boolean includeDuplicates, String duplicateScope) {
     throw new UnsupportedOperationException("Not yet implemented");
   }
 }
