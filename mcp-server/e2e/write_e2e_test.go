@@ -26,6 +26,7 @@ var writeToolNames = []string{
 	"vp_link_subdiagram",
 	"vp_update_diagram_element",
 	"vp_layout_diagram",
+	"vp_create_combined_fragment",
 }
 
 func TestWrite_ReadOnlyModeHidesWriteTools(t *testing.T) {

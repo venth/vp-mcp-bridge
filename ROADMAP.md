@@ -28,10 +28,10 @@ This document outlines the planned evolution of `vp-mcp-bridge` after the initia
 ### Package 2: Rich UML Modeling (Class & Sequence Diagrams)
 - **Goal & Outcome:** Move beyond bare element stubs to semantically complete UML models. Agents can author full class contracts (visibility, typed attributes, operation signatures, parameters, multiplicity) and cohesive sequence diagrams where lifelines reference actual classifiers, control flow is structured with combined fragments, and messages bind to concrete operations.
 - **Scope & MCP Tools:**
-  - [ ] Structured `Attribute` and `Operation` write support (visibility, types, parameters, multiplicity) across UML element creation and update tools.
-  - [ ] `Base Classifier` binding for `ILifeLine` elements on Sequence Diagrams.
-  - [ ] `CombinedFragment` modeling (`alt`, `opt`, `loop`, operands, and guard conditions).
-  - [ ] Binding `IMessage` connectors directly to target `IOperation` definitions.
+  - [x] Structured `Attribute` and `Operation` write support (visibility, types, parameters, multiplicity) across UML element creation and update tools.
+  - [x] `Base Classifier` binding for `ILifeLine` elements on Sequence Diagrams.
+  - [x] `CombinedFragment` modeling (`alt`, `opt`, `loop`, operands, and guard conditions).
+  - [x] Binding `IMessage` connectors directly to target `IOperation` definitions.
 
 ### Package 3: BPMN 2.0 — Full Read Support & Process Structure
 - **Goal & Outcome:** Give agents full comprehension of existing BPMN 2.0 diagrams and the ability to construct the organizational backbone of a business process—participants, swimlanes, typed activities, and hierarchical subprocesses backed by subdiagrams.
