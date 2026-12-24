@@ -12,7 +12,7 @@ This document outlines the planned evolution of `vp-mcp-bridge` after the initia
 
 ---
 
-## v0.2.0 — Autonomous Diagramming, Rich UML & BPMN 2.0
+## v0.2.0 — Autonomous Diagramming, Rich UML & BPMN 2.0 (Completed)
 
 **Milestone Goal:** Evolve `vp-mcp-bridge` from basic read/write inspection into an autonomous modeling bridge capable of creating and laying out new diagrams, visually inspecting results, authoring detailed UML contracts and sequence interactions, and reading/writing full BPMN 2.0 business processes—all verified end-to-end in headless mode.
 
@@ -59,9 +59,9 @@ This document outlines the planned evolution of `vp-mcp-bridge` after the initia
 ### Package 6: BPMN 2.0 — Flows & `v0.2.0` Release Gate
 - **Goal & Outcome:** Complete end-to-end BPMN 2.0 modeling by connecting activities, events, and gateways with conditional/default sequence flows and cross-pool message flows, validated through a full create -> populate -> layout -> export workflow and release readiness checks.
 - **Scope & Deliverables:**
-  - [ ] Write support for `SequenceFlow` (`condition_expression`, `is_default`) and `MessageFlow` (cross-pool communication) in `vp_create_relationship` (and updates where appropriate).
-  - [ ] Full headless E2E BPMN 2.0 scenario (`vp_create_diagram` -> populate Pools/Lanes/Events/Tasks/SubProcess/Gateways/Flows -> `vp_layout_diagram` -> `vp_export_diagram_image`).
-  - [ ] Release gate: update `CHANGELOG.md`, `README.md`, `ROADMAP.md`, and `docs/vp-18-quirks.md`, and verify all Maven, Go, Bash, and headless E2E quality gates.
+  - [x] Write support for `SequenceFlow` (`condition_expression`, `is_default`) and `MessageFlow` (cross-pool communication) in `vp_create_relationship` (and updates where appropriate).
+  - [x] Full headless E2E BPMN 2.0 scenario (`vp_create_diagram` -> populate Pools/Lanes/Events/Tasks/SubProcess/Gateways/Flows -> `vp_layout_diagram` -> `vp_export_diagram_image`).
+  - [x] Release gate: update `CHANGELOG.md`, `README.md`, `ROADMAP.md`, and `docs/vp-18-quirks.md`, and verify all Maven, Go, Bash, and headless E2E quality gates.
 
 ---
 

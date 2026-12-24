@@ -46,15 +46,17 @@ Write tools mutate the currently open Visual Paradigm project inside a Visual Pa
 | `vp_link_subdiagram` | Attach an existing diagram (`diagram_id`) as a drill-down sub-diagram of a model element (`element_id`). Safe and idempotent if already linked (`alreadyLinked: true`). |
 | `vp_update_diagram_element` | Move, resize, reparent, or toggle BPMN view states on a visual shape (`diagram_id`, `diagram_element_id`) by setting any combination of `x`, `y`, `width`, `height`, `parent_diagram_element_id` (omit to leave parent unchanged, pass `""` to detach to diagram root, or pass a container shape ID to nest inside a `Pool`, `Lane`, `SubProcess`, `Package`, or `Component`), `collapsed` (`BPSubProcess` shapes only), or `black_box` (`BPPool` shapes only). |
 | `vp_layout_diagram` | Run Visual Paradigm's native auto-layout on a diagram (`diagram_id`) with optional `layout_type` (`auto` default, `hierarchical`, `orthogonal`, `organic`, `circular`, `tree`, `compact`, `balloon_tree`, `compact_tree`, `directed_tree`, `hv_tree`, `smart_organic`) and optional `orientation` (`top_to_bottom`, `left_to_right`, `bottom_to_top`, `right_to_left` for `hierarchical` and `directed_tree`). |
-| `vp_update_element` | Update an existing model element's `name`, `documentation` (pass `""` to clear), stereotypes (`add_stereotypes`, `remove_stereotypes`), tagged values (`set_tagged_values`, `remove_tagged_values`), structured `attribute` or `operation` signatures (with full-list `parameters` replacement when provided), `base_classifier_id` on an `InteractionLifeLine` (pass `""` to detach), or partial BPMN 2.0 `bpmn` properties on `BPTask` (`task_type`, `loop_type`, `is_for_compensation`), `BPSubProcess` (`sub_process_type`, `loop_type`, `ad_hoc`, `triggered_by_event`, `is_transaction`, `is_for_compensation`), Events (`event_trigger`, in-place `interrupting` / `throwing`, Boundary Event `attached_to_id` with `""` to detach), and `BPGateway` (`gateway_type`, `gateway_direction`), with `"none"` / `false` performing orphan-free cleanup. |
+| `vp_update_element` | Update an existing model element's `name`, `documentation` (pass `""` to clear), stereotypes (`add_stereotypes`, `remove_stereotypes`), tagged values (`set_tagged_values`, `remove_tagged_values`), structured `attribute` or `operation` signatures (with full-list `parameters` replacement when provided), `base_classifier_id` on an `InteractionLifeLine` (pass `""` to detach), or partial BPMN 2.0 `bpmn` properties on `BPTask` (`task_type`, `loop_type`, `is_for_compensation`), `BPSubProcess` (`sub_process_type`, `loop_type`, `ad_hoc`, `triggered_by_event`, `is_transaction`, `is_for_compensation`), Events (`event_trigger`, in-place `interrupting` / `throwing`, Boundary Event `attached_to_id` with `""` to detach), `BPGateway` (`gateway_type`, `gateway_direction`), `BPSequenceFlow` (`condition_type`, `condition_expression`, `is_default`), and `BPMessageFlow` (`message_name`, with `""` detaching and deleting the attached `IBPMessage`), with `"none"` / `false` / `""` performing orphan-free cleanup. |
 | `vp_create_element` | Create a new UML (`Package`, `Class`, `Interface`, `Actor`, `UseCase`, `Component`, `Attribute`, `Operation`, `InteractionLifeLine`, `NOTE`) or BPMN 2.0 (`BPPool`/`Pool`, `BPLane`/`Lane` requiring `parent_id`, `BPTask`/`Task`, `BPSubProcess`/`SubProcess`, `BPStartEvent`/`StartEvent`, `BPIntermediateEvent`/`IntermediateEvent`, `BPEndEvent`/`EndEvent`, `BPGateway`/`Gateway`) model element with optional `name`, `parent_id`, `documentation`, `stereotypes`, structured `attribute` / `operation` sub-objects, `base_classifier_id`, or BPMN 2.0 `bpmn` sub-object. |
 | `vp_add_node_to_diagram` | Place an existing model element as a visual shape/node on a diagram (`diagram_id`, `model_element_id`), with optional `x`, `y`, `width`, `height` bounds (auto-placed when omitted), optional `parent_diagram_element_id` for direct container or host attachment (`Pool`, `Lane`, `SubProcess`, UML `Package`, or host `Task`/`SubProcess`/`CallActivity` shape for Boundary Events), and optional BPMN view states (`collapsed` for `BPSubProcess`, `black_box` for `BPPool`). |
-| `vp_create_relationship` | Create a model relationship (`Association`, `Dependency`, `Generalization`, `Realization`, `Usage`, `Message`) between `from_id` and `to_id`, optionally drawing a visual connector on `diagram_id` (with optional `from_shape_id` / `to_shape_id` disambiguation). For `Message`, supports `message_kind` (`synch` default, `asynch`, `reply`, `create`, `destroy`, `send`), `operation_id` (binding to a target `Operation` for `synch`/`asynch`), and `guard`. |
+| `vp_create_relationship` | Create a UML (`Association`, `Dependency`, `Generalization`, `Realization`, `Usage`, `Message`) or BPMN 2.0 (`BPSequenceFlow`/`SequenceFlow`, `BPMessageFlow`/`MessageFlow`) relationship between `from_id` and `to_id`, optionally drawing a visual connector on `diagram_id` (with optional `from_shape_id` / `to_shape_id` disambiguation). For `Message`, supports `message_kind` (`synch` default, `asynch`, `reply`, `create`, `destroy`, `send`), `operation_id`, and `guard`. For BPMN flows, supports the `bpmn` sub-object (`condition_type`, `condition_expression`, `is_default` for `SequenceFlow`; `message_name` for `MessageFlow`). |
 | `vp_create_combined_fragment` | Create a UML `CombinedFragment` (`operator`: `alt`, `opt`, `loop`, `par`, `break`, `critical`, `neg`, `assert`, `ignore`, `consider`, `strict`, `seq`) with ordered `operands` (`name`, `guard`), optional `covered_lifeline_ids`, optional bounds (`x`, `y`, `width`, `height`), and place it on a target `InteractionDiagram` (`diagram_id`) in a single EDT transaction. |
 | `vp_remove_diagram_element` | Remove a visual shape or connector (`shape_id`) from a specific diagram (`diagram_id`) without deleting the underlying model element from the repository. |
 | `vp_delete_element` | Permanently delete a model element, its child elements, and all of its diagram views from the project repository. **Requires `confirm=true`.** When `confirm` is omitted or `false`, the call is rejected with an impact summary reporting the number of child elements and diagram views that would be affected. |
 
 > **Note on Undo / Transactions:** Each write operation executes inside `IProject.startProjectTransaction()` / `endTransaction()` on the Swing EDT. Visual Paradigm 18.1's Open API does not expose a programmatic rollback or custom Undo label API, so save and back up your `.vpp` project before running bulk mutations.
+>
+> **Note on Visual Paradigm Editions (BPMN 2.0):** Authoring BPMN 2.0 `BusinessProcessDiagram` models requires **Visual Paradigm Standard, Professional, or Enterprise Edition**. On Community Edition, UML tools work in full and BPMN 2.0 E2E tests are cleanly skipped.
 
 #### BPMN 2.0 Events & Gateways Examples (`snake_case` MCP Inputs)
 
@@ -101,6 +103,68 @@ Detach a Boundary Event from its host (moving it back to the enclosing container
   "bpmn": {
     "gateway_type": "exclusive",
     "gateway_direction": "diverging"
+  }
+}
+```
+
+#### BPMN 2.0 Flows Examples (`snake_case` MCP Inputs)
+
+Connect a diverging Gateway with conditional and default SequenceFlows, and connect a black-box Pool to a StartEvent with a MessageFlow:
+
+```json
+// vp_create_relationship (conditional SequenceFlow)
+{
+  "relationship_type": "SequenceFlow",
+  "from_id": "elem_gw_01",
+  "to_id": "elem_sub_01",
+  "name": "approved",
+  "diagram_id": "diag_bpmn_01",
+  "bpmn": {
+    "condition_expression": "approved == true"
+  }
+}
+
+// vp_create_relationship (default SequenceFlow)
+{
+  "relationship_type": "SequenceFlow",
+  "from_id": "elem_gw_01",
+  "to_id": "elem_task_review",
+  "name": "needs review",
+  "diagram_id": "diag_bpmn_01",
+  "bpmn": {
+    "is_default": true
+  }
+}
+
+// vp_create_relationship (cross-pool MessageFlow with IBPMessage)
+{
+  "relationship_type": "MessageFlow",
+  "from_id": "elem_pool_customer",
+  "to_id": "elem_start_01",
+  "name": "Submit Order",
+  "diagram_id": "diag_bpmn_01",
+  "bpmn": {
+    "message_name": "Order Request"
+  }
+}
+```
+
+Update or clear flow conditions and messages cleanly (without leaving orphaned `IBPMessage` elements):
+
+```json
+// vp_update_element (clear SequenceFlow condition)
+{
+  "element_id": "elem_sf_01",
+  "bpmn": {
+    "condition_type": "none"
+  }
+}
+
+// vp_update_element (detach and delete IBPMessage on MessageFlow)
+{
+  "element_id": "elem_mf_01",
+  "bpmn": {
+    "message_name": ""
   }
 }
 ```

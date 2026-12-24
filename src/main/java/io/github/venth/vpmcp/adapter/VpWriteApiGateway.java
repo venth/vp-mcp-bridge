@@ -1807,10 +1807,11 @@ public final class VpWriteApiGateway implements VpWriteGateway {
 
     List<IShapeUIModel> matches = new ArrayList<>();
     Set<IShapeUIModel> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+    Set<String> matchedShapeIds = new HashSet<>();
     IShapeUIModel[] topShapes = diagram.toShapeUIModelArray();
     if (topShapes != null) {
       for (IShapeUIModel shape : topShapes) {
-        collectMatchingShapes(shape, expectedModelId, matches, visited);
+        collectMatchingShapes(shape, expectedModelId, matches, visited, matchedShapeIds);
       }
     }
 
@@ -1838,22 +1839,26 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     return matches.get(0);
   }
 
-  private static void collectMatchingShapes(
+  private void collectMatchingShapes(
       IShapeUIModel shape,
       String expectedModelId,
       List<IShapeUIModel> matches,
-      Set<IShapeUIModel> visited) {
+      Set<IShapeUIModel> visited,
+      Set<String> matchedShapeIds) {
     if (shape == null || !visited.add(shape)) {
       return;
     }
     IModelElement model = shape.getModelElement();
     if (model != null && expectedModelId.equals(model.getId())) {
-      matches.add(shape);
+      String shapeId = sanitizePlain(shape.getId());
+      if (shapeId.isEmpty() || matchedShapeIds.add(shapeId)) {
+        matches.add(shape);
+      }
     }
     IShapeUIModel[] children = shape.toChildArray();
     if (children != null) {
       for (IShapeUIModel child : children) {
-        collectMatchingShapes(child, expectedModelId, matches, visited);
+        collectMatchingShapes(child, expectedModelId, matches, visited, matchedShapeIds);
       }
     }
   }

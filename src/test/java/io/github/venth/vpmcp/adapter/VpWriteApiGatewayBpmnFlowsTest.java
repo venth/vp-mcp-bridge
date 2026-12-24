@@ -346,6 +346,65 @@ class VpWriteApiGatewayBpmnFlowsTest {
         .isInstanceOf(VpValidationException.class);
   }
 
+  @Test
+  void resolveEndpointShapeDeduplicatesDuplicateWrappersByShapeId() {
+    IBPTask taskA = simpleElement(IBPTask.class, "m_task_a", "BPTask");
+    IBPTask taskB = simpleElement(IBPTask.class, "m_task_b", "BPTask");
+    SequenceFlowState flowState = new SequenceFlowState("m_sf_dedup");
+    IBPSequenceFlow flow = flowState.asProxy();
+
+    // Two distinct wrapper instances sharing the same shape ID (as VP 18.1 can return
+    // from toShapeUIModelArray() and parent.toChildArray()).
+    IShapeUIModel taskAShapeTop = simpleShape("sh_task_a", taskA);
+    IShapeUIModel taskAShapeNested = simpleShape("sh_task_a", taskA);
+    IShapeUIModel taskBShape = simpleShape("sh_task_b", taskB);
+    IShapeUIModel laneShape = containerShape("sh_lane", taskAShapeNested, taskBShape);
+    IConnectorUIModel connector =
+        proxy(
+            IConnectorUIModel.class,
+            (name, args) -> "getId".equals(name) ? "conn_dedup" : defaultReturn(name));
+    IDiagramUIModel diagram =
+        proxy(
+            IDiagramUIModel.class,
+            (name, args) -> {
+              if ("getId".equals(name)) return "d_bpmn";
+              if ("toShapeUIModelArray".equals(name)) {
+                return new IShapeUIModel[] {laneShape, taskAShapeTop};
+              }
+              return defaultReturn(name);
+            });
+    DiagramManager diagramManager =
+        proxy(
+            DiagramManager.class,
+            (name, args) -> "createConnector".equals(name) ? connector : defaultReturn(name));
+
+    Map<String, IModelElement> byId = Map.of("m_task_a", taskA, "m_task_b", taskB);
+    VpWriteApiGateway gatewayApi =
+        buildGateway(
+            byId,
+            Map.of("d_bpmn", diagram),
+            diagramManager,
+            proxyFactory(Map.of("createBPSequenceFlow", () -> flow)));
+
+    CreatedRelationshipDto created =
+        gatewayApi.createRelationship(
+            new CreateRelationshipRequest(
+                "SequenceFlow",
+                "m_task_a",
+                "m_task_b",
+                null,
+                null,
+                List.of(),
+                "d_bpmn",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null));
+    assertThat(created.getConnectorId()).isEqualTo("conn_dedup");
+  }
+
   private static CreateRelationshipRequest relReq(
       String type, String fromId, String toId, BpmnElementSpec bpmn) {
     return new CreateRelationshipRequest(
