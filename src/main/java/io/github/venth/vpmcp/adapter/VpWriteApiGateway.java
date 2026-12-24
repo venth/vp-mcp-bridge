@@ -114,6 +114,8 @@ import com.vp.plugin.model.property.ITransitProperty;
 import io.github.venth.vpmcp.domain.AddDiagramNodeRequest;
 import io.github.venth.vpmcp.domain.AttributeDetailsDto;
 import io.github.venth.vpmcp.domain.AttributeSpec;
+import io.github.venth.vpmcp.domain.BatchMutateRequest;
+import io.github.venth.vpmcp.domain.BatchMutateResultDto;
 import io.github.venth.vpmcp.domain.BoundsDto;
 import io.github.venth.vpmcp.domain.BpmnDetailsDto;
 import io.github.venth.vpmcp.domain.BpmnElementSpec;
@@ -172,8 +174,8 @@ import java.util.function.Supplier;
 
 public final class VpWriteApiGateway implements VpWriteGateway {
 
-  private static final int MAX_NAME_LENGTH = 255;
-  private static final int MAX_DOCUMENTATION_LENGTH = 65_536;
+  static final int MAX_NAME_LENGTH = 255;
+  static final int MAX_DOCUMENTATION_LENGTH = 65_536;
   private static final int AUTO_PLACE_PADDING = 40;
   private static final int DEFAULT_NODE_WIDTH = 140;
   private static final int DEFAULT_NODE_HEIGHT = 60;
@@ -203,7 +205,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
           "BPEndEvent",
           "BPGateway");
 
-  private static final Set<String> ALLOWED_RELATIONSHIP_TYPES =
+  static final Set<String> ALLOWED_RELATIONSHIP_TYPES =
       Set.of(
           "Association",
           "Dependency",
@@ -244,6 +246,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
   private final SemanticDetailExtractor semanticDetailExtractor;
   private final BpmnDetailExtractor bpmnDetailExtractor;
   private final TraceabilityService traceabilityService;
+  private final BatchMutationExecutor batchMutationExecutor;
 
   public VpWriteApiGateway() {
     this(
@@ -279,6 +282,16 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     this.semanticDetailExtractor = new SemanticDetailExtractor(this.textSanitizer);
     this.bpmnDetailExtractor = new BpmnDetailExtractor(this.textSanitizer);
     this.traceabilityService = new TraceabilityService(this.textSanitizer, this.modelLabelResolver);
+    this.batchMutationExecutor = new BatchMutationExecutor(this);
+  }
+
+  @Override
+  public BatchMutateResultDto batchMutate(BatchMutateRequest request) {
+    return batchMutationExecutor.execute(request);
+  }
+
+  <T> T supplyOnEdt(Supplier<T> supplier) {
+    return edtExecutor.supply(supplier);
   }
 
   @Override
@@ -570,7 +583,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     }
   }
 
-  private void removeTransitLink(
+  void removeTransitLink(
       IProject project,
       IModelElement source,
       IModelElement target,
@@ -1308,7 +1321,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
         });
   }
 
-  private static void removeDiagramElementView(IDiagramUIModel diagram, IDiagramElement target) {
+  static void removeDiagramElementView(IDiagramUIModel diagram, IDiagramElement target) {
     List<IDiagramElement> elementsBottomUp = new ArrayList<>();
     Set<IDiagramElement> visitedElements = Collections.newSetFromMap(new IdentityHashMap<>());
     if (!(target instanceof IConnectorUIModel)) {
@@ -1906,7 +1919,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
         });
   }
 
-  private IProject requireActiveProject() {
+  IProject requireActiveProject() {
     ProjectManager pm = projectManagerSupplier.get();
     IProject project = pm != null ? pm.getProject() : null;
     if (project == null) {
@@ -1915,7 +1928,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     return project;
   }
 
-  private DiagramManager requireDiagramManager() {
+  DiagramManager requireDiagramManager() {
     DiagramManager dm = diagramManagerSupplier.get();
     if (dm == null) {
       throw new VpConflictException("Visual Paradigm DiagramManager is unavailable");
@@ -1923,7 +1936,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     return dm;
   }
 
-  private ModelElementFactory requireModelElementFactory() {
+  ModelElementFactory requireModelElementFactory() {
     ModelElementFactory factory = modelElementFactorySupplier.get();
     if (factory == null) {
       throw new VpConflictException("Visual Paradigm IModelElementFactory is unavailable");
@@ -1931,7 +1944,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     return factory;
   }
 
-  private static <T> T inTransaction(IProject project, Supplier<T> action) {
+  static <T> T inTransaction(IProject project, Supplier<T> action) {
     IProjectTransaction tx = project.startProjectTransaction();
     try {
       return action.get();
@@ -1942,7 +1955,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     }
   }
 
-  private static String normalizeElementType(String rawType) {
+  static String normalizeElementType(String rawType) {
     if (rawType == null || rawType.isBlank()) {
       throw new VpValidationException("modelType is required");
     }
@@ -2512,7 +2525,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
         bpmnSummary);
   }
 
-  private IModelElement findModelElementById(IProject project, String elementId) {
+  IModelElement findModelElementById(IProject project, String elementId) {
     IModelElement direct = project.getModelElementById(elementId);
     if (direct != null) {
       return direct;
@@ -2570,7 +2583,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     return false;
   }
 
-  private IDiagramElement findDiagramElementById(IDiagramUIModel diagram, String targetId) {
+  IDiagramElement findDiagramElementById(IDiagramUIModel diagram, String targetId) {
     IDiagramElement direct = diagram.getDiagramElementById(targetId);
     if (direct != null) {
       return direct;
@@ -2608,7 +2621,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     return null;
   }
 
-  private boolean wouldCreateReparentCycle(
+  boolean wouldCreateReparentCycle(
       IShapeUIModel shape, String shapeId, IShapeUIModel targetParent) {
     Set<IDiagramElement> visitedAncestors = Collections.newSetFromMap(new IdentityHashMap<>());
     IDiagramElement cursor = targetParent.getParent();
@@ -2741,7 +2754,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     return textSanitizer.sanitize(raw, true);
   }
 
-  private String sanitizePlain(String input) {
+  String sanitizePlain(String input) {
     return textSanitizer.sanitize(input, false);
   }
 
@@ -2769,7 +2782,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     return id;
   }
 
-  private static void validateOptionalName(String name) {
+  static void validateOptionalName(String name) {
     if (name == null) {
       return;
     }
@@ -2781,14 +2794,14 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     }
   }
 
-  private static void validateOptionalDocumentation(String documentation) {
+  static void validateOptionalDocumentation(String documentation) {
     if (documentation != null && documentation.length() > MAX_DOCUMENTATION_LENGTH) {
       throw new VpValidationException(
           "documentation must not exceed " + MAX_DOCUMENTATION_LENGTH + " characters");
     }
   }
 
-  private static void validateNonBlankList(List<String> values, String fieldName) {
+  static void validateNonBlankList(List<String> values, String fieldName) {
     if (values == null) {
       return;
     }
@@ -2799,7 +2812,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     }
   }
 
-  private static void validateTaggedValues(Map<String, String> taggedValues) {
+  static void validateTaggedValues(Map<String, String> taggedValues) {
     if (taggedValues == null) {
       return;
     }
@@ -2814,7 +2827,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     }
   }
 
-  private static void validateAttributeSpec(AttributeSpec spec) {
+  static void validateAttributeSpec(AttributeSpec spec) {
     if (spec == null) {
       return;
     }
@@ -2830,7 +2843,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     }
   }
 
-  private static void validateOperationSpec(OperationSpec spec) {
+  static void validateOperationSpec(OperationSpec spec) {
     if (spec == null) {
       return;
     }
@@ -2870,7 +2883,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     }
   }
 
-  private static void validateBaseClassifierId(String baseClassifierId, boolean allowEmptyDetach) {
+  static void validateBaseClassifierId(String baseClassifierId, boolean allowEmptyDetach) {
     if (baseClassifierId == null) {
       return;
     }
@@ -2883,7 +2896,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     requireValidId(baseClassifierId, "baseClassifierId");
   }
 
-  private static void validateBpmnSpecEnums(BpmnElementSpec spec) {
+  static void validateBpmnSpecEnums(BpmnElementSpec spec) {
     if (spec == null) {
       return;
     }
@@ -2917,7 +2930,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     }
   }
 
-  private static void validateBpmnSpecForRelationshipType(BpmnElementSpec spec, String relType) {
+  static void validateBpmnSpecForRelationshipType(BpmnElementSpec spec, String relType) {
     validateBpmnSpecEnums(spec);
     if ("BPSequenceFlow".equals(relType)) {
       validateSequenceFlowSpec(spec);
@@ -2979,7 +2992,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     }
   }
 
-  private void validateSequenceFlowEndpoints(IModelElement fromElement, IModelElement toElement) {
+  void validateSequenceFlowEndpoints(IModelElement fromElement, IModelElement toElement) {
     if (!isBpmnFlowNode(fromElement)) {
       throw new VpValidationException(
           "BPSequenceFlow fromId must reference a BPMN flow node, got: "
@@ -2992,7 +3005,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     }
   }
 
-  private void validateMessageFlowEndpoints(IModelElement fromElement, IModelElement toElement) {
+  void validateMessageFlowEndpoints(IModelElement fromElement, IModelElement toElement) {
     if (!isBpmnMessageEndpoint(fromElement)) {
       throw new VpValidationException(
           "BPMessageFlow fromId must reference a BPMN Pool or message-capable flow node, got: "
@@ -3025,7 +3038,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
         || element instanceof IBPEndEvent;
   }
 
-  private static void validateBpmnSpecForModelType(BpmnElementSpec spec, String normalizedType) {
+  static void validateBpmnSpecForModelType(BpmnElementSpec spec, String normalizedType) {
     if (spec == null) {
       return;
     }
@@ -3078,7 +3091,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
             + normalizedType);
   }
 
-  private void validateBpmnSpecForTargetElement(BpmnElementSpec spec, IModelElement element) {
+  void validateBpmnSpecForTargetElement(BpmnElementSpec spec, IModelElement element) {
     if (element instanceof IBPPool) {
       throw new VpValidationException(
           "bpmn payload is not supported for BPPool; Pool black_box is a diagram view property"
@@ -3237,7 +3250,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     return host;
   }
 
-  private static boolean isBoundaryHost(IModelElement candidate) {
+  static boolean isBoundaryHost(IModelElement candidate) {
     return candidate instanceof IBPTask
         || candidate instanceof IBPSubProcess
         || candidate instanceof IBPCallActivity;
@@ -3947,7 +3960,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     return target;
   }
 
-  private static boolean isSupportedTypeElement(IModelElement target) {
+  static boolean isSupportedTypeElement(IModelElement target) {
     return target instanceof IClass
         || target instanceof IInterface
         || target instanceof IComponent

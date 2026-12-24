@@ -8,6 +8,10 @@ import com.google.gson.JsonPrimitive;
 import com.google.gson.JsonSyntaxException;
 import io.github.venth.vpmcp.domain.AddDiagramNodeRequest;
 import io.github.venth.vpmcp.domain.AttributeSpec;
+import io.github.venth.vpmcp.domain.BatchErrorResponse;
+import io.github.venth.vpmcp.domain.BatchMutateRequest;
+import io.github.venth.vpmcp.domain.BatchMutateResultDto;
+import io.github.venth.vpmcp.domain.BatchOperationRequest;
 import io.github.venth.vpmcp.domain.BpmnElementSpec;
 import io.github.venth.vpmcp.domain.CombinedFragmentOperandSpec;
 import io.github.venth.vpmcp.domain.CreateCombinedFragmentRequest;
@@ -35,6 +39,7 @@ import io.github.venth.vpmcp.domain.ProjectSaveResultDto;
 import io.github.venth.vpmcp.domain.SubdiagramLinkDto;
 import io.github.venth.vpmcp.domain.UpdateDiagramElementRequest;
 import io.github.venth.vpmcp.domain.UpdateElementRequest;
+import io.github.venth.vpmcp.ports.VpBatchExecutionException;
 import io.github.venth.vpmcp.ports.VpValidationException;
 import io.github.venth.vpmcp.ports.VpWriteGateway;
 import java.math.BigDecimal;
@@ -55,6 +60,126 @@ final class WriteRequestHandler {
   WriteResponse handleSaveProject() {
     ProjectSaveResultDto result = writeGateway.saveProject();
     return new WriteResponse(200, "OK", result);
+  }
+
+  WriteResponse handleBatchMutate(String body) {
+    JsonObject json;
+    try {
+      json = parseJsonObject(body);
+    } catch (VpValidationException e) {
+      throw batchBadRequest("invalid_batch", e.getMessage(), null, null, false);
+    }
+
+    boolean dryRun = false;
+    try {
+      dryRun = readOptionalBoolean(json, "dry_run").orElse(false);
+    } catch (VpValidationException e) {
+      throw batchBadRequest("invalid_batch", e.getMessage(), null, null, false);
+    }
+
+    if (!json.has("operations") || json.get("operations").isJsonNull()) {
+      throw batchBadRequest(
+          "invalid_batch",
+          "Field 'operations' is required and must be a non-empty array",
+          null,
+          null,
+          dryRun);
+    }
+    JsonElement opsElem = json.get("operations");
+    if (!opsElem.isJsonArray()) {
+      throw batchBadRequest(
+          "invalid_batch", "Field 'operations' must be an array", null, null, dryRun);
+    }
+    JsonArray opsArray = opsElem.getAsJsonArray();
+    List<BatchOperationRequest> operations = new ArrayList<>(opsArray.size());
+    for (int i = 0; i < opsArray.size(); i++) {
+      JsonElement item = opsArray.get(i);
+      if (item == null || !item.isJsonObject()) {
+        throw batchBadRequest(
+            "invalid_batch", "operations[" + i + "] must be a JSON object", i, null, dryRun);
+      }
+      JsonObject opObj = item.getAsJsonObject();
+      String op;
+      try {
+        op = readOptionalString(opObj, "op");
+      } catch (VpValidationException e) {
+        throw batchBadRequest("invalid_batch", e.getMessage(), i, null, dryRun);
+      }
+      String alias;
+      try {
+        alias = readOptionalString(opObj, "alias");
+      } catch (VpValidationException e) {
+        throw batchBadRequest("invalid_alias", e.getMessage(), i, op, dryRun);
+      }
+      Map<String, Object> params = null;
+      if (opObj.has("params") && !opObj.get("params").isJsonNull()) {
+        JsonElement paramsElem = opObj.get("params");
+        if (!paramsElem.isJsonObject()) {
+          throw batchBadRequest(
+              "validation_error", "Field 'params' must be a JSON object", i, op, dryRun);
+        }
+        params = jsonObjectToMap(paramsElem.getAsJsonObject());
+      }
+      operations.add(new BatchOperationRequest(op, alias, params));
+    }
+
+    BatchMutateResultDto result =
+        writeGateway.batchMutate(new BatchMutateRequest(dryRun, operations));
+    return new WriteResponse(200, "OK", result);
+  }
+
+  private static VpBatchExecutionException batchBadRequest(
+      String code, String message, Integer stepIndex, String op, boolean dryRun) {
+    return new VpBatchExecutionException(
+        400,
+        "Bad Request",
+        new BatchErrorResponse(
+            400, "Bad Request", code, message, stepIndex, op, dryRun, false, null));
+  }
+
+  private static Map<String, Object> jsonObjectToMap(JsonObject obj) {
+    Map<String, Object> map = new LinkedHashMap<>();
+    for (Map.Entry<String, JsonElement> entry : obj.entrySet()) {
+      map.put(entry.getKey(), jsonElementToJava(entry.getValue()));
+    }
+    return map;
+  }
+
+  private static Object jsonElementToJava(JsonElement element) {
+    if (element == null || element.isJsonNull()) {
+      return null;
+    }
+    if (element.isJsonObject()) {
+      return jsonObjectToMap(element.getAsJsonObject());
+    }
+    if (element.isJsonArray()) {
+      JsonArray array = element.getAsJsonArray();
+      List<Object> list = new ArrayList<>(array.size());
+      for (JsonElement item : array) {
+        list.add(jsonElementToJava(item));
+      }
+      return list;
+    }
+    JsonPrimitive primitive = element.getAsJsonPrimitive();
+    if (primitive.isBoolean()) {
+      return primitive.getAsBoolean();
+    }
+    if (primitive.isString()) {
+      return primitive.getAsString();
+    }
+    if (primitive.isNumber()) {
+      BigDecimal bd = new BigDecimal(primitive.getAsString());
+      try {
+        return bd.intValueExact();
+      } catch (ArithmeticException ignored) {
+        try {
+          return bd.longValueExact();
+        } catch (ArithmeticException ignoredLong) {
+          return bd.doubleValue();
+        }
+      }
+    }
+    return null;
   }
 
   WriteResponse handleCreateTraceabilityLink(String body) {

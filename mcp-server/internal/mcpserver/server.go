@@ -284,6 +284,19 @@ type DeleteTraceabilityLinkInput struct {
 	RelationshipID string `json:"relationship_id,omitempty" jsonschema:"Optional relationship ID to disambiguate when multiple 'trace' links exist between the same pair (rejected with 400 for 'transit')."`
 }
 
+// BatchOperationInput defines a single constructive step inside vp_batch_mutate.
+type BatchOperationInput struct {
+	Op     string         `json:"op" jsonschema:"Constructive operation name: create_diagram, create_element, update_element, add_node_to_diagram, update_diagram_element, create_relationship, create_combined_fragment, link_subdiagram, create_traceability_link, or layout_diagram. Destructive operations and save_project are rejected."`
+	Alias  string         `json:"alias,omitempty" jsonschema:"Optional unique local alias (pattern ^[A-Za-z][A-Za-z0-9_-]{0,63}$) bound to the primary ID produced by create_diagram, create_element, add_node_to_diagram, create_relationship, create_combined_fragment, or create_traceability_link (kind='trace'). Earlier aliases can be referenced in later steps via \"$ref:<alias>\"."`
+	Params map[string]any `json:"params" jsonschema:"Snake_case parameter object matching the corresponding single tool. Any ID field (including ID arrays such as covered_lifeline_ids) may supply \"$ref:<alias>\" referencing an alias declared by an earlier step."`
+}
+
+// BatchMutateInput defines the parameters for the vp_batch_mutate tool.
+type BatchMutateInput struct {
+	DryRun     bool                  `json:"dry_run,omitempty" jsonschema:"When true, runs full Phase 1 read-only validation against the live project without applying any mutations (default: false)."`
+	Operations []BatchOperationInput `json:"operations" jsonschema:"Non-empty ordered list of 1 to 100 constructive operations to validate upfront and execute atomically in a single Swing EDT pass with reverse-order compensation on mid-batch runtime failure."`
+}
+
 // New constructs an MCP server wired to the given Visual Paradigm HTTP bridge client.
 func New(client *vpclient.Client, version string, opts ...Options) *mcp.Server {
 	if client == nil {
@@ -860,6 +873,33 @@ func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 			TargetID:       in.TargetID,
 			Kind:           in.Kind,
 			RelationshipID: in.RelationshipID,
+		})
+		if err != nil {
+			return nil, nil, err
+		}
+		return nil, res, nil
+	})
+
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "vp_batch_mutate",
+		Description: "Validate upfront (supporting dry_run=true) and execute 1-100 constructive modeling operations (create_diagram, create_element, update_element, add_node_to_diagram, update_diagram_element, create_relationship, create_combined_fragment, link_subdiagram, create_traceability_link, layout_diagram) in a single Swing EDT pass with local $ref:<alias> substitution and reverse-order compensation on runtime failure. Destructive operations and save_project are rejected.",
+		Annotations: &mcp.ToolAnnotations{
+			ReadOnlyHint:    false,
+			DestructiveHint: boolPtr(false),
+			IdempotentHint:  false,
+		},
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in BatchMutateInput) (*mcp.CallToolResult, *vpclient.BatchMutateResult, error) {
+		ops := make([]vpclient.BatchOperation, len(in.Operations))
+		for i, op := range in.Operations {
+			ops[i] = vpclient.BatchOperation{
+				Op:     op.Op,
+				Alias:  op.Alias,
+				Params: op.Params,
+			}
+		}
+		res, err := client.BatchMutate(ctx, vpclient.BatchMutateRequest{
+			DryRun:     in.DryRun,
+			Operations: ops,
 		})
 		if err != nil {
 			return nil, nil, err

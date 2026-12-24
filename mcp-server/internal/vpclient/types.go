@@ -800,8 +800,46 @@ type DeleteTraceabilityLinkResult struct {
 	RelationshipID string `json:"relationship_id,omitempty"`
 }
 
+// BatchOperation represents a single constructive step inside POST /batch.
+type BatchOperation struct {
+	Op     string         `json:"op"`
+	Alias  string         `json:"alias,omitempty"`
+	Params map[string]any `json:"params"`
+}
+
+// BatchMutateRequest is the JSON request body for POST /batch.
+type BatchMutateRequest struct {
+	DryRun     bool             `json:"dry_run,omitempty"`
+	Operations []BatchOperation `json:"operations"`
+}
+
+// BatchOperationResult mirrors io.github.venth.vpmcp.domain.BatchOperationResultDto.
+type BatchOperationResult struct {
+	StepIndex int            `json:"step_index"`
+	Op        string         `json:"op"`
+	Alias     string         `json:"alias,omitempty"`
+	ID        string         `json:"id,omitempty"`
+	Result    map[string]any `json:"result"`
+}
+
+// BatchMutateResult mirrors io.github.venth.vpmcp.domain.BatchMutateResultDto.
+type BatchMutateResult struct {
+	DryRun         bool                   `json:"dry_run"`
+	Validated      bool                   `json:"validated"`
+	OperationCount int                    `json:"operation_count"`
+	ExecutedCount  int                    `json:"executed_count"`
+	Aliases        map[string]string      `json:"aliases"`
+	Results        []BatchOperationResult `json:"results"`
+}
+
 type errorPayload struct {
-	Status  int    `json:"status"`
-	Error   string `json:"error"`
-	Message string `json:"message"`
+	Status           int      `json:"status"`
+	Error            string   `json:"error"`
+	Code             string   `json:"code"`
+	Message          string   `json:"message"`
+	FailedStepIndex  *int     `json:"failed_step_index"`
+	Op               string   `json:"op"`
+	DryRun           *bool    `json:"dry_run"`
+	RolledBack       *bool    `json:"rolled_back"`
+	RollbackWarnings []string `json:"rollback_warnings"`
 }

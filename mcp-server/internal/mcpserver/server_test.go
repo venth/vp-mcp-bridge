@@ -159,6 +159,7 @@ func TestServerRegistersWriteToolsByDefault(t *testing.T) {
 		"vp_save_project":             {destructive: false, idempotent: true},
 		"vp_create_traceability_link": {destructive: false, idempotent: true},
 		"vp_delete_traceability_link": {destructive: false, idempotent: true},
+		"vp_batch_mutate":             {destructive: false, idempotent: false},
 	}
 
 	seenWrite := make(map[string]bool, len(expectedWrite))
@@ -191,8 +192,8 @@ func TestServerRegistersWriteToolsByDefault(t *testing.T) {
 			t.Errorf("expected write tool %q to be registered", name)
 		}
 	}
-	if len(listRes.Tools) != 26 {
-		t.Errorf("got %d total tools, want 26 (12 read + 14 write)", len(listRes.Tools))
+	if len(listRes.Tools) != 27 {
+		t.Errorf("got %d total tools, want 27 (12 read + 15 write)", len(listRes.Tools))
 	}
 }
 
@@ -235,6 +236,7 @@ func TestServerReadOnlyModeBlocksWriteToolsAndAllowsReadTools(t *testing.T) {
 		"vp_save_project":             true,
 		"vp_create_traceability_link": true,
 		"vp_delete_traceability_link": true,
+		"vp_batch_mutate":             true,
 	}
 	sawExport := false
 	for _, tool := range listRes.Tools {
