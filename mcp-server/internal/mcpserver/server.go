@@ -565,6 +565,9 @@ func New(client *vpclient.Client, version string, opts ...Options) *mcp.Server {
 		}
 	})
 
+	registerResources(server, client)
+	registerPrompts(server)
+
 	if !opt.ReadOnly {
 		registerWriteTools(server, client)
 	}
