@@ -22,34 +22,95 @@ type Bounds struct {
 	Height int `json:"height"`
 }
 
+// BpmnNodeSummary mirrors io.github.venth.vpmcp.domain.BpmnNodeSummaryDto.
+type BpmnNodeSummary struct {
+	ElementKind       string `json:"elementKind"`
+	BlackBox          *bool  `json:"blackBox,omitempty"`
+	TaskType          string `json:"taskType,omitempty"`
+	SubProcessType    string `json:"subProcessType,omitempty"`
+	LoopType          string `json:"loopType,omitempty"`
+	AdHoc             *bool  `json:"adHoc,omitempty"`
+	TriggeredByEvent  *bool  `json:"triggeredByEvent,omitempty"`
+	IsForCompensation *bool  `json:"isForCompensation,omitempty"`
+	Collapsed         *bool  `json:"collapsed,omitempty"`
+	CalledElementID   string `json:"calledElementId,omitempty"`
+	EventPosition     string `json:"eventPosition,omitempty"`
+	EventTrigger      string `json:"eventTrigger,omitempty"`
+	Interrupting      *bool  `json:"interrupting,omitempty"`
+	Throwing          *bool  `json:"throwing,omitempty"`
+	AttachedToID      string `json:"attachedToId,omitempty"`
+	GatewayType       string `json:"gatewayType,omitempty"`
+}
+
+// BpmnEdgeSummary mirrors io.github.venth.vpmcp.domain.BpmnEdgeSummaryDto.
+type BpmnEdgeSummary struct {
+	ElementKind         string `json:"elementKind"`
+	ConditionType       string `json:"conditionType,omitempty"`
+	ConditionExpression string `json:"conditionExpression,omitempty"`
+	IsDefault           *bool  `json:"isDefault,omitempty"`
+	MessageName         string `json:"messageName,omitempty"`
+}
+
+// BpmnDetails mirrors io.github.venth.vpmcp.domain.BpmnDetailsDto.
+type BpmnDetails struct {
+	ElementKind         string `json:"elementKind"`
+	BlackBox            *bool  `json:"blackBox,omitempty"`
+	MultiInstance       *bool  `json:"multiInstance,omitempty"`
+	PoolID              string `json:"poolId,omitempty"`
+	ParentLaneID        string `json:"parentLaneId,omitempty"`
+	TaskType            string `json:"taskType,omitempty"`
+	SubProcessType      string `json:"subProcessType,omitempty"`
+	LoopType            string `json:"loopType,omitempty"`
+	AdHoc               *bool  `json:"adHoc,omitempty"`
+	TriggeredByEvent    *bool  `json:"triggeredByEvent,omitempty"`
+	IsTransaction       *bool  `json:"isTransaction,omitempty"`
+	IsForCompensation   *bool  `json:"isForCompensation,omitempty"`
+	CalledElementID     string `json:"calledElementId,omitempty"`
+	CalledElementName   string `json:"calledElementName,omitempty"`
+	EventPosition       string `json:"eventPosition,omitempty"`
+	EventTrigger        string `json:"eventTrigger,omitempty"`
+	Interrupting        *bool  `json:"interrupting,omitempty"`
+	Throwing            *bool  `json:"throwing,omitempty"`
+	AttachedToID        string `json:"attachedToId,omitempty"`
+	GatewayType         string `json:"gatewayType,omitempty"`
+	GatewayDirection    string `json:"gatewayDirection,omitempty"`
+	ConditionType       string `json:"conditionType,omitempty"`
+	ConditionExpression string `json:"conditionExpression,omitempty"`
+	IsDefault           *bool  `json:"isDefault,omitempty"`
+	MessageID           string `json:"messageId,omitempty"`
+	MessageName         string `json:"messageName,omitempty"`
+}
+
 // Node mirrors io.github.venth.vpmcp.domain.NodeDto.
 type Node struct {
-	ID             string   `json:"id"`
-	ModelElementID string   `json:"modelElementId"`
-	Name           string   `json:"name"`
-	ShapeType      string   `json:"shapeType"`
-	ModelType      string   `json:"modelType"`
-	ParentID       string   `json:"parentId"`
-	Stereotypes    []string `json:"stereotypes"`
-	Documentation  *string  `json:"documentation,omitempty"`
-	Bounds         *Bounds  `json:"bounds,omitempty"`
-	Operator       *string  `json:"operator,omitempty"`
-	Guard          *string  `json:"guard,omitempty"`
-	ClassifierID   string   `json:"classifierId,omitempty"`
-	SubDiagramIDs  []string `json:"subDiagramIds,omitempty"`
+	ID             string           `json:"id"`
+	ModelElementID string           `json:"modelElementId"`
+	Name           string           `json:"name"`
+	ShapeType      string           `json:"shapeType"`
+	ModelType      string           `json:"modelType"`
+	ParentID       string           `json:"parentId"`
+	Stereotypes    []string         `json:"stereotypes"`
+	Documentation  *string          `json:"documentation,omitempty"`
+	Bounds         *Bounds          `json:"bounds,omitempty"`
+	Operator       *string          `json:"operator,omitempty"`
+	Guard          *string          `json:"guard,omitempty"`
+	ClassifierID   string           `json:"classifierId,omitempty"`
+	SubDiagramIDs  []string         `json:"subDiagramIds,omitempty"`
+	Bpmn           *BpmnNodeSummary `json:"bpmn,omitempty"`
 }
 
 // Edge mirrors io.github.venth.vpmcp.domain.EdgeDto.
 type Edge struct {
-	ID             string          `json:"id"`
-	ModelElementID string          `json:"modelElementId"`
-	Name           string          `json:"name"`
-	ShapeType      string          `json:"shapeType"`
-	ModelType      string          `json:"modelType"`
-	SourceID       string          `json:"sourceId"`
-	TargetID       string          `json:"targetId"`
-	Documentation  *string         `json:"documentation,omitempty"`
-	Message        *MessageDetails `json:"message,omitempty"`
+	ID             string           `json:"id"`
+	ModelElementID string           `json:"modelElementId"`
+	Name           string           `json:"name"`
+	ShapeType      string           `json:"shapeType"`
+	ModelType      string           `json:"modelType"`
+	SourceID       string           `json:"sourceId"`
+	TargetID       string           `json:"targetId"`
+	Documentation  *string          `json:"documentation,omitempty"`
+	Message        *MessageDetails  `json:"message,omitempty"`
+	Bpmn           *BpmnEdgeSummary `json:"bpmn,omitempty"`
 }
 
 // DiagramGraph mirrors io.github.venth.vpmcp.domain.DiagramGraph.
@@ -262,6 +323,7 @@ type ElementDetails struct {
 	Message                *MessageDetails          `json:"message,omitempty"`
 	UseCase                *UseCaseDetails          `json:"useCase,omitempty"`
 	CombinedFragment       *CombinedFragmentDetails `json:"combinedFragment,omitempty"`
+	Bpmn                   *BpmnDetails             `json:"bpmn,omitempty"`
 }
 
 // GetDiagramOptions controls optional payload fields returned by GET /diagrams/{id}.

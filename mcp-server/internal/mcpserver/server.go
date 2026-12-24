@@ -255,7 +255,7 @@ func New(client *vpclient.Client, version string, opts ...Options) *mcp.Server {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vp_get_active_diagram",
-		Description: "Read the semantic graph (nodes, containers via parentId, edges) of the currently open/active diagram in Visual Paradigm. Use this as the first step whenever the user asks about the current or open diagram. For InteractionDiagram, edges are sorted chronologically from top to bottom. Keep include_bounds and include_docs false (default) to save context, and call vp_get_element only for specific elements of interest.",
+		Description: "Read the semantic graph (nodes, containers via parentId, edges) of the currently open/active diagram in Visual Paradigm. Use this as the first step whenever the user asks about the current or open diagram. For InteractionDiagram, edges are sorted chronologically from top to bottom. For BPMN 2.0 BusinessProcessDiagram, nodes and edges include lightweight bpmn metadata (task/event/gateway types, loopType, collapsed state, boundary event attachedToId, sequence/message flow conditions and default flags). Keep include_bounds and include_docs false (default) to save context, and call vp_get_element only for specific elements of interest.",
 		Annotations: readOnly,
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in GetActiveDiagramInput) (*mcp.CallToolResult, *vpclient.DiagramGraph, error) {
 		graph, err := client.GetActiveDiagram(ctx, in.IncludeBounds, in.IncludeDocs)
@@ -267,7 +267,7 @@ func New(client *vpclient.Client, version string, opts ...Options) *mcp.Server {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vp_get_diagram",
-		Description: "Read the semantic graph (nodes, containers via parentId, edges) of a Visual Paradigm diagram. For InteractionDiagram, edges are sorted chronologically from top to bottom. Keep include_bounds and include_docs false (default) to save context, and call vp_get_element only for specific elements of interest.",
+		Description: "Read the semantic graph (nodes, containers via parentId, edges) of a Visual Paradigm diagram. For InteractionDiagram, edges are sorted chronologically from top to bottom. For BPMN 2.0 BusinessProcessDiagram, nodes and edges include lightweight bpmn metadata (task/event/gateway types, loopType, collapsed state, boundary event attachedToId, sequence/message flow conditions and default flags). Keep include_bounds and include_docs false (default) to save context, and call vp_get_element only for specific elements of interest.",
 		Annotations: readOnly,
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in GetDiagramInput) (*mcp.CallToolResult, *vpclient.DiagramGraph, error) {
 		graph, err := client.GetDiagram(ctx, in.DiagramID, vpclient.GetDiagramOptions{
@@ -282,7 +282,7 @@ func New(client *vpclient.Client, version string, opts ...Options) *mcp.Server {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vp_get_element",
-		Description: "Read full details (name, modelType, parentId, childIds, stereotypes, cleaned documentation, semantic operation/attribute/message details, and by default resolved children summaries, model-level relationships, where-used diagrams, attached sub-diagrams, tagged values, and use case scenarios/flows) of a single Visual Paradigm model element by ID. Use for impact analysis (where an element is used across diagrams and what it connects to in the model) and for drilling down into sub-diagrams.",
+		Description: "Read full details (name, modelType, parentId, childIds, stereotypes, cleaned documentation, semantic operation/attribute/message/BPMN 2.0 details, and by default resolved children summaries, model-level relationships, where-used diagrams, attached sub-diagrams, tagged values, and use case scenarios/flows) of a single Visual Paradigm model element by ID. For BPMN 2.0 elements (Pool, Lane, Task, SubProcess, CallActivity, Event, Gateway, SequenceFlow, MessageFlow), returns structured bpmn metadata. Use for impact analysis (where an element is used across diagrams and what it connects to in the model) and for drilling down into sub-diagrams.",
 		Annotations: readOnly,
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in GetElementInput) (*mcp.CallToolResult, any, error) {
 		opts := vpclient.GetElementOptions{

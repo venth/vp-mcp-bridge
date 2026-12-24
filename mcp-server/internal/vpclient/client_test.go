@@ -2108,3 +2108,176 @@ func TestClientGetElementCombinedFragment(t *testing.T) {
 		t.Fatalf("unexpected CombinedFragment operand[0]: %+v", got.CombinedFragment.Operands[0])
 	}
 }
+
+func TestClientBpmnReadModels(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/diagrams/bpmn-1":
+			_, _ = w.Write([]byte(`{
+				"id": "bpmn-1",
+				"name": "Order Fulfillment (BPMN)",
+				"type": "BusinessProcessDiagram",
+				"documentation": "",
+				"nodes": [
+					{
+						"id": "s-sp",
+						"modelElementId": "m-sp",
+						"name": "Process Payment",
+						"shapeType": "BPSubProcess",
+						"modelType": "BPSubProcess",
+						"parentId": "s-lane",
+						"stereotypes": [],
+						"subDiagramIds": ["bpmn-sub-1"],
+						"bpmn": {
+							"elementKind": "sub_process",
+							"subProcessType": "embedded",
+							"loopType": "none",
+							"adHoc": true,
+							"triggeredByEvent": false,
+							"isForCompensation": false,
+							"collapsed": true
+						}
+					},
+					{
+						"id": "s-bnd",
+						"modelElementId": "m-bnd",
+						"name": "SLA Timeout",
+						"shapeType": "BPIntermediateEvent",
+						"modelType": "BPIntermediateEvent",
+						"parentId": "s-task",
+						"stereotypes": [],
+						"bpmn": {
+							"elementKind": "event",
+							"eventPosition": "intermediate",
+							"eventTrigger": "timer",
+							"interrupting": false,
+							"throwing": false,
+							"attachedToId": "m-task"
+						}
+					},
+					{
+						"id": "s-call",
+						"modelElementId": "m-call",
+						"name": "Run External Audit",
+						"shapeType": "BPCallActivity",
+						"modelType": "BPCallActivity",
+						"parentId": "s-lane",
+						"stereotypes": [],
+						"bpmn": {
+							"elementKind": "call_activity",
+							"calledElementId": "m-sp",
+							"collapsed": false
+						}
+					}
+				],
+				"edges": [
+					{
+						"id": "c-1",
+						"modelElementId": "m-sf1",
+						"name": "yes",
+						"shapeType": "BPSequenceFlow",
+						"modelType": "BPSequenceFlow",
+						"sourceId": "s-gw",
+						"targetId": "s-sp",
+						"bpmn": {
+							"elementKind": "sequence_flow",
+							"conditionType": "expression",
+							"conditionExpression": "inStock == true",
+							"isDefault": false
+						}
+					},
+					{
+						"id": "c-2",
+						"modelElementId": "m-sf2",
+						"name": "",
+						"shapeType": "BPSequenceFlow",
+						"modelType": "BPSequenceFlow",
+						"sourceId": "s-gw",
+						"targetId": "s-end",
+						"bpmn": {
+							"elementKind": "sequence_flow",
+							"conditionType": "default",
+							"isDefault": true
+						}
+					}
+				]
+			}`))
+		case "/elements/m-rule":
+			_, _ = w.Write([]byte(`{
+				"id": "m-rule",
+				"name": "Stock Replenished",
+				"modelType": "BPIntermediateEvent",
+				"parentId": "m-lane",
+				"childIds": [],
+				"stereotypes": [],
+				"documentation": "",
+				"bpmn": {
+					"elementKind": "event",
+					"eventPosition": "intermediate",
+					"eventTrigger": "conditional",
+					"interrupting": true,
+					"throwing": false
+				}
+			}`))
+		case "/elements/m-uml":
+			_, _ = w.Write([]byte(`{
+				"id": "m-uml",
+				"name": "OrderService",
+				"modelType": "Class",
+				"parentId": "",
+				"childIds": [],
+				"stereotypes": [],
+				"documentation": ""
+			}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	client, err := vpclient.NewClient(srv.URL, nil)
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+
+	graph, err := client.GetDiagram(context.Background(), "bpmn-1", vpclient.GetDiagramOptions{})
+	if err != nil {
+		t.Fatalf("GetDiagram failed: %v", err)
+	}
+	if len(graph.Nodes) != 3 || len(graph.Edges) != 2 {
+		t.Fatalf("unexpected graph counts: nodes=%d edges=%d", len(graph.Nodes), len(graph.Edges))
+	}
+	spBpmn := graph.Nodes[0].Bpmn
+	if spBpmn == nil || spBpmn.ElementKind != "sub_process" || spBpmn.Collapsed == nil || !*spBpmn.Collapsed || spBpmn.AdHoc == nil || !*spBpmn.AdHoc {
+		t.Fatalf("unexpected subProcess bpmn summary: %+v", spBpmn)
+	}
+	bndBpmn := graph.Nodes[1].Bpmn
+	if bndBpmn == nil || bndBpmn.AttachedToID != "m-task" || bndBpmn.Interrupting == nil || *bndBpmn.Interrupting {
+		t.Fatalf("unexpected boundary event bpmn summary: %+v", bndBpmn)
+	}
+	callBpmn := graph.Nodes[2].Bpmn
+	if callBpmn == nil || callBpmn.CalledElementID != "m-sp" || callBpmn.Collapsed == nil || *callBpmn.Collapsed {
+		t.Fatalf("unexpected call activity bpmn summary: %+v", callBpmn)
+	}
+	defEdge := graph.Edges[1].Bpmn
+	if defEdge == nil || defEdge.ConditionType != "default" || defEdge.IsDefault == nil || !*defEdge.IsDefault {
+		t.Fatalf("unexpected default sequence flow bpmn summary: %+v", defEdge)
+	}
+
+	ruleElem, err := client.GetElement(context.Background(), "m-rule", vpclient.GetElementOptions{})
+	if err != nil {
+		t.Fatalf("GetElement m-rule failed: %v", err)
+	}
+	if ruleElem.Bpmn == nil || ruleElem.Bpmn.EventTrigger != "conditional" {
+		t.Fatalf("expected conditional eventTrigger, got: %+v", ruleElem.Bpmn)
+	}
+
+	umlElem, err := client.GetElement(context.Background(), "m-uml", vpclient.GetElementOptions{})
+	if err != nil {
+		t.Fatalf("GetElement m-uml failed: %v", err)
+	}
+	if umlElem.Bpmn != nil {
+		t.Fatalf("expected nil Bpmn on UML element, got: %+v", umlElem.Bpmn)
+	}
+}

@@ -1630,3 +1630,169 @@ func TestServerRichUMLModelingEndToEnd(t *testing.T) {
 		}
 	})
 }
+
+func TestServerBpmnReadPassThrough(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/diagrams/bpmn-1":
+			_, _ = w.Write([]byte(`{
+				"id": "bpmn-1",
+				"name": "Order Fulfillment (BPMN)",
+				"type": "BusinessProcessDiagram",
+				"documentation": "",
+				"nodes": [
+					{
+						"id": "s-task",
+						"modelElementId": "m-task",
+						"name": "Validate Order",
+						"shapeType": "BPTask",
+						"modelType": "BPTask",
+						"parentId": "s-lane",
+						"stereotypes": [],
+						"bpmn": {
+							"elementKind": "task",
+							"taskType": "service",
+							"loopType": "mi_parallel",
+							"isForCompensation": false
+						}
+					},
+					{
+						"id": "s-bnd",
+						"modelElementId": "m-bnd",
+						"name": "SLA Timeout",
+						"shapeType": "BPIntermediateEvent",
+						"modelType": "BPIntermediateEvent",
+						"parentId": "s-task",
+						"stereotypes": [],
+						"bpmn": {
+							"elementKind": "event",
+							"eventPosition": "intermediate",
+							"eventTrigger": "timer",
+							"interrupting": false,
+							"throwing": false,
+							"attachedToId": "m-task"
+						}
+					}
+				],
+				"edges": [
+					{
+						"id": "c-1",
+						"modelElementId": "m-sf",
+						"name": "",
+						"shapeType": "BPSequenceFlow",
+						"modelType": "BPSequenceFlow",
+						"sourceId": "s-task",
+						"targetId": "s-end",
+						"bpmn": {
+							"elementKind": "sequence_flow",
+							"conditionType": "default",
+							"isDefault": true
+						}
+					}
+				]
+			}`))
+		case "/elements/m-call":
+			_, _ = w.Write([]byte(`{
+				"id": "m-call",
+				"name": "Run External Audit",
+				"modelType": "BPCallActivity",
+				"parentId": "m-lane",
+				"childIds": [],
+				"stereotypes": [],
+				"documentation": "",
+				"bpmn": {
+					"elementKind": "call_activity",
+					"calledElementId": "m-sp",
+					"calledElementName": "Process Payment"
+				}
+			}`))
+		case "/elements/m-class":
+			_, _ = w.Write([]byte(`{
+				"id": "m-class",
+				"name": "OrderService",
+				"modelType": "Class",
+				"parentId": "",
+				"childIds": [],
+				"stereotypes": [],
+				"documentation": ""
+			}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	vpClient, err := vpclient.NewClient(srv.URL, nil)
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+
+	session, cleanup := connectInMemoryWithOptions(t, vpClient, mcpserver.Options{ReadOnly: true})
+	defer cleanup()
+
+	ctx := context.Background()
+
+	// Verify tool descriptions mention BPMN 2.0 metadata.
+	listRes, err := session.ListTools(ctx, nil)
+	if err != nil {
+		t.Fatalf("ListTools failed: %v", err)
+	}
+	for _, tool := range listRes.Tools {
+		switch tool.Name {
+		case "vp_get_diagram", "vp_get_active_diagram", "vp_get_element":
+			if !strings.Contains(tool.Description, "BPMN") {
+				t.Errorf("tool %q description should mention BPMN, got: %q", tool.Name, tool.Description)
+			}
+		}
+	}
+
+	// Verify vp_get_diagram preserves BPMN node and edge summaries in read-only mode.
+	diagRes, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name:      "vp_get_diagram",
+		Arguments: map[string]any{"diagram_id": "bpmn-1"},
+	})
+	if err != nil || diagRes.IsError {
+		t.Fatalf("vp_get_diagram failed: err=%v res=%v", err, diagRes)
+	}
+	var graph vpclient.DiagramGraph
+	if err := json.Unmarshal([]byte(extractText(t, diagRes)), &graph); err != nil {
+		t.Fatalf("unmarshal DiagramGraph failed: %v", err)
+	}
+	if len(graph.Nodes) != 2 || graph.Nodes[0].Bpmn == nil || graph.Nodes[0].Bpmn.TaskType != "service" || graph.Nodes[0].Bpmn.LoopType != "mi_parallel" {
+		t.Fatalf("unexpected BPMN task node: %+v", graph.Nodes)
+	}
+	if graph.Nodes[1].Bpmn == nil || graph.Nodes[1].Bpmn.AttachedToID != "m-task" {
+		t.Fatalf("unexpected BPMN boundary event node: %+v", graph.Nodes[1].Bpmn)
+	}
+	if len(graph.Edges) != 1 || graph.Edges[0].Bpmn == nil || graph.Edges[0].Bpmn.IsDefault == nil || !*graph.Edges[0].Bpmn.IsDefault {
+		t.Fatalf("unexpected BPMN default edge: %+v", graph.Edges)
+	}
+
+	// Verify vp_get_element preserves BPMN details and omits bpmn on UML elements.
+	callRes, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name:      "vp_get_element",
+		Arguments: map[string]any{"element_id": "m-call"},
+	})
+	if err != nil || callRes.IsError {
+		t.Fatalf("vp_get_element m-call failed: err=%v res=%v", err, callRes)
+	}
+	var callElem vpclient.ElementDetails
+	if err := json.Unmarshal([]byte(extractText(t, callRes)), &callElem); err != nil {
+		t.Fatalf("unmarshal callElem failed: %v", err)
+	}
+	if callElem.Bpmn == nil || callElem.Bpmn.CalledElementID != "m-sp" || callElem.Bpmn.CalledElementName != "Process Payment" {
+		t.Fatalf("unexpected callActivity bpmn details: %+v", callElem.Bpmn)
+	}
+
+	umlRes, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name:      "vp_get_element",
+		Arguments: map[string]any{"element_id": "m-class"},
+	})
+	if err != nil || umlRes.IsError {
+		t.Fatalf("vp_get_element m-class failed: err=%v res=%v", err, umlRes)
+	}
+	if strings.Contains(extractText(t, umlRes), `"bpmn"`) {
+		t.Fatalf("UML vp_get_element payload must not contain bpmn key: %s", extractText(t, umlRes))
+	}
+}
