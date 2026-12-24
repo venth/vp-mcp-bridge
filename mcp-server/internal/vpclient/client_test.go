@@ -2400,3 +2400,104 @@ func TestClientP4BpmnWriteSerialization(t *testing.T) {
 		t.Fatalf("unexpected updateDiagramElement JSON: %+v", requests[3].body)
 	}
 }
+
+func TestClientP5BpmnEventsAndGatewaysSerialization(t *testing.T) {
+	strPtr := func(s string) *string { return &s }
+	boolPtr := func(b bool) *bool { return &b }
+
+	var requests []struct {
+		method string
+		path   string
+		body   map[string]any
+	}
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var payload map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			t.Errorf("decode body failed: %v", err)
+		}
+		requests = append(requests, struct {
+			method string
+			path   string
+			body   map[string]any
+		}{method: r.Method, path: r.URL.Path, body: payload})
+
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/elements":
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"id":"m-ev","name":"Timeout","modelType":"BPIntermediateEvent","parentId":"m-task","childIds":[],"stereotypes":[],"documentation":"","bpmn":{"elementKind":"event","eventPosition":"intermediate","eventTrigger":"timer","interrupting":false,"attachedToId":"m-task"}}`))
+		case r.Method == http.MethodPatch && r.URL.Path == "/elements/m-ev":
+			_, _ = w.Write([]byte(`{"id":"m-ev","name":"Timeout","modelType":"BPIntermediateEvent","parentId":"m-lane","childIds":[],"stereotypes":[],"documentation":"","bpmn":{"elementKind":"event","eventPosition":"intermediate","eventTrigger":"signal","throwing":false}}`))
+		case r.Method == http.MethodPatch && r.URL.Path == "/elements/m-gw":
+			_, _ = w.Write([]byte(`{"id":"m-gw","name":"Decision","modelType":"BPGateway","parentId":"m-lane","childIds":[],"stereotypes":[],"documentation":"","bpmn":{"elementKind":"gateway","gatewayType":"exclusive","gatewayDirection":"diverging"}}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	client, err := vpclient.NewClient(srv.URL, nil)
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+	ctx := context.Background()
+
+	created, err := client.CreateElement(ctx, vpclient.CreateElementRequest{
+		ModelType: "IntermediateEvent",
+		Name:      "Timeout",
+		Bpmn: &vpclient.BpmnSpec{
+			EventTrigger: strPtr("timer"),
+			Interrupting: boolPtr(false),
+			AttachedToID: strPtr("m-task"),
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateElement failed: %v", err)
+	}
+	if created.Bpmn == nil || created.Bpmn.AttachedToID != "m-task" || created.Bpmn.Interrupting == nil || *created.Bpmn.Interrupting {
+		t.Fatalf("unexpected created event bpmn: %+v", created.Bpmn)
+	}
+
+	// Update with explicit throwing=false and attachedToId="" (detach).
+	_, err = client.UpdateElement(ctx, "m-ev", vpclient.UpdateElementRequest{
+		Bpmn: &vpclient.BpmnSpec{
+			EventTrigger: strPtr("signal"),
+			Throwing:     boolPtr(false),
+			AttachedToID: strPtr(""),
+		},
+	})
+	if err != nil {
+		t.Fatalf("UpdateElement event failed: %v", err)
+	}
+
+	_, err = client.UpdateElement(ctx, "m-gw", vpclient.UpdateElementRequest{
+		Bpmn: &vpclient.BpmnSpec{
+			GatewayType:      strPtr("exclusive"),
+			GatewayDirection: strPtr("diverging"),
+		},
+	})
+	if err != nil {
+		t.Fatalf("UpdateElement gateway failed: %v", err)
+	}
+
+	if len(requests) != 3 {
+		t.Fatalf("got %d requests, want 3", len(requests))
+	}
+	createBpmn := requests[0].body["bpmn"].(map[string]any)
+	if createBpmn["eventTrigger"] != "timer" || createBpmn["interrupting"] != false || createBpmn["attachedToId"] != "m-task" {
+		t.Fatalf("unexpected createEvent bpmn JSON: %+v", createBpmn)
+	}
+	updateBpmn := requests[1].body["bpmn"].(map[string]any)
+	if updateBpmn["eventTrigger"] != "signal" || updateBpmn["throwing"] != false {
+		t.Fatalf("unexpected updateEvent bpmn JSON: %+v", updateBpmn)
+	}
+	attachedVal, hasAttached := updateBpmn["attachedToId"]
+	if !hasAttached || attachedVal != "" {
+		t.Fatalf("expected explicit empty string attachedToId in JSON, got has=%v val=%#v", hasAttached, attachedVal)
+	}
+	gwBpmn := requests[2].body["bpmn"].(map[string]any)
+	if gwBpmn["gatewayType"] != "exclusive" || gwBpmn["gatewayDirection"] != "diverging" {
+		t.Fatalf("unexpected gateway bpmn JSON: %+v", gwBpmn)
+	}
+}

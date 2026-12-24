@@ -1965,3 +1965,152 @@ func TestServerP4BpmnWriteToolsAndErrorPropagation(t *testing.T) {
 		t.Fatalf("expected 409 tool error, got err=%v res=%v", err, err409)
 	}
 }
+
+func TestServerP5BpmnEventsAndGatewaysMarshalingAndErrors(t *testing.T) {
+	var lastMethod, lastPath string
+	var lastBody map[string]any
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		lastMethod = r.Method
+		lastPath = r.URL.Path
+		lastBody = nil
+		_ = json.NewDecoder(r.Body).Decode(&lastBody)
+		w.Header().Set("Content-Type", "application/json")
+
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/elements":
+			if bpmn, ok := lastBody["bpmn"].(map[string]any); ok {
+				if bpmn["eventTrigger"] == "terminate" && lastBody["modelType"] == "StartEvent" {
+					w.WriteHeader(http.StatusBadRequest)
+					_, _ = w.Write([]byte(`{"status":400,"error":"Bad Request","message":"Unsupported eventTrigger for BPStartEvent: terminate"}`))
+					return
+				}
+				if bpmn["attachedToId"] == "missing-host" {
+					w.WriteHeader(http.StatusNotFound)
+					_, _ = w.Write([]byte(`{"status":404,"error":"Not Found","message":"Attached host element not found: missing-host"}`))
+					return
+				}
+			}
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"id":"m-ev","name":"SLA Timer","modelType":"BPIntermediateEvent","parentId":"m-task","childIds":[],"stereotypes":[],"documentation":"","bpmn":{"elementKind":"event","eventPosition":"intermediate","eventTrigger":"timer","interrupting":false,"attachedToId":"m-task"}}`))
+		case r.Method == http.MethodPatch && r.URL.Path == "/elements/m-ev":
+			_, _ = w.Write([]byte(`{"id":"m-ev","name":"SLA Timer","modelType":"BPIntermediateEvent","parentId":"m-lane","childIds":[],"stereotypes":[],"documentation":"","bpmn":{"elementKind":"event","eventPosition":"intermediate","eventTrigger":"signal","throwing":false}}`))
+		case r.Method == http.MethodPatch && r.URL.Path == "/elements/m-gw":
+			_, _ = w.Write([]byte(`{"id":"m-gw","name":"Split","modelType":"BPGateway","parentId":"m-lane","childIds":[],"stereotypes":[],"documentation":"","bpmn":{"elementKind":"gateway","gatewayType":"parallel","gatewayDirection":"diverging"}}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	vpClient, err := vpclient.NewClient(srv.URL, nil)
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+
+	session, cleanup := connectInMemory(t, vpClient)
+	defer cleanup()
+	ctx := context.Background()
+
+	// 1. Create Boundary IntermediateEvent with interrupting: false and attached_to_id.
+	createRes, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name: "vp_create_element",
+		Arguments: map[string]any{
+			"model_type": "IntermediateEvent",
+			"name":       "SLA Timer",
+			"bpmn": map[string]any{
+				"event_trigger":  "timer",
+				"interrupting":   false,
+				"attached_to_id": "m-task",
+			},
+		},
+	})
+	if err != nil || createRes.IsError {
+		t.Fatalf("vp_create_element boundary event failed: err=%v res=%v", err, createRes)
+	}
+	if lastMethod != http.MethodPost || lastPath != "/elements" {
+		t.Fatalf("unexpected request: %s %s", lastMethod, lastPath)
+	}
+	bpmnBody := lastBody["bpmn"].(map[string]any)
+	if bpmnBody["eventTrigger"] != "timer" || bpmnBody["interrupting"] != false || bpmnBody["attachedToId"] != "m-task" {
+		t.Fatalf("unexpected camelCase boundary event payload: %+v", bpmnBody)
+	}
+
+	// 2. Update IntermediateEvent with throwing: false and attached_to_id: "" (detach).
+	updateRes, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name: "vp_update_element",
+		Arguments: map[string]any{
+			"element_id": "m-ev",
+			"bpmn": map[string]any{
+				"event_trigger":  "signal",
+				"throwing":       false,
+				"attached_to_id": "",
+			},
+		},
+	})
+	if err != nil || updateRes.IsError {
+		t.Fatalf("vp_update_element detach failed: err=%v res=%v", err, updateRes)
+	}
+	bpmnBody = lastBody["bpmn"].(map[string]any)
+	if bpmnBody["eventTrigger"] != "signal" || bpmnBody["throwing"] != false {
+		t.Fatalf("unexpected updateEvent payload: %+v", bpmnBody)
+	}
+	if attached, ok := bpmnBody["attachedToId"]; !ok || attached != "" {
+		t.Fatalf("expected explicit empty attachedToId, got ok=%v val=%#v", ok, attached)
+	}
+
+	// 3. Update Gateway with gateway_type and gateway_direction.
+	gwRes, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name: "vp_update_element",
+		Arguments: map[string]any{
+			"element_id": "m-gw",
+			"bpmn": map[string]any{
+				"gateway_type":      "parallel",
+				"gateway_direction": "diverging",
+			},
+		},
+	})
+	if err != nil || gwRes.IsError {
+		t.Fatalf("vp_update_element gateway failed: err=%v res=%v", err, gwRes)
+	}
+	bpmnBody = lastBody["bpmn"].(map[string]any)
+	if bpmnBody["gatewayType"] != "parallel" || bpmnBody["gatewayDirection"] != "diverging" {
+		t.Fatalf("unexpected gateway payload: %+v", bpmnBody)
+	}
+
+	// 4. Error propagation: 400 and 404.
+	err400, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name: "vp_create_element",
+		Arguments: map[string]any{
+			"model_type": "StartEvent",
+			"bpmn":       map[string]any{"event_trigger": "terminate"},
+		},
+	})
+	if err != nil || !err400.IsError || !strings.Contains(extractText(t, err400), "400") {
+		t.Fatalf("expected 400 tool error, got err=%v res=%v", err, err400)
+	}
+
+	err404, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name: "vp_create_element",
+		Arguments: map[string]any{
+			"model_type": "IntermediateEvent",
+			"bpmn":       map[string]any{"attached_to_id": "missing-host"},
+		},
+	})
+	if err != nil || !err404.IsError || !strings.Contains(extractText(t, err404), "404") {
+		t.Fatalf("expected 404 tool error, got err=%v res=%v", err, err404)
+	}
+
+	// 5. Read-only mode must exclude vp_create_element and vp_update_element.
+	roSession, roCleanup := connectInMemoryWithOptions(t, vpClient, mcpserver.Options{ReadOnly: true})
+	defer roCleanup()
+	tools, err := roSession.ListTools(ctx, &mcp.ListToolsParams{})
+	if err != nil {
+		t.Fatalf("ListTools failed: %v", err)
+	}
+	for _, tool := range tools.Tools {
+		if tool.Name == "vp_create_element" || tool.Name == "vp_update_element" {
+			t.Fatalf("write tool %q must not be registered in read-only mode", tool.Name)
+		}
+	}
+}

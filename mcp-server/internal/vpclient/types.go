@@ -382,7 +382,7 @@ type OperationSpec struct {
 	Parameters   *[]ParameterSpec `json:"parameters,omitempty"`
 }
 
-// BpmnSpec is the JSON specification for BPMN 2.0 Task and SubProcess properties.
+// BpmnSpec is the JSON specification for BPMN 2.0 Task, SubProcess, Event, and Gateway properties.
 type BpmnSpec struct {
 	TaskType          *string `json:"taskType,omitempty"`
 	SubProcessType    *string `json:"subProcessType,omitempty"`
@@ -391,6 +391,12 @@ type BpmnSpec struct {
 	TriggeredByEvent  *bool   `json:"triggeredByEvent,omitempty"`
 	IsTransaction     *bool   `json:"isTransaction,omitempty"`
 	IsForCompensation *bool   `json:"isForCompensation,omitempty"`
+	EventTrigger      *string `json:"eventTrigger,omitempty"`
+	Interrupting      *bool   `json:"interrupting,omitempty"`
+	Throwing          *bool   `json:"throwing,omitempty"`
+	AttachedToID      *string `json:"attachedToId,omitempty"`
+	GatewayType       *string `json:"gatewayType,omitempty"`
+	GatewayDirection  *string `json:"gatewayDirection,omitempty"`
 }
 
 // UpdateElementRequest is the JSON request body for PATCH /elements/{id}.

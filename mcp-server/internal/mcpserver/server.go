@@ -104,7 +104,7 @@ type CreateCombinedFragmentInput struct {
 	Documentation      string                         `json:"documentation,omitempty" jsonschema:"Optional documentation text for the combined fragment."`
 }
 
-// BpmnInput defines BPMN 2.0 Task and SubProcess properties for vp_create_element and vp_update_element.
+// BpmnInput defines BPMN 2.0 Task, SubProcess, Event, and Gateway properties for vp_create_element and vp_update_element.
 type BpmnInput struct {
 	TaskType          *string `json:"task_type,omitempty" jsonschema:"Optional BPMN 2.0 Task subtype (valid only for BPTask/Task): none, service, user, script, manual, send, receive, business_rule. Pass \"none\" on update to clear."`
 	SubProcessType    *string `json:"sub_process_type,omitempty" jsonschema:"Optional BPMN 2.0 SubProcess subtype (valid only for BPSubProcess/SubProcess): none, embedded, independent, reference. Pass \"none\" on update to clear."`
@@ -113,6 +113,12 @@ type BpmnInput struct {
 	TriggeredByEvent  *bool   `json:"triggered_by_event,omitempty" jsonschema:"Optional BPMN 2.0 event-triggered subprocess flag (valid only for BPSubProcess/SubProcess)."`
 	IsTransaction     *bool   `json:"is_transaction,omitempty" jsonschema:"Optional BPMN 2.0 transaction subprocess flag (valid only for BPSubProcess/SubProcess)."`
 	IsForCompensation *bool   `json:"is_for_compensation,omitempty" jsonschema:"Optional BPMN 2.0 compensation activity marker (valid for BPTask/Task and BPSubProcess/SubProcess)."`
+	EventTrigger      *string `json:"event_trigger,omitempty" jsonschema:"Optional BPMN 2.0 Event trigger/result (valid only for BPStartEvent, BPIntermediateEvent, BPEndEvent). StartEvent: none, message, timer, error, escalation, compensation, conditional, signal, multiple, parallel_multiple. IntermediateEvent: none, message, timer, error, escalation, cancel, compensation, conditional, link, signal, multiple, parallel_multiple. EndEvent: none, message, error, escalation, cancel, compensation, link, signal, multiple, terminate. Pass \"none\" on update to clear."`
+	Interrupting      *bool   `json:"interrupting,omitempty" jsonschema:"Optional BPMN 2.0 interrupting/cancel-activity flag (valid for BPStartEvent and BPIntermediateEvent when the effective event_trigger supports it: message, timer, escalation, conditional, signal, multiple, parallel_multiple; invalid on BPEndEvent or trigger \"none\")."`
+	Throwing          *bool   `json:"throwing,omitempty" jsonschema:"Optional BPMN 2.0 catching/throwing flag (valid only for BPIntermediateEvent on triggers supporting catching/throwing: message, escalation, compensation, link, signal, multiple)."`
+	AttachedToID      *string `json:"attached_to_id,omitempty" jsonschema:"Optional host activity model element ID (BPTask, BPSubProcess, or BPCallActivity) to attach a Boundary BPIntermediateEvent to. Pass empty string \"\" in vp_update_element to detach from the host without deleting the event. To render attached on a diagram, also pass the host shape ID as parent_diagram_element_id in vp_add_node_to_diagram."`
+	GatewayType       *string `json:"gateway_type,omitempty" jsonschema:"Optional BPMN 2.0 Gateway type (valid only for BPGateway/Gateway): none, exclusive, parallel, inclusive, event_based, complex. Pass \"none\" on update to clear."`
+	GatewayDirection  *string `json:"gateway_direction,omitempty" jsonschema:"Optional BPMN 2.0 Gateway direction (valid only for BPGateway/Gateway): unspecified, converging, diverging, mixed."`
 }
 
 // UpdateElementInput defines the parameters for the vp_update_element tool.
@@ -127,20 +133,20 @@ type UpdateElementInput struct {
 	Attribute          *AttributeInput   `json:"attribute,omitempty" jsonschema:"Optional UML Attribute properties to update (valid only when target element is an Attribute)."`
 	Operation          *OperationInput   `json:"operation,omitempty" jsonschema:"Optional UML Operation properties to update (valid only when target element is an Operation)."`
 	BaseClassifierID   *string           `json:"base_classifier_id,omitempty" jsonschema:"Optional classifier model element ID to bind to an InteractionLifeLine. Omit to leave unchanged, or pass empty string \"\" to detach the base classifier."`
-	Bpmn               *BpmnInput        `json:"bpmn,omitempty" jsonschema:"Optional BPMN 2.0 properties to partially update (valid only for BPTask and BPSubProcess; omitted fields stay unchanged, \"none\" or false clears markers). Pool black_box and SubProcess collapsed are diagram view properties configured via vp_add_node_to_diagram / vp_update_diagram_element."`
+	Bpmn               *BpmnInput        `json:"bpmn,omitempty" jsonschema:"Optional BPMN 2.0 properties to partially update (valid for BPTask, BPSubProcess, BPStartEvent, BPIntermediateEvent, BPEndEvent, and BPGateway; omitted fields stay unchanged, \"none\" or false clears markers, attached_to_id=\"\" detaches a Boundary Event). Pool black_box and SubProcess collapsed are diagram view properties configured via vp_add_node_to_diagram / vp_update_diagram_element."`
 }
 
 // CreateElementInput defines the parameters for the vp_create_element tool.
 type CreateElementInput struct {
-	ModelType        string          `json:"model_type" jsonschema:"Visual Paradigm model element type. Supported UML types: Package, Class, Interface, Actor, UseCase, Component, Attribute, Operation, InteractionLifeLine, NOTE. Supported BPMN 2.0 types: BPPool (alias Pool), BPLane (alias Lane, requires parent_id), BPTask (alias Task), BPSubProcess (alias SubProcess)."`
+	ModelType        string          `json:"model_type" jsonschema:"Visual Paradigm model element type. Supported UML types: Package, Class, Interface, Actor, UseCase, Component, Attribute, Operation, InteractionLifeLine, NOTE. Supported BPMN 2.0 types: BPPool (alias Pool), BPLane (alias Lane, requires parent_id), BPTask (alias Task), BPSubProcess (alias SubProcess), BPStartEvent (alias StartEvent), BPIntermediateEvent (alias IntermediateEvent), BPEndEvent (alias EndEvent), BPGateway (alias Gateway)."`
 	Name             string          `json:"name,omitempty" jsonschema:"Optional name for the new model element."`
-	ParentID         string          `json:"parent_id,omitempty" jsonschema:"Optional ID of the parent container element (e.g. Package, Class, BPPool, BPLane, or BPSubProcess). Required for Attribute, Operation, and BPLane/Lane (must reference a BPPool or BPLane)."`
+	ParentID         string          `json:"parent_id,omitempty" jsonschema:"Optional ID of the parent container element (e.g. Package, Class, BPPool, BPLane, or BPSubProcess). Required for Attribute, Operation, and BPLane/Lane (must reference a BPPool or BPLane). For Boundary BPIntermediateEvent, use bpmn.attached_to_id instead of a different parent_id."`
 	Documentation    string          `json:"documentation,omitempty" jsonschema:"Optional documentation text for the new element."`
 	Stereotypes      []string        `json:"stereotypes,omitempty" jsonschema:"Optional list of stereotypes to apply to the new element."`
 	Attribute        *AttributeInput `json:"attribute,omitempty" jsonschema:"Optional UML Attribute properties (valid when model_type is Attribute): visibility, type or type_id, multiplicity, initial_value, is_static."`
 	Operation        *OperationInput `json:"operation,omitempty" jsonschema:"Optional UML Operation properties (valid when model_type is Operation): visibility, return_type or return_type_id, is_static, is_abstract, parameters."`
 	BaseClassifierID string          `json:"base_classifier_id,omitempty" jsonschema:"Optional classifier model element ID (Class, Interface, Component, Actor) to bind as the base classifier when model_type is InteractionLifeLine."`
-	Bpmn             *BpmnInput      `json:"bpmn,omitempty" jsonschema:"Optional BPMN 2.0 properties (valid only for BPTask/Task and BPSubProcess/SubProcess). Pool black_box and SubProcess collapsed are diagram view properties configured via vp_add_node_to_diagram / vp_update_diagram_element."`
+	Bpmn             *BpmnInput      `json:"bpmn,omitempty" jsonschema:"Optional BPMN 2.0 properties (valid for BPTask/Task, BPSubProcess/SubProcess, BPStartEvent/StartEvent, BPIntermediateEvent/IntermediateEvent, BPEndEvent/EndEvent, and BPGateway/Gateway). Pool black_box and SubProcess collapsed are diagram view properties configured via vp_add_node_to_diagram / vp_update_diagram_element."`
 }
 
 // AddNodeToDiagramInput defines the parameters for the vp_add_node_to_diagram tool.
@@ -151,7 +157,7 @@ type AddNodeToDiagramInput struct {
 	Y                      *int   `json:"y,omitempty" jsonschema:"Optional Y coordinate for the diagram shape."`
 	Width                  *int   `json:"width,omitempty" jsonschema:"Optional width for the diagram shape."`
 	Height                 *int   `json:"height,omitempty" jsonschema:"Optional height for the diagram shape."`
-	ParentDiagramElementID string `json:"parent_diagram_element_id,omitempty" jsonschema:"Optional container diagram element (shape) ID on the same diagram (e.g. Pool, Lane, SubProcess, or UML Package) to nest the new shape directly inside."`
+	ParentDiagramElementID string `json:"parent_diagram_element_id,omitempty" jsonschema:"Optional container or host diagram element (shape) ID on the same diagram (e.g. Pool, Lane, SubProcess, UML Package, or host Task/SubProcess/CallActivity shape for a Boundary IntermediateEvent) to nest or attach the new shape directly inside."`
 	Collapsed              *bool  `json:"collapsed,omitempty" jsonschema:"Optional BPMN SubProcess collapsed presentation state (valid only for BPSubProcess shapes)."`
 	BlackBox               *bool  `json:"black_box,omitempty" jsonschema:"Optional BPMN Pool black-box presentation state (valid only for BPPool shapes)."`
 }
@@ -423,7 +429,7 @@ func New(client *vpclient.Client, version string, opts ...Options) *mcp.Server {
 func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vp_update_element",
-		Description: "Update an existing Visual Paradigm model element's name, documentation (pass empty string to clear), stereotypes (add/remove), tagged values (set/remove), UML Attribute properties, UML Operation properties, InteractionLifeLine base_classifier_id (pass empty string \"\" to detach), or BPMN 2.0 Task/SubProcess properties (bpmn sub-object; omitted fields stay unchanged, \"none\" or false clears markers). Pool black_box and SubProcess collapsed are diagram view properties configured via vp_add_node_to_diagram / vp_update_diagram_element.",
+		Description: "Update an existing Visual Paradigm model element's name, documentation (pass empty string to clear), stereotypes (add/remove), tagged values (set/remove), UML Attribute properties, UML Operation properties, InteractionLifeLine base_classifier_id (pass empty string \"\" to detach), or BPMN 2.0 Task/SubProcess/Event/Gateway properties (bpmn sub-object; omitted fields stay unchanged, \"none\" or false clears markers, attached_to_id=\"\" detaches a Boundary Event). Pool black_box and SubProcess collapsed are diagram view properties configured via vp_add_node_to_diagram / vp_update_diagram_element.",
 		Annotations: &mcp.ToolAnnotations{
 			ReadOnlyHint:    false,
 			DestructiveHint: boolPtr(false),
@@ -450,7 +456,7 @@ func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vp_create_element",
-		Description: "Create a new model element in the active Visual Paradigm project. Supported UML model_type values: Package, Class, Interface, Actor, UseCase, Component, Attribute, Operation, InteractionLifeLine, NOTE. Supported BPMN 2.0 model_type values: BPPool (alias Pool), BPLane (alias Lane, requires parent_id), BPTask (alias Task), BPSubProcess (alias SubProcess). Supports rich UML configuration (attribute, operation, base_classifier_id) and BPMN 2.0 Task/SubProcess configuration via the bpmn sub-object. Pool black_box and SubProcess collapsed are diagram view properties configured via vp_add_node_to_diagram / vp_update_diagram_element.",
+		Description: "Create a new model element in the active Visual Paradigm project. Supported UML model_type values: Package, Class, Interface, Actor, UseCase, Component, Attribute, Operation, InteractionLifeLine, NOTE. Supported BPMN 2.0 model_type values: BPPool (alias Pool), BPLane (alias Lane, requires parent_id), BPTask (alias Task), BPSubProcess (alias SubProcess), BPStartEvent (alias StartEvent), BPIntermediateEvent (alias IntermediateEvent), BPEndEvent (alias EndEvent), BPGateway (alias Gateway). Supports rich UML configuration (attribute, operation, base_classifier_id) and BPMN 2.0 Task/SubProcess/Event/Gateway configuration via the bpmn sub-object. Pool black_box and SubProcess collapsed are diagram view properties configured via vp_add_node_to_diagram / vp_update_diagram_element.",
 		Annotations: &mcp.ToolAnnotations{
 			ReadOnlyHint:    false,
 			DestructiveHint: boolPtr(false),
@@ -476,7 +482,7 @@ func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vp_add_node_to_diagram",
-		Description: "Add an existing Visual Paradigm model element as a visual shape/node on a diagram, optionally specifying bounds (x, y, width, height), direct container placement via parent_diagram_element_id (Pool, Lane, SubProcess, UML Package), and BPMN view states (collapsed for BPSubProcess, black_box for BPPool).",
+		Description: "Add an existing Visual Paradigm model element as a visual shape/node on a diagram, optionally specifying bounds (x, y, width, height), direct container or host attachment via parent_diagram_element_id (Pool, Lane, SubProcess, UML Package, or host Task/SubProcess/CallActivity shape for a Boundary Event), and BPMN view states (collapsed for BPSubProcess, black_box for BPPool).",
 		Annotations: &mcp.ToolAnnotations{
 			ReadOnlyHint:    false,
 			DestructiveHint: boolPtr(false),
@@ -723,6 +729,12 @@ func toBpmnSpec(in *BpmnInput) *vpclient.BpmnSpec {
 		TriggeredByEvent:  in.TriggeredByEvent,
 		IsTransaction:     in.IsTransaction,
 		IsForCompensation: in.IsForCompensation,
+		EventTrigger:      in.EventTrigger,
+		Interrupting:      in.Interrupting,
+		Throwing:          in.Throwing,
+		AttachedToID:      in.AttachedToID,
+		GatewayType:       in.GatewayType,
+		GatewayDirection:  in.GatewayDirection,
 	}
 }
 
