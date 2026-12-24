@@ -94,6 +94,17 @@ Visual Paradigm splits associations between model elements across three independ
 
 ---
 
-## 6. Document Maintenance Rule
+## 6. BPMN 2.0 Open API & Edition Quirks (`BpmnDetailExtractor`, `SampleFixtureGenerator`)
+
+- **Edition-Gated `BusinessProcessDiagram` Creation:** In Visual Paradigm 18.1 Community Edition (verified in headless CLI mode both with and without `-Duser.name=vp-mcp`), calling `DiagramManager.createDiagram(IDiagramTypeConstants.DIAGRAM_TYPE_BUSINESS_PROCESS_DIAGRAM)` (`"BusinessProcessDiagram"`) throws `java.lang.UnsupportedOperationException: BusinessProcessDiagram is not supported.` BPMN 2.0 diagram authoring requires Visual Paradigm Standard Edition or higher. `SampleFixtureGenerator` catches `UnsupportedOperationException` on the initial BPMN diagram creation and skips the BPMN reference diagrams cleanly while preserving the 3 UML diagrams.
+- **`IBPPool` Multi-Instance & Black-Box:** `IBPPool` exposes `isBlackBox()` / `setBlackBox(boolean)` directly, but has no direct `isMultiInstance()` method; participant multiplicity lives on `IBPPool.getParticipant()` (`IBPParticipant`) -> `getMultiplicity()` (`IBPParticipantMultiplicity.getMinimum()` / `getMaximum()`).
+- **`IBPCallActivity` Limitations in VP 18.1 `openapi.jar`:** `IBPCallActivity` exposes `getCalledElement()` / `setCalledElement(IModelElement)` and view-only `IBPCallActivityUIModel.isExpanded()` / `setExpanded(boolean)`, but does **not** define `getLoopType()` or `isCompensation()` (unlike `IBPTask` and `IBPSubProcess`).
+- **Event Triggers vs. Results & Conditional Mapping:** `IBPStartEvent` and `IBPIntermediateEvent` expose `getTrigger()`, whereas `IBPEndEvent` exposes `getResult()`. Visual Paradigm represents BPMN Conditional events as `IBPRuleTrigger` (mapped to `"conditional"` in `BpmnDetailExtractor`), and `null` trigger/result maps to `"none"`.
+- **Boundary Event Attachment & Interrupting Flags:** Boundary events are `IBPIntermediateEvent` instances with `getTarget()` / `setTarget(IModelElement)` (with container/shape parent fallback in `BpmnDetailExtractor`). Trigger sub-objects (`IBPTimerTrigger`, `IBPMessageTrigger`, `IBPEscalationTrigger`, `IBPRuleTrigger`, `IBPSignalTrigger`) define both `isInterrupting()` and `isCancelActivity()`; `BpmnDetailExtractor` reads `isCancelActivity()` for boundary events and `isInterrupting()` for start events.
+- **SubProcess Ad-Hoc & Collapsed State:** Ad-hoc status is represented as a child model object (`IBPSubProcess.getAdHocSubProcess() != null`, `IBPAdHocSubProcess`) rather than a boolean flag. Collapsed/expanded presentation is view-only on `IBPSubProcessUIModel.isExpanded()` and `IBPCallActivityUIModel.isExpanded()` (exposed in MCP JSON as `collapsed: !isExpanded()`).
+
+---
+
+## 7. Document Maintenance Rule
 
 Whenever a new Open API surprise, inconsistency, or workaround is verified in E2E tests (live or headless) or in `openapi.jar`, add a short, concrete entry to the appropriate section of this file, citing the verified class/method names and the corresponding implementation in this repository.

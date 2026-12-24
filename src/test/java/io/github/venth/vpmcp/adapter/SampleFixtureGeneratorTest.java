@@ -250,6 +250,26 @@ class SampleFixtureGeneratorTest {
   }
 
   @Test
+  void shouldSkipBpmnDiagramsGracefullyWhenEditionDoesNotSupportBpmn() {
+    RecordingFixtureContext ctx = new RecordingFixtureContext();
+    ctx.rejectBusinessProcessDiagram = true;
+    SampleFixtureGenerator generator =
+        new SampleFixtureGenerator(
+            new EdtExecutor(5, TimeUnit.SECONDS),
+            () -> ctx.projectManager,
+            () -> ctx.diagramManager,
+            () -> ctx.factory);
+
+    generator.generateAndSave(null);
+
+    assertThat(ctx.savedInPlace.get()).isTrue();
+    assertThat(ctx.diagrams).hasSize(3);
+    assertThat(ctx.diagrams)
+        .extracting(d -> ctx.stateOf(d).get("name"))
+        .containsExactly("Core Domain", "Order Checkout Flow", "System Use Cases");
+  }
+
+  @Test
   void shouldThrowWhenSaveProjectFails() {
     RecordingFixtureContext ctx = new RecordingFixtureContext();
     ctx.saveSucceeds = false;
@@ -289,6 +309,7 @@ class SampleFixtureGeneratorTest {
     final AtomicBoolean savedInPlace = new AtomicBoolean(false);
     final AtomicReference<File> savedAsFile = new AtomicReference<>();
     boolean saveSucceeds = true;
+    boolean rejectBusinessProcessDiagram = false;
 
     final IProjectTransaction tx =
         proxy(
@@ -338,6 +359,11 @@ class SampleFixtureGeneratorTest {
               switch (method.getName()) {
                 case "createDiagram":
                   String type = (String) args[0];
+                  if (rejectBusinessProcessDiagram
+                      && IDiagramTypeConstants.DIAGRAM_TYPE_BUSINESS_PROCESS_DIAGRAM.equals(type)) {
+                    throw new UnsupportedOperationException(
+                        "BusinessProcessDiagram is not supported.");
+                  }
                   diagramTypes.add(type);
                   Class<?> diagIface =
                       IDiagramTypeConstants.DIAGRAM_TYPE_INTERACTION_DIAGRAM.equals(type)

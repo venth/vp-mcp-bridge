@@ -433,8 +433,20 @@ public final class SampleFixtureGenerator {
   private void populateBpmnOrderFulfillmentFixture(
       DiagramManager diagramManager, FixtureElementFactory factory) {
     // Sub-diagram linked to collapsed SubProcess "Process Payment"
-    IDiagramUIModel paymentSubDiagram =
-        diagramManager.createDiagram(IDiagramTypeConstants.DIAGRAM_TYPE_BUSINESS_PROCESS_DIAGRAM);
+    IDiagramUIModel paymentSubDiagram;
+    try {
+      paymentSubDiagram =
+          diagramManager.createDiagram(IDiagramTypeConstants.DIAGRAM_TYPE_BUSINESS_PROCESS_DIAGRAM);
+    } catch (UnsupportedOperationException e) {
+      System.err.println(
+          "[VP MCP Bridge] Skipping BPMN 2.0 sample diagrams (not supported by current Visual"
+              + " Paradigm edition): "
+              + e.getMessage());
+      return;
+    }
+    if (paymentSubDiagram == null) {
+      return;
+    }
     paymentSubDiagram.setName("Payment Sub-Process (BPMN)");
 
     IBPStartEvent payStart = factory.createBPStartEvent();
