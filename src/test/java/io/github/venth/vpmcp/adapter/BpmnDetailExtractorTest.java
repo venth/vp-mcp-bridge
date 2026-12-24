@@ -2,8 +2,10 @@ package io.github.venth.vpmcp.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.vp.plugin.diagram.IDiagramElement;
 import com.vp.plugin.diagram.IShapeUIModel;
 import com.vp.plugin.diagram.shape.IBPCallActivityUIModel;
+import com.vp.plugin.diagram.shape.IBPPoolUIModel;
 import com.vp.plugin.diagram.shape.IBPSubProcessUIModel;
 import com.vp.plugin.model.IBPAdHocSubProcess;
 import com.vp.plugin.model.IBPBusinessRuleTask;
@@ -78,6 +80,21 @@ class BpmnDetailExtractorTest {
     BpmnNodeSummaryDto summary = extractor.extractNodeSummary(pool, null).orElseThrow();
     assertThat(summary.getElementKind()).isEqualTo("pool");
     assertThat(summary.getBlackBox()).contains(true);
+
+    IBPPoolUIModel blackBoxView =
+        stub(IBPPoolUIModel.class, Map.of("getBlackBox", IBPPoolUIModel.BLACK_BOX_YES));
+    IBPPoolUIModel whiteBoxView =
+        stub(IBPPoolUIModel.class, Map.of("getBlackBox", IBPPoolUIModel.BLACK_BOX_NO));
+    IBPPool viewBackedPool =
+        stub(IBPPool.class, Map.of("getDiagramElements", new IDiagramElement[] {blackBoxView}));
+
+    assertThat(extractor.extractDetails(viewBackedPool).orElseThrow().getBlackBox()).contains(true);
+    assertThat(
+            extractor.extractNodeSummary(viewBackedPool, blackBoxView).orElseThrow().getBlackBox())
+        .contains(true);
+    assertThat(
+            extractor.extractNodeSummary(viewBackedPool, whiteBoxView).orElseThrow().getBlackBox())
+        .contains(false);
   }
 
   @Test

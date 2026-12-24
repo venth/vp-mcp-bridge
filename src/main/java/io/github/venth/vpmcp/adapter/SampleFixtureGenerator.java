@@ -8,6 +8,7 @@ import com.vp.plugin.diagram.IDiagramTypeConstants;
 import com.vp.plugin.diagram.IDiagramUIModel;
 import com.vp.plugin.diagram.IInteractionDiagramUIModel;
 import com.vp.plugin.diagram.IShapeUIModel;
+import com.vp.plugin.diagram.shape.IBPPoolUIModel;
 import com.vp.plugin.diagram.shape.IBPSubProcessUIModel;
 import com.vp.plugin.model.IActionTypeCall;
 import com.vp.plugin.model.IActionTypeReturn;
@@ -481,15 +482,19 @@ public final class SampleFixtureGenerator {
     // 1. Pools & Nested Lanes
     IBPPool customerPool = factory.createBPPool();
     customerPool.setName("Customer");
-    customerPool.setBlackBox(true);
     IDiagramElement customerPoolShape =
         createShape(diagramManager, bpmnDiagram, customerPool, 40, 30, 1180, 90);
+    if (customerPoolShape instanceof IBPPoolUIModel) {
+      ((IBPPoolUIModel) customerPoolShape).setBlackBox(IBPPoolUIModel.BLACK_BOX_YES);
+    }
 
     IBPPool orderPool = factory.createBPPool();
     orderPool.setName("Order Fulfillment");
-    orderPool.setBlackBox(false);
     IDiagramElement orderPoolShape =
         createShape(diagramManager, bpmnDiagram, orderPool, 40, 160, 1180, 620);
+    if (orderPoolShape instanceof IBPPoolUIModel) {
+      ((IBPPoolUIModel) orderPoolShape).setBlackBox(IBPPoolUIModel.BLACK_BOX_NO);
+    }
 
     IBPLane operationsLane = factory.createBPLane();
     operationsLane.setName("Operations");

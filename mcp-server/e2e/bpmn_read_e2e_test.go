@@ -186,6 +186,13 @@ func TestBpmnReadContract(t *testing.T) {
 	})
 
 	t.Run("vp_get_element_deep_bpmn_inspection", func(t *testing.T) {
+		customerPool := nodesByName["Customer"]
+		customerDetails := callGetElement(t, ctx, session, customerPool.ModelElementID, nil)
+		if customerDetails.Bpmn == nil || customerDetails.Bpmn.ElementKind != "pool" ||
+			customerDetails.Bpmn.BlackBox == nil || !*customerDetails.Bpmn.BlackBox {
+			t.Errorf("Customer pool details = %+v, want pool with blackBox=true", customerDetails.Bpmn)
+		}
+
 		whLane := nodesByName["Warehouse"]
 		opsLane := nodesByName["Operations"]
 		orderPool := nodesByName["Order Fulfillment"]

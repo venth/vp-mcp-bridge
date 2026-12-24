@@ -3,6 +3,7 @@ package io.github.venth.vpmcp.adapter;
 import com.vp.plugin.diagram.IDiagramElement;
 import com.vp.plugin.diagram.IShapeUIModel;
 import com.vp.plugin.diagram.shape.IBPCallActivityUIModel;
+import com.vp.plugin.diagram.shape.IBPPoolUIModel;
 import com.vp.plugin.diagram.shape.IBPSubProcessUIModel;
 import com.vp.plugin.model.IBPBusinessRuleTask;
 import com.vp.plugin.model.IBPCallActivity;
@@ -87,7 +88,8 @@ public final class BpmnDetailExtractor {
     }
     if (element instanceof IBPPool) {
       IBPPool pool = (IBPPool) element;
-      return Optional.of(BpmnDetailsDto.pool(pool.isBlackBox(), isPoolMultiInstance(pool)));
+      return Optional.of(
+          BpmnDetailsDto.pool(resolvePoolBlackBox(pool, null), isPoolMultiInstance(pool)));
     }
     if (element instanceof IBPLane) {
       IBPLane lane = (IBPLane) element;
@@ -182,7 +184,7 @@ public final class BpmnDetailExtractor {
       return Optional.empty();
     }
     if (element instanceof IBPPool) {
-      return Optional.of(BpmnNodeSummaryDto.pool(((IBPPool) element).isBlackBox()));
+      return Optional.of(BpmnNodeSummaryDto.pool(resolvePoolBlackBox((IBPPool) element, shape)));
     }
     if (element instanceof IBPLane) {
       return Optional.of(BpmnNodeSummaryDto.lane());
@@ -274,6 +276,38 @@ public final class BpmnDetailExtractor {
       return Optional.of(BpmnEdgeSummaryDto.messageFlow(msgName));
     }
     return Optional.empty();
+  }
+
+  private static boolean resolvePoolBlackBox(IBPPool pool, IShapeUIModel shape) {
+    if (shape instanceof IBPPoolUIModel) {
+      int blackBox = ((IBPPoolUIModel) shape).getBlackBox();
+      if (blackBox == IBPPoolUIModel.BLACK_BOX_YES) {
+        return true;
+      }
+      if (blackBox == IBPPoolUIModel.BLACK_BOX_NO) {
+        return false;
+      }
+    } else {
+      IDiagramElement[] views = pool.getDiagramElements();
+      if (views != null) {
+        for (IDiagramElement view : views) {
+          if (view instanceof IBPPoolUIModel) {
+            int blackBox = ((IBPPoolUIModel) view).getBlackBox();
+            if (blackBox == IBPPoolUIModel.BLACK_BOX_YES) {
+              return true;
+            }
+            if (blackBox == IBPPoolUIModel.BLACK_BOX_NO) {
+              return false;
+            }
+          }
+        }
+      }
+    }
+    try {
+      return pool.isBlackBox();
+    } catch (RuntimeException ignored) {
+      return false;
+    }
   }
 
   private static boolean isPoolMultiInstance(IBPPool pool) {
