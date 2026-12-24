@@ -37,6 +37,7 @@ import io.github.venth.vpmcp.domain.EdgeDto;
 import io.github.venth.vpmcp.domain.ElementChildSummary;
 import io.github.venth.vpmcp.domain.ElementDetailsDto;
 import io.github.venth.vpmcp.domain.ElementSearchResultDto;
+import io.github.venth.vpmcp.domain.ElementTraceabilityDto;
 import io.github.venth.vpmcp.domain.ExportDiagramImageRequest;
 import io.github.venth.vpmcp.domain.HealthStatus;
 import io.github.venth.vpmcp.domain.IdValidator;
@@ -49,6 +50,7 @@ import io.github.venth.vpmcp.domain.OrphanAuditResultDto;
 import io.github.venth.vpmcp.domain.PackageListDto;
 import io.github.venth.vpmcp.domain.ProjectInfoDto;
 import io.github.venth.vpmcp.domain.TaggedValueDto;
+import io.github.venth.vpmcp.domain.TraceabilityGraphDto;
 import io.github.venth.vpmcp.domain.UseCaseDetailsDto;
 import io.github.venth.vpmcp.ports.VpGateway;
 import io.github.venth.vpmcp.ports.VpPayloadTooLargeException;
@@ -95,6 +97,7 @@ public final class VpApiGateway implements VpGateway {
   private final BpmnDetailExtractor bpmnDetailExtractor;
   private final RepositorySearchService repositorySearchService;
   private final RepositoryNavigationService repositoryNavigationService;
+  private final TraceabilityService traceabilityService;
   private final UseCaseFlowExtractor useCaseFlowExtractor;
   private final long maxExportImageBytes;
 
@@ -201,6 +204,7 @@ public final class VpApiGateway implements VpGateway {
         new RepositorySearchService(this.textSanitizer, this.modelLabelResolver);
     this.repositoryNavigationService =
         new RepositoryNavigationService(this.textSanitizer, this.modelLabelResolver);
+    this.traceabilityService = new TraceabilityService(this.textSanitizer, this.modelLabelResolver);
     this.useCaseFlowExtractor = new UseCaseFlowExtractor(this.textSanitizer);
     this.maxExportImageBytes = maxExportImageBytes;
   }
@@ -265,6 +269,17 @@ public final class VpApiGateway implements VpGateway {
           IProject project = resolveActiveProject();
           return repositoryNavigationService.findOrphanElements(
               project, rootElementId, types, includeDuplicates, duplicateScope);
+        });
+  }
+
+  @Override
+  public Optional<TraceabilityGraphDto> getTraceability(
+      String elementId, String direction, int maxDepth, List<String> linkKinds, int maxNodes) {
+    return edtExecutor.supply(
+        () -> {
+          IProject project = resolveActiveProject();
+          return traceabilityService.getTraceability(
+              project, elementId, direction, maxDepth, linkKinds, maxNodes);
         });
   }
 
@@ -425,6 +440,8 @@ public final class VpApiGateway implements VpGateway {
           Optional<CombinedFragmentDetailsDto> combinedFragmentOpt =
               semanticDetailExtractor.extractCombinedFragmentDetails(element);
           Optional<BpmnDetailsDto> bpmnOpt = bpmnDetailExtractor.extractDetails(element);
+          Optional<ElementTraceabilityDto> traceabilityOpt =
+              traceabilityService.extractDirectTraceability(project, element);
 
           return Optional.of(
               new ElementDetailsDto(
@@ -451,7 +468,8 @@ public final class VpApiGateway implements VpGateway {
                   messageOpt,
                   useCaseOpt,
                   combinedFragmentOpt,
-                  bpmnOpt));
+                  bpmnOpt,
+                  traceabilityOpt));
         });
   }
 
@@ -931,6 +949,21 @@ public final class VpApiGateway implements VpGateway {
     collectEndRelationships(
         element.toToRelationshipEndArray(), "INCOMING", false, result, seenKeys, truncated);
 
+    collectTransitModelNeighbors(
+        traceabilityService.resolveTransitNeighbors(
+            project, element, TraceabilityService.PROP_TRANSIT_FROM),
+        "TRANSIT_FROM",
+        result,
+        seenKeys,
+        truncated);
+    collectTransitModelNeighbors(
+        traceabilityService.resolveTransitNeighbors(
+            project, element, TraceabilityService.PROP_TRANSIT_TO),
+        "TRANSIT_TO",
+        result,
+        seenKeys,
+        truncated);
+
     if (element instanceof IHasChildrenBaseModelElement) {
       IHasChildrenBaseModelElement hasChildren = (IHasChildrenBaseModelElement) element;
       collectTransitRelationships(
@@ -993,6 +1026,31 @@ public final class VpApiGateway implements VpGateway {
       return oppositeEnd.getModelElement();
     }
     return outgoing ? rel.getTo() : rel.getFrom();
+  }
+
+  private void collectTransitModelNeighbors(
+      List<IModelElement> neighbors,
+      String direction,
+      List<ModelRelationshipDto> result,
+      Set<String> seenKeys,
+      boolean[] truncated) {
+    for (IModelElement target : neighbors) {
+      if (target == null) {
+        continue;
+      }
+      String otherEndId = sanitizePlain(target.getId());
+      if (otherEndId.isEmpty()) {
+        continue;
+      }
+      String otherEndName = sanitizePlain(modelLabelResolver.resolve(target).name());
+      String otherEndModelType = sanitizePlain(target.getModelType());
+      addRelationshipCandidate(
+          new ModelRelationshipDto(
+              "", "Transit", "", direction, otherEndId, otherEndName, otherEndModelType, List.of()),
+          result,
+          seenKeys,
+          truncated);
+    }
   }
 
   private void collectTransitRelationships(

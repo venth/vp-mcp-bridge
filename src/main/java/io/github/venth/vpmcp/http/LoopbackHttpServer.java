@@ -14,6 +14,7 @@ import io.github.venth.vpmcp.domain.ModelTreeDto;
 import io.github.venth.vpmcp.domain.OrphanAuditResultDto;
 import io.github.venth.vpmcp.domain.PackageListDto;
 import io.github.venth.vpmcp.domain.ProjectInfoDto;
+import io.github.venth.vpmcp.domain.TraceabilityGraphDto;
 import io.github.venth.vpmcp.ports.VpConflictException;
 import io.github.venth.vpmcp.ports.VpGateway;
 import io.github.venth.vpmcp.ports.VpGatewayTimeoutException;
@@ -78,6 +79,10 @@ public final class LoopbackHttpServer implements AutoCloseable {
   private static final int MAX_TREE_MAX_DEPTH = 10;
   private static final int DEFAULT_TREE_MAX_NODES = 500;
   private static final int MAX_TREE_MAX_NODES = 2000;
+  private static final int DEFAULT_TRACEABILITY_MAX_DEPTH = 1;
+  private static final int MAX_TRACEABILITY_MAX_DEPTH = 5;
+  private static final int DEFAULT_TRACEABILITY_MAX_NODES = 200;
+  private static final int MAX_TRACEABILITY_MAX_NODES = 1000;
 
   private final VpGateway gateway;
   private final WriteRequestHandler writeHandler;
@@ -648,6 +653,37 @@ public final class LoopbackHttpServer implements AutoCloseable {
         return;
       }
 
+      if (writeHandler != null && "/traceability-links".equals(request.rawPath)) {
+        if ("POST".equals(request.method)) {
+          String body = readRequestBody(in, request);
+          WriteRequestHandler.WriteResponse res = writeHandler.handleCreateTraceabilityLink(body);
+          writeJsonResponse(
+              socket, in, out, res.status, res.reasonPhrase, res.payload, Collections.emptyMap());
+          return;
+        }
+        if ("DELETE".equals(request.method)) {
+          Map<String, String> queryParams = parseQueryParams(request.rawQuery);
+          String sourceId = queryParams.get("sourceId");
+          String targetId = queryParams.get("targetId");
+          String kind = queryParams.get("kind");
+          String relationshipId = queryParams.get("relationshipId");
+          WriteRequestHandler.WriteResponse res =
+              writeHandler.handleDeleteTraceabilityLink(sourceId, targetId, kind, relationshipId);
+          writeJsonResponse(
+              socket, in, out, res.status, res.reasonPhrase, res.payload, Collections.emptyMap());
+          return;
+        }
+        writeErrorResponse(
+            socket,
+            in,
+            out,
+            405,
+            "Method Not Allowed",
+            "Only POST, DELETE are supported for /traceability-links",
+            Collections.singletonMap("Allow", "POST, DELETE"));
+        return;
+      }
+
       if ("/elements/search".equals(request.rawPath)) {
         if (!requireGet(socket, in, out, request.method, "/elements/search")) {
           return;
@@ -736,8 +772,49 @@ public final class LoopbackHttpServer implements AutoCloseable {
           requireGet(socket, in, out, request.method, "/elements/{id}");
           return;
         }
+        String[] parts = rawSegment.split("/", -1);
+        if (parts.length == 2 && "traceability".equals(parts[1])) {
+          if (!requireGet(socket, in, out, request.method, "/elements/{id}/traceability")) {
+            return;
+          }
+          String elementId = decodePercentComponent(parts[0]);
+          if (!IdValidator.isValid(elementId)) {
+            throw new BadRequestException("Invalid element identifier");
+          }
+          Map<String, String> queryParams = parseQueryParams(request.rawQuery);
+          String direction = queryParams.get("direction");
+          int maxDepth =
+              parseIntParam(
+                  queryParams,
+                  "maxDepth",
+                  DEFAULT_TRACEABILITY_MAX_DEPTH,
+                  1,
+                  MAX_TRACEABILITY_MAX_DEPTH);
+          List<String> linkKinds = parseCsvParam(queryParams, "linkKinds");
+          int maxNodes =
+              parseIntParam(
+                  queryParams,
+                  "maxNodes",
+                  DEFAULT_TRACEABILITY_MAX_NODES,
+                  1,
+                  MAX_TRACEABILITY_MAX_NODES);
+          Optional<TraceabilityGraphDto> graph =
+              gateway.getTraceability(elementId, direction, maxDepth, linkKinds, maxNodes);
+          if (graph.isEmpty()) {
+            writeErrorResponse(
+                socket,
+                in,
+                out,
+                404,
+                "Not Found",
+                "Element not found: " + elementId,
+                Collections.emptyMap());
+            return;
+          }
+          writeJsonResponse(socket, in, out, 200, "OK", graph.get(), Collections.emptyMap());
+          return;
+        }
         if (writeHandler != null) {
-          String[] parts = rawSegment.split("/", -1);
           if (parts.length == 2 && "subdiagrams".equals(parts[1])) {
             if (!requireMethod(
                 socket, in, out, request.method, "POST", "/elements/{id}/subdiagrams")) {

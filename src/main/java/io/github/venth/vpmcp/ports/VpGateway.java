@@ -11,6 +11,7 @@ import io.github.venth.vpmcp.domain.ModelTreeDto;
 import io.github.venth.vpmcp.domain.OrphanAuditResultDto;
 import io.github.venth.vpmcp.domain.PackageListDto;
 import io.github.venth.vpmcp.domain.ProjectInfoDto;
+import io.github.venth.vpmcp.domain.TraceabilityGraphDto;
 import java.util.List;
 import java.util.Optional;
 
@@ -76,6 +77,11 @@ public interface VpGateway {
 
   default OrphanAuditResultDto findOrphanElements(
       String rootElementId, List<String> types, boolean includeDuplicates, String duplicateScope) {
+    throw new UnsupportedOperationException("Not yet implemented");
+  }
+
+  default Optional<TraceabilityGraphDto> getTraceability(
+      String elementId, String direction, int maxDepth, List<String> linkKinds, int maxNodes) {
     throw new UnsupportedOperationException("Not yet implemented");
   }
 }
