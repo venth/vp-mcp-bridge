@@ -1,6 +1,8 @@
 package io.github.venth.vpmcp.ports;
 
 import io.github.venth.vpmcp.domain.AddDiagramNodeRequest;
+import io.github.venth.vpmcp.domain.BatchMutateRequest;
+import io.github.venth.vpmcp.domain.BatchMutateResultDto;
 import io.github.venth.vpmcp.domain.CreateCombinedFragmentRequest;
 import io.github.venth.vpmcp.domain.CreateDiagramRequest;
 import io.github.venth.vpmcp.domain.CreateElementRequest;
@@ -70,6 +72,10 @@ public interface VpWriteGateway {
 
   default DeleteTraceabilityLinkResultDto deleteTraceabilityLink(
       DeleteTraceabilityLinkRequest request) {
+    throw new UnsupportedOperationException("Not yet implemented");
+  }
+
+  default BatchMutateResultDto batchMutate(BatchMutateRequest request) {
     throw new UnsupportedOperationException("Not yet implemented");
   }
 }

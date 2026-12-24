@@ -15,6 +15,7 @@ import io.github.venth.vpmcp.domain.OrphanAuditResultDto;
 import io.github.venth.vpmcp.domain.PackageListDto;
 import io.github.venth.vpmcp.domain.ProjectInfoDto;
 import io.github.venth.vpmcp.domain.TraceabilityGraphDto;
+import io.github.venth.vpmcp.ports.VpBatchExecutionException;
 import io.github.venth.vpmcp.ports.VpConflictException;
 import io.github.venth.vpmcp.ports.VpGateway;
 import io.github.venth.vpmcp.ports.VpGatewayTimeoutException;
@@ -355,6 +356,17 @@ public final class LoopbackHttpServer implements AutoCloseable {
           return;
         }
         WriteRequestHandler.WriteResponse res = writeHandler.handleSaveProject();
+        writeJsonResponse(
+            socket, in, out, res.status, res.reasonPhrase, res.payload, Collections.emptyMap());
+        return;
+      }
+
+      if (writeHandler != null && "/batch".equals(request.rawPath)) {
+        if (!requireMethod(socket, in, out, request.method, "POST", "/batch")) {
+          return;
+        }
+        String body = readRequestBody(in, request);
+        WriteRequestHandler.WriteResponse res = writeHandler.handleBatchMutate(body);
         writeJsonResponse(
             socket, in, out, res.status, res.reasonPhrase, res.payload, Collections.emptyMap());
         return;
@@ -833,6 +845,15 @@ public final class LoopbackHttpServer implements AutoCloseable {
 
       writeErrorResponse(
           socket, in, out, 404, "Not Found", "Endpoint not found", Collections.emptyMap());
+    } catch (VpBatchExecutionException e) {
+      writeJsonResponse(
+          socket,
+          in,
+          out,
+          e.getHttpStatus(),
+          e.getReasonPhrase(),
+          e.getErrorResponse(),
+          Collections.emptyMap());
     } catch (BadRequestException | VpValidationException e) {
       writeErrorResponse(
           socket, in, out, 400, "Bad Request", e.getMessage(), Collections.emptyMap());
