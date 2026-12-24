@@ -44,10 +44,10 @@ This document outlines the planned evolution of `vp-mcp-bridge` after the initia
 ### Package 4: BPMN 2.0 — Containers & Activities (Write)
 - **Goal & Outcome:** Enable agents to author the organizational backbone and typed activities of a BPMN 2.0 process—placing shapes directly into containers, controlling SubProcess collapsed/expanded presentation, and linking drill-down subdiagrams.
 - **Scope & Deliverables:**
-  - [ ] Write support in `vp_create_element` / `vp_update_element` for `Pool`, `Lane`, `Task` (`task_type`, `loop_type`, `is_for_compensation`), and `SubProcess` (`sub_process_type`, `loop_type`, `ad_hoc`, `triggered_by_event`, `is_for_compensation`).
-  - [ ] Extend `vp_add_node_to_diagram` with optional `parent_diagram_element_id` for direct container placement (`Pool`, `Lane`, `SubProcess`, UML `Package`).
-  - [ ] Support `collapsed` view state control for `SubProcess` shapes via diagram view tools, plus verified SubProcess subdiagram drill-down via `vp_link_subdiagram`.
-  - [ ] Add headless E2E round-trip coverage (including orphan-free subtype updates and `--read-only` exclusion).
+  - [x] Write support in `vp_create_element` / `vp_update_element` for `Pool`, `Lane`, `Task` (`task_type`, `loop_type`, `is_for_compensation`), and `SubProcess` (`sub_process_type`, `loop_type`, `ad_hoc`, `triggered_by_event`, `is_for_compensation`).
+  - [x] Extend `vp_add_node_to_diagram` with optional `parent_diagram_element_id` for direct container placement (`Pool`, `Lane`, `SubProcess`, UML `Package`).
+  - [x] Support `collapsed` view state control for `SubProcess` shapes via diagram view tools, plus verified SubProcess subdiagram drill-down via `vp_link_subdiagram`.
+  - [x] Add headless E2E round-trip coverage (including orphan-free subtype updates and `--read-only` exclusion).
 
 ### Package 5: BPMN 2.0 — Events & Gateways (Write)
 - **Goal & Outcome:** Enable agents to author process triggers, lifecycle boundaries, exception handling (Boundary Events), and branching logic using typed BPMN 2.0 Events and Gateways.
