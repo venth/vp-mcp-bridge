@@ -27,6 +27,7 @@ import io.github.venth.vpmcp.domain.LinkSubdiagramRequest;
 import io.github.venth.vpmcp.domain.NodeDto;
 import io.github.venth.vpmcp.domain.OperationSpec;
 import io.github.venth.vpmcp.domain.ParameterSpec;
+import io.github.venth.vpmcp.domain.ProjectSaveResultDto;
 import io.github.venth.vpmcp.domain.SubdiagramLinkDto;
 import io.github.venth.vpmcp.domain.UpdateDiagramElementRequest;
 import io.github.venth.vpmcp.domain.UpdateElementRequest;
@@ -45,6 +46,11 @@ final class WriteRequestHandler {
 
   WriteRequestHandler(VpWriteGateway writeGateway) {
     this.writeGateway = Objects.requireNonNull(writeGateway, "writeGateway must not be null");
+  }
+
+  WriteResponse handleSaveProject() {
+    ProjectSaveResultDto result = writeGateway.saveProject();
+    return new WriteResponse(200, "OK", result);
   }
 
   WriteResponse handleCreateElement(String body) {

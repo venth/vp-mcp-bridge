@@ -117,6 +117,15 @@ Visual Paradigm splits associations between model elements across three independ
 
 ---
 
-## 7. Document Maintenance Rule
+## 7. Repository Navigation, Orphan Auditing & Project Save (`RepositoryNavigationService`, `VpWriteApiGateway`)
+
+- **VP Internal Project Metadata in `IProject.allLevelModelElementIterator()`:** Visual Paradigm 18.1 stores hundreds of built-in project configuration and lookup models directly inside `allLevelModelElementIterator()` (such as `ProjectFormat`, `ProjectFillColorModel`, `ProjectElementFontModel`, `ProjectDefaultLineModel`, `ViewpointLookup` / `Viewpoint` / `ViewpointStakeholder`, `PM*Container` / `PMStatus` / `PMPhase` / `PMPriority`, `BMM*Container`, `BRKeywords` / `BRKeyword`, `BrainstormNoteTag*`, `BusinessRuleType*`, `ChartType*`, `StyleSetContainer`, `DBLookupContainer`, `WSDLContainer`, `WFScenarioContainer`, `UeXcelerInfo`, `ApiProfile`, and `GenericModel`). None of these elements own diagram shapes. `RepositoryNavigationService.findOrphanElements(...)` excludes these internal metadata types and their subtrees (alongside relationships, structural sub-elements, BPMN triggers/results/sub-objects, and logical package containers) so repository hygiene audits report zero false positives on UML and BPMN 2.0 projects.
+- **Same-Package Name Auto-Disambiguation on Create:** When adding a second `Class` with an identical name into the same `IPackage` in Visual Paradigm 18.1 (verified in headless E2E `TestRepoAuditAndProjectStateE2E`), Visual Paradigm automatically disambiguates the new element's name by appending a numeric suffix (e.g., `AuditDupClass` -> `AuditDupClass2`), whereas identical names in sibling packages are preserved verbatim.
+- **Headless `ProjectManager.saveProject()` & `IProject.isModified()`:** Verified in headless CLI mode that `IProject.getProjectFile()` returns the backing `.vpp` `File` (whose `.getName()` provides the safe basename without leaking local directory paths), `IProject.isModified()` accurately reports `true` after model mutations and resets to `false` after `ProjectManager.saveProject()` succeeds, and pre-checking `project.getProjectFile() != null` before calling `saveProject()` guarantees that no blocking Swing "Save As" modal dialog is ever triggered.
+- **VP Edition Lookup (`ApplicationManager.getProductInfo()`):** `ApplicationManager.instance().getProductInfo().getName()` cleanly returns the active Visual Paradigm edition string (e.g., `"Visual Paradigm Enterprise"`) in headless mode without throwing or requiring UI initialization.
+
+---
+
+## 8. Document Maintenance Rule
 
 Whenever a new Open API surprise, inconsistency, or workaround is verified in E2E tests (live or headless) or in `openapi.jar`, add a short, concrete entry to the appropriate section of this file, citing the verified class/method names and the corresponding implementation in this repository.

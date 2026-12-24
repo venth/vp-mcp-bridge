@@ -69,11 +69,17 @@ Run all applicable checks before completing a task or creating a commit:
 
 ## Local Git & Commit Policy
 
-- **Dedicated Working Branch:** Never commit implementation work directly to `main`. Create or switch to a dedicated feature branch (e.g., `feat/v0.2.0-p1-diagrams`) first.
-- **Allowed Operations & Commit Style:** `git status`, `git diff`, `git switch`/`git checkout -b`, `git add <explicit paths>`, and small, logical local checkpoint commits in English following Conventional Commits.
+- **Dedicated Working Branch:** Develop and commit all implementation work on a dedicated feature branch (e.g., `feat/v0.3.0-p1-repo-audit`), never committing directly to `main`.
+- **Allowed Operations & Commit Style:** `git status`, `git diff`, `git switch`/`git checkout -b`, `git add <explicit paths>`, small logical local checkpoint commits in English following Conventional Commits, and a final local `--no-ff` merge to `main` under the Auto-Merge Gate below.
 - **Green-Gate Checkpoints Only:** Create a commit only after all applicable [Quality Gates](#quality-gates) pass completely. Never commit non-compiling intermediate states (for example, when extending a Java port interface requires adapter changes to compile, commit the domain/port and adapter changes together once `./mvnw -B -q spotless:apply verify` passes).
 - **Explicit Staging & Pre-Commit Audit:** Stage files explicitly with `git add <path>...`; never use blind `git add -A` or `git add .`. Before every commit, review `git status`, `git diff --cached --name-only` (or `--stat`), and the staged diff against [Repository Hygiene & Architecture Rules](#repository-hygiene--architecture-rules) (no forbidden artifacts such as `.vp-api-index/`, no temporary files, English-only text, and no local paths).
-- **Prohibited** (unless explicitly requested by the user in the current turn): `git push`, `git tag`, `git remote` modifications, `git reset --hard`, `git rebase`, `git commit --no-verify`, `git commit --amend` on shared or pre-existing commits, and any other history rewriting.
+- **Local Auto-Merge Gate (End of Package Only):** After all commits on the feature branch are complete, `git status` is clean, and every applicable Quality Gate (including headless E2E when required) has passed on the final commit:
+  1. Switch to `main` and verify `git status` is clean.
+  2. Run `git merge --no-ff <feature-branch> -m "merge: <package-summary>"`.
+  3. If any merge conflict occurs, run `git merge --abort` immediately, switch back to the feature branch, and escalate (Tier 3).
+  4. Do **not** delete the feature branch automatically; keep it as a local reference.
+  5. Record the merge commit SHA on `main` in the `Architect Handoff` report.
+- **Prohibited** (unless explicitly requested by the user in the current turn): `git push`, `git tag`, `git remote` modifications, `git reset --hard`, `git rebase`, `git commit --no-verify`, `git commit --amend` on shared or pre-existing commits, deleting branches, and any other history rewriting.
 
 ## Architect Handoff Report
 

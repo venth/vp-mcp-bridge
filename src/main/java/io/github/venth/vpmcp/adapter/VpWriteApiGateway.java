@@ -136,6 +136,7 @@ import io.github.venth.vpmcp.domain.NodeDto;
 import io.github.venth.vpmcp.domain.OperationDetailsDto;
 import io.github.venth.vpmcp.domain.OperationSpec;
 import io.github.venth.vpmcp.domain.ParameterSpec;
+import io.github.venth.vpmcp.domain.ProjectSaveResultDto;
 import io.github.venth.vpmcp.domain.SubdiagramLinkDto;
 import io.github.venth.vpmcp.domain.TaggedValueDto;
 import io.github.venth.vpmcp.domain.UpdateDiagramElementRequest;
@@ -145,6 +146,7 @@ import io.github.venth.vpmcp.ports.VpNotFoundException;
 import io.github.venth.vpmcp.ports.VpValidationException;
 import io.github.venth.vpmcp.ports.VpWriteGateway;
 import io.github.venth.vpmcp.sanitizer.TextSanitizer;
+import java.io.File;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -267,6 +269,29 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     this.modelLabelResolver = new ModelLabelResolver();
     this.semanticDetailExtractor = new SemanticDetailExtractor(this.textSanitizer);
     this.bpmnDetailExtractor = new BpmnDetailExtractor(this.textSanitizer);
+  }
+
+  @Override
+  public ProjectSaveResultDto saveProject() {
+    return edtExecutor.supply(
+        () -> {
+          ProjectManager projectManager = projectManagerSupplier.get();
+          IProject project = projectManager != null ? projectManager.getProject() : null;
+          if (project == null) {
+            throw new VpConflictException("No active Visual Paradigm project is open");
+          }
+          File projectFile = project.getProjectFile();
+          if (projectFile == null) {
+            throw new VpConflictException(
+                "Active project has no backing .vpp file; in-place save requires an existing"
+                    + " project file");
+          }
+          boolean wasDirty = project.isModified();
+          String projectName = sanitizePlain(project.getName());
+          boolean saved = projectManager.saveProject();
+          boolean dirtyAfter = project.isModified();
+          return new ProjectSaveResultDto(saved, wasDirty, dirtyAfter, projectName);
+        });
   }
 
   @Override

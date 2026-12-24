@@ -77,6 +77,10 @@ func TestServerRegistersReadOnlyTools(t *testing.T) {
 
 	expected := map[string]bool{
 		"vp_health":               false,
+		"vp_get_project_info":     false,
+		"vp_list_packages":        false,
+		"vp_get_model_tree":       false,
+		"vp_find_orphan_elements": false,
 		"vp_list_diagrams":        false,
 		"vp_get_active_diagram":   false,
 		"vp_get_diagram":          false,
@@ -151,6 +155,7 @@ func TestServerRegistersWriteToolsByDefault(t *testing.T) {
 		"vp_link_subdiagram":          {destructive: false, idempotent: true},
 		"vp_update_diagram_element":   {destructive: false, idempotent: true},
 		"vp_layout_diagram":           {destructive: false, idempotent: true},
+		"vp_save_project":             {destructive: false, idempotent: true},
 	}
 
 	seenWrite := make(map[string]bool, len(expectedWrite))
@@ -183,8 +188,8 @@ func TestServerRegistersWriteToolsByDefault(t *testing.T) {
 			t.Errorf("expected write tool %q to be registered", name)
 		}
 	}
-	if len(listRes.Tools) != 18 {
-		t.Errorf("got %d total tools, want 18 (7 read + 11 write)", len(listRes.Tools))
+	if len(listRes.Tools) != 23 {
+		t.Errorf("got %d total tools, want 23 (11 read + 12 write)", len(listRes.Tools))
 	}
 }
 

@@ -6,6 +6,7 @@ import com.vp.plugin.ExportDiagramAsImageOption;
 import com.vp.plugin.ExportDiagramAsImageResult;
 import com.vp.plugin.ModelConvertionManager;
 import com.vp.plugin.ProjectManager;
+import com.vp.plugin.VPProductInfo;
 import com.vp.plugin.diagram.IBaseDiagramElement;
 import com.vp.plugin.diagram.IConnectorUIModel;
 import com.vp.plugin.diagram.IDiagramElement;
@@ -41,8 +42,12 @@ import io.github.venth.vpmcp.domain.HealthStatus;
 import io.github.venth.vpmcp.domain.IdValidator;
 import io.github.venth.vpmcp.domain.MessageDetailsDto;
 import io.github.venth.vpmcp.domain.ModelRelationshipDto;
+import io.github.venth.vpmcp.domain.ModelTreeDto;
 import io.github.venth.vpmcp.domain.NodeDto;
 import io.github.venth.vpmcp.domain.OperationDetailsDto;
+import io.github.venth.vpmcp.domain.OrphanAuditResultDto;
+import io.github.venth.vpmcp.domain.PackageListDto;
+import io.github.venth.vpmcp.domain.ProjectInfoDto;
 import io.github.venth.vpmcp.domain.TaggedValueDto;
 import io.github.venth.vpmcp.domain.UseCaseDetailsDto;
 import io.github.venth.vpmcp.ports.VpGateway;
@@ -83,11 +88,13 @@ public final class VpApiGateway implements VpGateway {
   private final Supplier<ProjectManager> projectManagerSupplier;
   private final Supplier<DiagramManager> diagramManagerSupplier;
   private final Supplier<ModelConvertionManager> modelConvertionManagerSupplier;
+  private final Supplier<String> vpEditionSupplier;
   private final TextSanitizer textSanitizer;
   private final ModelLabelResolver modelLabelResolver;
   private final SemanticDetailExtractor semanticDetailExtractor;
   private final BpmnDetailExtractor bpmnDetailExtractor;
   private final RepositorySearchService repositorySearchService;
+  private final RepositoryNavigationService repositoryNavigationService;
   private final UseCaseFlowExtractor useCaseFlowExtractor;
   private final long maxExportImageBytes;
 
@@ -106,7 +113,16 @@ public final class VpApiGateway implements VpGateway {
           ApplicationManager appManager = ApplicationManager.instance();
           return appManager != null ? appManager.getModelConvertionManager() : null;
         },
-        new TextSanitizer());
+        () -> {
+          ApplicationManager appManager = ApplicationManager.instance();
+          if (appManager == null) {
+            return null;
+          }
+          VPProductInfo info = appManager.getProductInfo();
+          return info != null ? info.getName() : null;
+        },
+        new TextSanitizer(),
+        MAX_EXPORT_IMAGE_BYTES);
   }
 
   VpApiGateway(
@@ -146,6 +162,24 @@ public final class VpApiGateway implements VpGateway {
       Supplier<ModelConvertionManager> modelConvertionManagerSupplier,
       TextSanitizer textSanitizer,
       long maxExportImageBytes) {
+    this(
+        edtExecutor,
+        projectManagerSupplier,
+        diagramManagerSupplier,
+        modelConvertionManagerSupplier,
+        () -> null,
+        textSanitizer,
+        maxExportImageBytes);
+  }
+
+  VpApiGateway(
+      EdtExecutor edtExecutor,
+      Supplier<ProjectManager> projectManagerSupplier,
+      Supplier<DiagramManager> diagramManagerSupplier,
+      Supplier<ModelConvertionManager> modelConvertionManagerSupplier,
+      Supplier<String> vpEditionSupplier,
+      TextSanitizer textSanitizer,
+      long maxExportImageBytes) {
     if (maxExportImageBytes <= 0L) {
       throw new IllegalArgumentException("maxExportImageBytes must be positive");
     }
@@ -157,12 +191,16 @@ public final class VpApiGateway implements VpGateway {
     this.modelConvertionManagerSupplier =
         Objects.requireNonNull(
             modelConvertionManagerSupplier, "modelConvertionManagerSupplier must not be null");
+    this.vpEditionSupplier =
+        Objects.requireNonNull(vpEditionSupplier, "vpEditionSupplier must not be null");
     this.textSanitizer = Objects.requireNonNull(textSanitizer, "textSanitizer must not be null");
     this.modelLabelResolver = new ModelLabelResolver();
     this.semanticDetailExtractor = new SemanticDetailExtractor(this.textSanitizer);
     this.bpmnDetailExtractor = new BpmnDetailExtractor(this.textSanitizer);
     this.repositorySearchService =
         new RepositorySearchService(this.textSanitizer, this.modelLabelResolver);
+    this.repositoryNavigationService =
+        new RepositoryNavigationService(this.textSanitizer, this.modelLabelResolver);
     this.useCaseFlowExtractor = new UseCaseFlowExtractor(this.textSanitizer);
     this.maxExportImageBytes = maxExportImageBytes;
   }
@@ -177,6 +215,56 @@ public final class VpApiGateway implements VpGateway {
           }
           String safeProjectName = sanitizePlain(project.getName());
           return new HealthStatus("ok", true, safeProjectName);
+        });
+  }
+
+  @Override
+  public ProjectInfoDto getProjectInfo() {
+    return edtExecutor.supply(
+        () -> {
+          IProject project = resolveActiveProject();
+          String edition = null;
+          try {
+            edition = vpEditionSupplier.get();
+          } catch (RuntimeException ignored) {
+            // Best-effort optional VP edition lookup
+          }
+          return repositoryNavigationService.getProjectInfo(project, edition);
+        });
+  }
+
+  @Override
+  public PackageListDto listPackages(String rootElementId, int maxDepth) {
+    return edtExecutor.supply(
+        () -> {
+          IProject project = resolveActiveProject();
+          return repositoryNavigationService.listPackages(project, rootElementId, maxDepth);
+        });
+  }
+
+  @Override
+  public ModelTreeDto getModelTree(
+      String rootElementId,
+      int maxDepth,
+      List<String> types,
+      boolean offDiagramOnly,
+      int maxNodes) {
+    return edtExecutor.supply(
+        () -> {
+          IProject project = resolveActiveProject();
+          return repositoryNavigationService.getModelTree(
+              project, rootElementId, maxDepth, types, offDiagramOnly, maxNodes);
+        });
+  }
+
+  @Override
+  public OrphanAuditResultDto findOrphanElements(
+      String rootElementId, List<String> types, boolean includeDuplicates, String duplicateScope) {
+    return edtExecutor.supply(
+        () -> {
+          IProject project = resolveActiveProject();
+          return repositoryNavigationService.findOrphanElements(
+              project, rootElementId, types, includeDuplicates, duplicateScope);
         });
   }
 
