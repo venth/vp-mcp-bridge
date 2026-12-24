@@ -382,21 +382,25 @@ type OperationSpec struct {
 	Parameters   *[]ParameterSpec `json:"parameters,omitempty"`
 }
 
-// BpmnSpec is the JSON specification for BPMN 2.0 Task, SubProcess, Event, and Gateway properties.
+// BpmnSpec is the JSON specification for BPMN 2.0 Task, SubProcess, Event, Gateway, and Flow properties.
 type BpmnSpec struct {
-	TaskType          *string `json:"taskType,omitempty"`
-	SubProcessType    *string `json:"subProcessType,omitempty"`
-	LoopType          *string `json:"loopType,omitempty"`
-	AdHoc             *bool   `json:"adHoc,omitempty"`
-	TriggeredByEvent  *bool   `json:"triggeredByEvent,omitempty"`
-	IsTransaction     *bool   `json:"isTransaction,omitempty"`
-	IsForCompensation *bool   `json:"isForCompensation,omitempty"`
-	EventTrigger      *string `json:"eventTrigger,omitempty"`
-	Interrupting      *bool   `json:"interrupting,omitempty"`
-	Throwing          *bool   `json:"throwing,omitempty"`
-	AttachedToID      *string `json:"attachedToId,omitempty"`
-	GatewayType       *string `json:"gatewayType,omitempty"`
-	GatewayDirection  *string `json:"gatewayDirection,omitempty"`
+	TaskType            *string `json:"taskType,omitempty"`
+	SubProcessType      *string `json:"subProcessType,omitempty"`
+	LoopType            *string `json:"loopType,omitempty"`
+	AdHoc               *bool   `json:"adHoc,omitempty"`
+	TriggeredByEvent    *bool   `json:"triggeredByEvent,omitempty"`
+	IsTransaction       *bool   `json:"isTransaction,omitempty"`
+	IsForCompensation   *bool   `json:"isForCompensation,omitempty"`
+	EventTrigger        *string `json:"eventTrigger,omitempty"`
+	Interrupting        *bool   `json:"interrupting,omitempty"`
+	Throwing            *bool   `json:"throwing,omitempty"`
+	AttachedToID        *string `json:"attachedToId,omitempty"`
+	GatewayType         *string `json:"gatewayType,omitempty"`
+	GatewayDirection    *string `json:"gatewayDirection,omitempty"`
+	ConditionType       *string `json:"conditionType,omitempty"`
+	ConditionExpression *string `json:"conditionExpression,omitempty"`
+	IsDefault           *bool   `json:"isDefault,omitempty"`
+	MessageName         *string `json:"messageName,omitempty"`
 }
 
 // UpdateElementRequest is the JSON request body for PATCH /elements/{id}.
@@ -440,18 +444,19 @@ type AddDiagramNodeRequest struct {
 
 // CreateRelationshipRequest is the JSON request body for POST /relationships.
 type CreateRelationshipRequest struct {
-	RelationshipType string   `json:"relationshipType"`
-	FromID           string   `json:"fromId"`
-	ToID             string   `json:"toId"`
-	Name             string   `json:"name,omitempty"`
-	Documentation    string   `json:"documentation,omitempty"`
-	Stereotypes      []string `json:"stereotypes,omitempty"`
-	DiagramID        string   `json:"diagramId,omitempty"`
-	FromShapeID      string   `json:"fromShapeId,omitempty"`
-	ToShapeID        string   `json:"toShapeId,omitempty"`
-	MessageKind      string   `json:"messageKind,omitempty"`
-	OperationID      string   `json:"operationId,omitempty"`
-	Guard            string   `json:"guard,omitempty"`
+	RelationshipType string    `json:"relationshipType"`
+	FromID           string    `json:"fromId"`
+	ToID             string    `json:"toId"`
+	Name             string    `json:"name,omitempty"`
+	Documentation    string    `json:"documentation,omitempty"`
+	Stereotypes      []string  `json:"stereotypes,omitempty"`
+	DiagramID        string    `json:"diagramId,omitempty"`
+	FromShapeID      string    `json:"fromShapeId,omitempty"`
+	ToShapeID        string    `json:"toShapeId,omitempty"`
+	MessageKind      string    `json:"messageKind,omitempty"`
+	OperationID      string    `json:"operationId,omitempty"`
+	Guard            string    `json:"guard,omitempty"`
+	Bpmn             *BpmnSpec `json:"bpmn,omitempty"`
 }
 
 // CreatedRelationship mirrors the JSON response for POST /relationships.
@@ -466,6 +471,7 @@ type CreatedRelationship struct {
 	DiagramID     string          `json:"diagramId,omitempty"`
 	ConnectorID   string          `json:"connectorId,omitempty"`
 	Message       *MessageDetails `json:"message,omitempty"`
+	Bpmn          *BpmnDetails    `json:"bpmn,omitempty"`
 }
 
 // CombinedFragmentOperandSpec defines an operand when creating a CombinedFragment.

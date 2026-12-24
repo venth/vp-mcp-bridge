@@ -83,3 +83,9 @@ func TestParseConfigReadOnly(t *testing.T) {
 		})
 	}
 }
+
+func TestServerVersion(t *testing.T) {
+	if version != "0.2.0" {
+		t.Fatalf("got version %q, want %q", version, "0.2.0")
+	}
+}

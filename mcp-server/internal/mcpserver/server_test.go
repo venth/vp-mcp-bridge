@@ -2114,3 +2114,206 @@ func TestServerP5BpmnEventsAndGatewaysMarshalingAndErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestServerBpmnFlowsWriteEndToEnd(t *testing.T) {
+	var lastBody map[string]any
+	httpSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		lastBody = nil
+		if err := json.NewDecoder(r.Body).Decode(&lastBody); err != nil {
+			t.Fatalf("decode body: %v", err)
+		}
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/relationships":
+			if lastBody["fromId"] == "missing" {
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = w.Write([]byte(`{"status":404,"error":"Not Found","message":"Source element not found: missing"}`))
+				return
+			}
+			if bpmn, ok := lastBody["bpmn"].(map[string]any); ok {
+				if isDef, hasDef := bpmn["isDefault"].(bool); hasDef && isDef && bpmn["conditionExpression"] != nil {
+					w.WriteHeader(http.StatusBadRequest)
+					_, _ = w.Write([]byte(`{"status":400,"error":"Bad Request","message":"isDefault cannot be combined with conditionExpression"}`))
+					return
+				}
+			}
+			w.WriteHeader(http.StatusCreated)
+			if lastBody["relationshipType"] == "MessageFlow" {
+				_, _ = w.Write([]byte(`{
+					"id":"mf-1","modelType":"BPMessageFlow","name":"Order","fromId":"p-1","toId":"ev-1",
+					"stereotypes":[],"diagramId":"d-1","connectorId":"c-2",
+					"bpmn":{"elementKind":"message_flow","messageId":"msg-1","messageName":"Order Request"}
+				}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{
+				"id":"sf-1","modelType":"BPSequenceFlow","name":"approved","fromId":"gw-1","toId":"t-1",
+				"stereotypes":[],"diagramId":"d-1","connectorId":"c-1",
+				"bpmn":{"elementKind":"sequence_flow","conditionType":"expression","conditionExpression":"approved == true","isDefault":false}
+			}`))
+		case r.Method == http.MethodPatch && r.URL.Path == "/elements/sf-1":
+			_, _ = w.Write([]byte(`{
+				"id":"sf-1","name":"approved","modelType":"BPSequenceFlow","parentId":"","childIds":[],"stereotypes":[],"documentation":"",
+				"bpmn":{"elementKind":"sequence_flow","conditionType":"none","isDefault":false}
+			}`))
+		case r.Method == http.MethodPatch && r.URL.Path == "/elements/mf-1":
+			_, _ = w.Write([]byte(`{
+				"id":"mf-1","name":"Order","modelType":"BPMessageFlow","parentId":"","childIds":[],"stereotypes":[],"documentation":"",
+				"bpmn":{"elementKind":"message_flow"}
+			}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer httpSrv.Close()
+
+	vpClient, err := vpclient.NewClient(httpSrv.URL, nil)
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+	session, cleanup := connectInMemory(t, vpClient)
+	defer cleanup()
+	ctx := context.Background()
+
+	// 1. Create conditional SequenceFlow.
+	sfRes, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name: "vp_create_relationship",
+		Arguments: map[string]any{
+			"relationship_type": "SequenceFlow",
+			"from_id":           "gw-1",
+			"to_id":             "t-1",
+			"name":              "approved",
+			"diagram_id":        "d-1",
+			"bpmn": map[string]any{
+				"condition_type":       "expression",
+				"condition_expression": "approved == true",
+				"is_default":           false,
+			},
+		},
+	})
+	if err != nil || sfRes.IsError {
+		t.Fatalf("vp_create_relationship SequenceFlow failed: err=%v res=%v", err, sfRes)
+	}
+	bpmnBody := lastBody["bpmn"].(map[string]any)
+	if bpmnBody["conditionType"] != "expression" || bpmnBody["conditionExpression"] != "approved == true" || bpmnBody["isDefault"] != false {
+		t.Fatalf("unexpected SequenceFlow HTTP payload: %+v", bpmnBody)
+	}
+	var createdSF vpclient.CreatedRelationship
+	if err := json.Unmarshal([]byte(extractText(t, sfRes)), &createdSF); err != nil {
+		t.Fatalf("unmarshal CreatedRelationship failed: %v", err)
+	}
+	if createdSF.Bpmn == nil || createdSF.Bpmn.ConditionType != "expression" || createdSF.Bpmn.ConditionExpression != "approved == true" {
+		t.Fatalf("unexpected CreatedRelationship.Bpmn: %+v", createdSF.Bpmn)
+	}
+
+	// 2. Create MessageFlow with message_name.
+	mfRes, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name: "vp_create_relationship",
+		Arguments: map[string]any{
+			"relationship_type": "MessageFlow",
+			"from_id":           "p-1",
+			"to_id":             "ev-1",
+			"name":              "Order",
+			"diagram_id":        "d-1",
+			"bpmn": map[string]any{
+				"message_name": "Order Request",
+			},
+		},
+	})
+	if err != nil || mfRes.IsError {
+		t.Fatalf("vp_create_relationship MessageFlow failed: err=%v res=%v", err, mfRes)
+	}
+	bpmnBody = lastBody["bpmn"].(map[string]any)
+	if bpmnBody["messageName"] != "Order Request" {
+		t.Fatalf("unexpected MessageFlow HTTP payload: %+v", bpmnBody)
+	}
+	var createdMF vpclient.CreatedRelationship
+	if err := json.Unmarshal([]byte(extractText(t, mfRes)), &createdMF); err != nil {
+		t.Fatalf("unmarshal CreatedRelationship failed: %v", err)
+	}
+	if createdMF.Bpmn == nil || createdMF.Bpmn.MessageName != "Order Request" {
+		t.Fatalf("unexpected MessageFlow CreatedRelationship.Bpmn: %+v", createdMF.Bpmn)
+	}
+
+	// 3. Update SequenceFlow clearing condition_expression="" and is_default=false.
+	updSF, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name: "vp_update_element",
+		Arguments: map[string]any{
+			"element_id": "sf-1",
+			"bpmn": map[string]any{
+				"condition_expression": "",
+				"is_default":           false,
+			},
+		},
+	})
+	if err != nil || updSF.IsError {
+		t.Fatalf("vp_update_element sf-1 failed: err=%v res=%v", err, updSF)
+	}
+	bpmnBody = lastBody["bpmn"].(map[string]any)
+	if val, ok := bpmnBody["conditionExpression"]; !ok || val != "" {
+		t.Fatalf("expected explicit empty conditionExpression, got ok=%v val=%#v", ok, val)
+	}
+	if val, ok := bpmnBody["isDefault"]; !ok || val != false {
+		t.Fatalf("expected explicit false isDefault, got ok=%v val=%#v", ok, val)
+	}
+
+	// 4. Update MessageFlow clearing message_name="".
+	updMF, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name: "vp_update_element",
+		Arguments: map[string]any{
+			"element_id": "mf-1",
+			"bpmn": map[string]any{
+				"message_name": "",
+			},
+		},
+	})
+	if err != nil || updMF.IsError {
+		t.Fatalf("vp_update_element mf-1 failed: err=%v res=%v", err, updMF)
+	}
+	bpmnBody = lastBody["bpmn"].(map[string]any)
+	if val, ok := bpmnBody["messageName"]; !ok || val != "" {
+		t.Fatalf("expected explicit empty messageName, got ok=%v val=%#v", ok, val)
+	}
+
+	// 5. Error propagation: 400 and 404.
+	err400, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name: "vp_create_relationship",
+		Arguments: map[string]any{
+			"relationship_type": "SequenceFlow",
+			"from_id":           "gw-1",
+			"to_id":             "t-1",
+			"bpmn": map[string]any{
+				"is_default":           true,
+				"condition_expression": "x > 0",
+			},
+		},
+	})
+	if err != nil || !err400.IsError || !strings.Contains(extractText(t, err400), "400") {
+		t.Fatalf("expected 400 tool error, got err=%v res=%v", err, err400)
+	}
+
+	err404, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name: "vp_create_relationship",
+		Arguments: map[string]any{
+			"relationship_type": "SequenceFlow",
+			"from_id":           "missing",
+			"to_id":             "t-1",
+		},
+	})
+	if err != nil || !err404.IsError || !strings.Contains(extractText(t, err404), "404") {
+		t.Fatalf("expected 404 tool error, got err=%v res=%v", err, err404)
+	}
+
+	// 6. Read-only mode must exclude vp_create_relationship and vp_update_element.
+	roSession, roCleanup := connectInMemoryWithOptions(t, vpClient, mcpserver.Options{ReadOnly: true})
+	defer roCleanup()
+	tools, err := roSession.ListTools(ctx, &mcp.ListToolsParams{})
+	if err != nil {
+		t.Fatalf("ListTools failed: %v", err)
+	}
+	for _, tool := range tools.Tools {
+		if tool.Name == "vp_create_relationship" || tool.Name == "vp_update_element" {
+			t.Fatalf("write tool %q must not be registered in read-only mode", tool.Name)
+		}
+	}
+}

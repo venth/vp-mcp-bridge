@@ -2501,3 +2501,136 @@ func TestClientP5BpmnEventsAndGatewaysSerialization(t *testing.T) {
 		t.Fatalf("unexpected gateway bpmn JSON: %+v", gwBpmn)
 	}
 }
+
+func TestClientBpmnFlowsWriteMarshaling(t *testing.T) {
+	type captured struct {
+		method string
+		path   string
+		body   map[string]any
+	}
+	var requests []captured
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Fatalf("decode body: %v", err)
+		}
+		requests = append(requests, captured{method: r.Method, path: r.URL.Path, body: body})
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/relationships":
+			w.WriteHeader(http.StatusCreated)
+			if body["relationshipType"] == "SequenceFlow" {
+				_, _ = w.Write([]byte(`{
+					"id":"sf-1","modelType":"BPSequenceFlow","name":"ok","fromId":"gw-1","toId":"t-1",
+					"stereotypes":[],"diagramId":"d-1","connectorId":"c-1",
+					"bpmn":{"elementKind":"sequence_flow","conditionType":"expression","conditionExpression":"x > 10","isDefault":false}
+				}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{
+				"id":"mf-1","modelType":"BPMessageFlow","name":"send","fromId":"p-1","toId":"ev-1",
+				"stereotypes":[],"diagramId":"d-1","connectorId":"c-2",
+				"bpmn":{"elementKind":"message_flow","messageId":"msg-1","messageName":"Order Request"}
+			}`))
+		case r.Method == http.MethodPatch && r.URL.Path == "/elements/sf-1":
+			_, _ = w.Write([]byte(`{
+				"id":"sf-1","name":"ok","modelType":"BPSequenceFlow","parentId":"","childIds":[],"stereotypes":[],"documentation":"",
+				"bpmn":{"elementKind":"sequence_flow","conditionType":"none","isDefault":false}
+			}`))
+		case r.Method == http.MethodPatch && r.URL.Path == "/elements/mf-1":
+			_, _ = w.Write([]byte(`{
+				"id":"mf-1","name":"send","modelType":"BPMessageFlow","parentId":"","childIds":[],"stereotypes":[],"documentation":"",
+				"bpmn":{"elementKind":"message_flow"}
+			}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	client, err := vpclient.NewClient(srv.URL, nil)
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+	ctx := context.Background()
+
+	sf, err := client.CreateRelationship(ctx, vpclient.CreateRelationshipRequest{
+		RelationshipType: "SequenceFlow",
+		FromID:           "gw-1",
+		ToID:             "t-1",
+		Name:             "ok",
+		DiagramID:        "d-1",
+		Bpmn: &vpclient.BpmnSpec{
+			ConditionType:       strPtr("expression"),
+			ConditionExpression: strPtr("x > 10"),
+			IsDefault:           boolPtr(false),
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateRelationship SequenceFlow failed: %v", err)
+	}
+	if sf.Bpmn == nil || sf.Bpmn.ConditionType != "expression" || sf.Bpmn.ConditionExpression != "x > 10" || sf.Bpmn.IsDefault == nil || *sf.Bpmn.IsDefault {
+		t.Fatalf("unexpected SequenceFlow bpmn response: %+v", sf.Bpmn)
+	}
+
+	mf, err := client.CreateRelationship(ctx, vpclient.CreateRelationshipRequest{
+		RelationshipType: "MessageFlow",
+		FromID:           "p-1",
+		ToID:             "ev-1",
+		Name:             "send",
+		DiagramID:        "d-1",
+		Bpmn: &vpclient.BpmnSpec{
+			MessageName: strPtr("Order Request"),
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateRelationship MessageFlow failed: %v", err)
+	}
+	if mf.Bpmn == nil || mf.Bpmn.MessageID != "msg-1" || mf.Bpmn.MessageName != "Order Request" {
+		t.Fatalf("unexpected MessageFlow bpmn response: %+v", mf.Bpmn)
+	}
+
+	// Explicit false and "" must serialize in PATCH payloads.
+	_, err = client.UpdateElement(ctx, "sf-1", vpclient.UpdateElementRequest{
+		Bpmn: &vpclient.BpmnSpec{
+			ConditionExpression: strPtr(""),
+			IsDefault:           boolPtr(false),
+		},
+	})
+	if err != nil {
+		t.Fatalf("UpdateElement sf-1 failed: %v", err)
+	}
+
+	_, err = client.UpdateElement(ctx, "mf-1", vpclient.UpdateElementRequest{
+		Bpmn: &vpclient.BpmnSpec{
+			MessageName: strPtr(""),
+		},
+	})
+	if err != nil {
+		t.Fatalf("UpdateElement mf-1 failed: %v", err)
+	}
+
+	if len(requests) != 4 {
+		t.Fatalf("got %d requests, want 4", len(requests))
+	}
+	sfCreateBpmn := requests[0].body["bpmn"].(map[string]any)
+	if sfCreateBpmn["conditionType"] != "expression" || sfCreateBpmn["conditionExpression"] != "x > 10" || sfCreateBpmn["isDefault"] != false {
+		t.Fatalf("unexpected SequenceFlow create bpmn JSON: %+v", sfCreateBpmn)
+	}
+	mfCreateBpmn := requests[1].body["bpmn"].(map[string]any)
+	if mfCreateBpmn["messageName"] != "Order Request" {
+		t.Fatalf("unexpected MessageFlow create bpmn JSON: %+v", mfCreateBpmn)
+	}
+	sfUpdateBpmn := requests[2].body["bpmn"].(map[string]any)
+	if val, ok := sfUpdateBpmn["conditionExpression"]; !ok || val != "" {
+		t.Fatalf("expected explicit empty conditionExpression, got ok=%v val=%#v", ok, val)
+	}
+	if val, ok := sfUpdateBpmn["isDefault"]; !ok || val != false {
+		t.Fatalf("expected explicit false isDefault, got ok=%v val=%#v", ok, val)
+	}
+	mfUpdateBpmn := requests[3].body["bpmn"].(map[string]any)
+	if val, ok := mfUpdateBpmn["messageName"]; !ok || val != "" {
+		t.Fatalf("expected explicit empty messageName, got ok=%v val=%#v", ok, val)
+	}
+}

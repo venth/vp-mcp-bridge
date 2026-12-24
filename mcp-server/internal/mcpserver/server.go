@@ -104,21 +104,25 @@ type CreateCombinedFragmentInput struct {
 	Documentation      string                         `json:"documentation,omitempty" jsonschema:"Optional documentation text for the combined fragment."`
 }
 
-// BpmnInput defines BPMN 2.0 Task, SubProcess, Event, and Gateway properties for vp_create_element and vp_update_element.
+// BpmnInput defines BPMN 2.0 Task, SubProcess, Event, Gateway, and Flow properties for vp_create_element, vp_create_relationship, and vp_update_element.
 type BpmnInput struct {
-	TaskType          *string `json:"task_type,omitempty" jsonschema:"Optional BPMN 2.0 Task subtype (valid only for BPTask/Task): none, service, user, script, manual, send, receive, business_rule. Pass \"none\" on update to clear."`
-	SubProcessType    *string `json:"sub_process_type,omitempty" jsonschema:"Optional BPMN 2.0 SubProcess subtype (valid only for BPSubProcess/SubProcess): none, embedded, independent, reference. Pass \"none\" on update to clear."`
-	LoopType          *string `json:"loop_type,omitempty" jsonschema:"Optional BPMN 2.0 activity loop marker (valid for BPTask/Task and BPSubProcess/SubProcess): none, standard, mi_parallel, mi_sequential. Pass \"none\" on update to clear."`
-	AdHoc             *bool   `json:"ad_hoc,omitempty" jsonschema:"Optional BPMN 2.0 ad-hoc subprocess marker (valid only for BPSubProcess/SubProcess). Pass false on update to clear."`
-	TriggeredByEvent  *bool   `json:"triggered_by_event,omitempty" jsonschema:"Optional BPMN 2.0 event-triggered subprocess flag (valid only for BPSubProcess/SubProcess)."`
-	IsTransaction     *bool   `json:"is_transaction,omitempty" jsonschema:"Optional BPMN 2.0 transaction subprocess flag (valid only for BPSubProcess/SubProcess)."`
-	IsForCompensation *bool   `json:"is_for_compensation,omitempty" jsonschema:"Optional BPMN 2.0 compensation activity marker (valid for BPTask/Task and BPSubProcess/SubProcess)."`
-	EventTrigger      *string `json:"event_trigger,omitempty" jsonschema:"Optional BPMN 2.0 Event trigger/result (valid only for BPStartEvent, BPIntermediateEvent, BPEndEvent). StartEvent: none, message, timer, error, escalation, compensation, conditional, signal, multiple, parallel_multiple. IntermediateEvent: none, message, timer, error, escalation, cancel, compensation, conditional, link, signal, multiple, parallel_multiple. EndEvent: none, message, error, escalation, cancel, compensation, link, signal, multiple, terminate. Pass \"none\" on update to clear."`
-	Interrupting      *bool   `json:"interrupting,omitempty" jsonschema:"Optional BPMN 2.0 interrupting/cancel-activity flag (valid for BPStartEvent and BPIntermediateEvent when the effective event_trigger supports it: message, timer, escalation, conditional, signal, multiple, parallel_multiple; invalid on BPEndEvent or trigger \"none\")."`
-	Throwing          *bool   `json:"throwing,omitempty" jsonschema:"Optional BPMN 2.0 catching/throwing flag (valid only for BPIntermediateEvent on triggers supporting catching/throwing: message, escalation, compensation, link, signal, multiple)."`
-	AttachedToID      *string `json:"attached_to_id,omitempty" jsonschema:"Optional host activity model element ID (BPTask, BPSubProcess, or BPCallActivity) to attach a Boundary BPIntermediateEvent to. Pass empty string \"\" in vp_update_element to detach from the host without deleting the event. To render attached on a diagram, also pass the host shape ID as parent_diagram_element_id in vp_add_node_to_diagram."`
-	GatewayType       *string `json:"gateway_type,omitempty" jsonschema:"Optional BPMN 2.0 Gateway type (valid only for BPGateway/Gateway): none, exclusive, parallel, inclusive, event_based, complex. Pass \"none\" on update to clear."`
-	GatewayDirection  *string `json:"gateway_direction,omitempty" jsonschema:"Optional BPMN 2.0 Gateway direction (valid only for BPGateway/Gateway): unspecified, converging, diverging, mixed."`
+	TaskType            *string `json:"task_type,omitempty" jsonschema:"Optional BPMN 2.0 Task subtype (valid only for BPTask/Task): none, service, user, script, manual, send, receive, business_rule. Pass \"none\" on update to clear."`
+	SubProcessType      *string `json:"sub_process_type,omitempty" jsonschema:"Optional BPMN 2.0 SubProcess subtype (valid only for BPSubProcess/SubProcess): none, embedded, independent, reference. Pass \"none\" on update to clear."`
+	LoopType            *string `json:"loop_type,omitempty" jsonschema:"Optional BPMN 2.0 activity loop marker (valid for BPTask/Task and BPSubProcess/SubProcess): none, standard, mi_parallel, mi_sequential. Pass \"none\" on update to clear."`
+	AdHoc               *bool   `json:"ad_hoc,omitempty" jsonschema:"Optional BPMN 2.0 ad-hoc subprocess marker (valid only for BPSubProcess/SubProcess). Pass false on update to clear."`
+	TriggeredByEvent    *bool   `json:"triggered_by_event,omitempty" jsonschema:"Optional BPMN 2.0 event-triggered subprocess flag (valid only for BPSubProcess/SubProcess)."`
+	IsTransaction       *bool   `json:"is_transaction,omitempty" jsonschema:"Optional BPMN 2.0 transaction subprocess flag (valid only for BPSubProcess/SubProcess)."`
+	IsForCompensation   *bool   `json:"is_for_compensation,omitempty" jsonschema:"Optional BPMN 2.0 compensation activity marker (valid for BPTask/Task and BPSubProcess/SubProcess)."`
+	EventTrigger        *string `json:"event_trigger,omitempty" jsonschema:"Optional BPMN 2.0 Event trigger/result (valid only for BPStartEvent, BPIntermediateEvent, BPEndEvent). StartEvent: none, message, timer, error, escalation, compensation, conditional, signal, multiple, parallel_multiple. IntermediateEvent: none, message, timer, error, escalation, cancel, compensation, conditional, link, signal, multiple, parallel_multiple. EndEvent: none, message, error, escalation, cancel, compensation, link, signal, multiple, terminate. Pass \"none\" on update to clear."`
+	Interrupting        *bool   `json:"interrupting,omitempty" jsonschema:"Optional BPMN 2.0 interrupting/cancel-activity flag (valid for BPStartEvent and BPIntermediateEvent when the effective event_trigger supports it: message, timer, escalation, conditional, signal, multiple, parallel_multiple; invalid on BPEndEvent or trigger \"none\")."`
+	Throwing            *bool   `json:"throwing,omitempty" jsonschema:"Optional BPMN 2.0 catching/throwing flag (valid only for BPIntermediateEvent on triggers supporting catching/throwing: message, escalation, compensation, link, signal, multiple)."`
+	AttachedToID        *string `json:"attached_to_id,omitempty" jsonschema:"Optional host activity model element ID (BPTask, BPSubProcess, or BPCallActivity) to attach a Boundary BPIntermediateEvent to. Pass empty string \"\" in vp_update_element to detach from the host without deleting the event. To render attached on a diagram, also pass the host shape ID as parent_diagram_element_id in vp_add_node_to_diagram."`
+	GatewayType         *string `json:"gateway_type,omitempty" jsonschema:"Optional BPMN 2.0 Gateway type (valid only for BPGateway/Gateway): none, exclusive, parallel, inclusive, event_based, complex. Pass \"none\" on update to clear."`
+	GatewayDirection    *string `json:"gateway_direction,omitempty" jsonschema:"Optional BPMN 2.0 Gateway direction (valid only for BPGateway/Gateway): unspecified, converging, diverging, mixed."`
+	ConditionType       *string `json:"condition_type,omitempty" jsonschema:"Optional BPMN 2.0 SequenceFlow condition type (valid only for BPSequenceFlow/SequenceFlow): none, expression, default, timeout. Pass \"none\" on update to clear."`
+	ConditionExpression *string `json:"condition_expression,omitempty" jsonschema:"Optional BPMN 2.0 SequenceFlow condition expression (valid only for BPSequenceFlow/SequenceFlow; non-empty implies condition_type=\"expression\" if omitted). Pass empty string \"\" on update to clear."`
+	IsDefault           *bool   `json:"is_default,omitempty" jsonschema:"Optional BPMN 2.0 SequenceFlow default flow flag (valid only for BPSequenceFlow/SequenceFlow; true implies condition_type=\"default\" if omitted). Pass false on update to clear default status."`
+	MessageName         *string `json:"message_name,omitempty" jsonschema:"Optional BPMN 2.0 MessageFlow message name backed by IBPMessage (valid only for BPMessageFlow/MessageFlow). Pass empty string \"\" on update to detach and delete the attached IBPMessage."`
 }
 
 // UpdateElementInput defines the parameters for the vp_update_element tool.
@@ -133,7 +137,7 @@ type UpdateElementInput struct {
 	Attribute          *AttributeInput   `json:"attribute,omitempty" jsonschema:"Optional UML Attribute properties to update (valid only when target element is an Attribute)."`
 	Operation          *OperationInput   `json:"operation,omitempty" jsonschema:"Optional UML Operation properties to update (valid only when target element is an Operation)."`
 	BaseClassifierID   *string           `json:"base_classifier_id,omitempty" jsonschema:"Optional classifier model element ID to bind to an InteractionLifeLine. Omit to leave unchanged, or pass empty string \"\" to detach the base classifier."`
-	Bpmn               *BpmnInput        `json:"bpmn,omitempty" jsonschema:"Optional BPMN 2.0 properties to partially update (valid for BPTask, BPSubProcess, BPStartEvent, BPIntermediateEvent, BPEndEvent, and BPGateway; omitted fields stay unchanged, \"none\" or false clears markers, attached_to_id=\"\" detaches a Boundary Event). Pool black_box and SubProcess collapsed are diagram view properties configured via vp_add_node_to_diagram / vp_update_diagram_element."`
+	Bpmn               *BpmnInput        `json:"bpmn,omitempty" jsonschema:"Optional BPMN 2.0 properties to partially update (valid for BPTask, BPSubProcess, BPStartEvent, BPIntermediateEvent, BPEndEvent, BPGateway, BPSequenceFlow, and BPMessageFlow; omitted fields stay unchanged, \"none\" or false clears markers, attached_to_id=\"\" detaches a Boundary Event, condition_expression=\"\" clears flow condition, message_name=\"\" detaches and deletes the attached IBPMessage). Pool black_box and SubProcess collapsed are diagram view properties configured via vp_add_node_to_diagram / vp_update_diagram_element."`
 }
 
 // CreateElementInput defines the parameters for the vp_create_element tool.
@@ -164,18 +168,19 @@ type AddNodeToDiagramInput struct {
 
 // CreateRelationshipInput defines the parameters for the vp_create_relationship tool.
 type CreateRelationshipInput struct {
-	RelationshipType string   `json:"relationship_type" jsonschema:"Relationship type. Supported types: Association, Dependency, Generalization, Realization, Usage, Message."`
-	FromID           string   `json:"from_id" jsonschema:"ID of the source model element."`
-	ToID             string   `json:"to_id" jsonschema:"ID of the target model element."`
-	Name             string   `json:"name,omitempty" jsonschema:"Optional name/label for the relationship."`
-	Documentation    string   `json:"documentation,omitempty" jsonschema:"Optional documentation text for the relationship."`
-	Stereotypes      []string `json:"stereotypes,omitempty" jsonschema:"Optional list of stereotypes to apply to the relationship."`
-	DiagramID        string   `json:"diagram_id,omitempty" jsonschema:"Optional diagram ID on which to also create a visual connector."`
-	FromShapeID      string   `json:"from_shape_id,omitempty" jsonschema:"Optional source diagram shape ID when creating a connector on diagram_id."`
-	ToShapeID        string   `json:"to_shape_id,omitempty" jsonschema:"Optional target diagram shape ID when creating a connector on diagram_id."`
-	MessageKind      string   `json:"message_kind,omitempty" jsonschema:"Optional UML Message kind (valid when relationship_type is Message): synch, asynch, reply, create, or destroy."`
-	OperationID      string   `json:"operation_id,omitempty" jsonschema:"Optional Operation model element ID to bind to a Message (valid when relationship_type is Message)."`
-	Guard            string   `json:"guard,omitempty" jsonschema:"Optional guard expression for a Message (valid when relationship_type is Message)."`
+	RelationshipType string     `json:"relationship_type" jsonschema:"Relationship type. Supported UML types: Association, Dependency, Generalization, Realization, Usage, Message. Supported BPMN 2.0 types: BPSequenceFlow (alias SequenceFlow), BPMessageFlow (alias MessageFlow)."`
+	FromID           string     `json:"from_id" jsonschema:"ID of the source model element."`
+	ToID             string     `json:"to_id" jsonschema:"ID of the target model element."`
+	Name             string     `json:"name,omitempty" jsonschema:"Optional name/label for the relationship."`
+	Documentation    string     `json:"documentation,omitempty" jsonschema:"Optional documentation text for the relationship."`
+	Stereotypes      []string   `json:"stereotypes,omitempty" jsonschema:"Optional list of stereotypes to apply to the relationship."`
+	DiagramID        string     `json:"diagram_id,omitempty" jsonschema:"Optional diagram ID on which to also create a visual connector."`
+	FromShapeID      string     `json:"from_shape_id,omitempty" jsonschema:"Optional source diagram shape ID when creating a connector on diagram_id."`
+	ToShapeID        string     `json:"to_shape_id,omitempty" jsonschema:"Optional target diagram shape ID when creating a connector on diagram_id."`
+	MessageKind      string     `json:"message_kind,omitempty" jsonschema:"Optional UML Message kind (valid when relationship_type is Message): synch, asynch, reply, create, or destroy."`
+	OperationID      string     `json:"operation_id,omitempty" jsonschema:"Optional Operation model element ID to bind to a Message (valid when relationship_type is Message)."`
+	Guard            string     `json:"guard,omitempty" jsonschema:"Optional guard expression for a Message (valid when relationship_type is Message)."`
+	Bpmn             *BpmnInput `json:"bpmn,omitempty" jsonschema:"Optional BPMN 2.0 flow properties. For BPSequenceFlow/SequenceFlow: condition_type (none, expression, default, timeout), condition_expression (non-empty implies expression), is_default (true implies default). For BPMessageFlow/MessageFlow: message_name (creates and attaches IBPMessage when non-empty)."`
 }
 
 // RemoveDiagramElementInput defines the parameters for the vp_remove_diagram_element tool.
@@ -429,7 +434,7 @@ func New(client *vpclient.Client, version string, opts ...Options) *mcp.Server {
 func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vp_update_element",
-		Description: "Update an existing Visual Paradigm model element's name, documentation (pass empty string to clear), stereotypes (add/remove), tagged values (set/remove), UML Attribute properties, UML Operation properties, InteractionLifeLine base_classifier_id (pass empty string \"\" to detach), or BPMN 2.0 Task/SubProcess/Event/Gateway properties (bpmn sub-object; omitted fields stay unchanged, \"none\" or false clears markers, attached_to_id=\"\" detaches a Boundary Event). Pool black_box and SubProcess collapsed are diagram view properties configured via vp_add_node_to_diagram / vp_update_diagram_element.",
+		Description: "Update an existing Visual Paradigm model element's name, documentation (pass empty string to clear), stereotypes (add/remove), tagged values (set/remove), UML Attribute properties, UML Operation properties, InteractionLifeLine base_classifier_id (pass empty string \"\" to detach), or BPMN 2.0 Task/SubProcess/Event/Gateway/SequenceFlow/MessageFlow properties (bpmn sub-object; omitted fields stay unchanged, \"none\" or false clears markers, attached_to_id=\"\" detaches a Boundary Event, condition_expression=\"\" clears flow condition, message_name=\"\" detaches and deletes IBPMessage). Pool black_box and SubProcess collapsed are diagram view properties configured via vp_add_node_to_diagram / vp_update_diagram_element.",
 		Annotations: &mcp.ToolAnnotations{
 			ReadOnlyHint:    false,
 			DestructiveHint: boolPtr(false),
@@ -507,7 +512,7 @@ func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vp_create_relationship",
-		Description: "Create a model relationship between two elements (and optionally draw a connector on a diagram). Supported relationship_type values: Association, Dependency, Generalization, Realization, Usage, Message. For Message relationships, supports message_kind (synch, asynch, reply, create, destroy), operation_id binding, and guard expressions.",
+		Description: "Create a model relationship between two elements (and optionally draw a connector on a diagram). Supported UML relationship_type values: Association, Dependency, Generalization, Realization, Usage, Message (with message_kind, operation_id, guard). Supported BPMN 2.0 relationship_type values: BPSequenceFlow (alias SequenceFlow; supports bpmn.condition_type, bpmn.condition_expression, bpmn.is_default) and BPMessageFlow (alias MessageFlow; supports bpmn.message_name).",
 		Annotations: &mcp.ToolAnnotations{
 			ReadOnlyHint:    false,
 			DestructiveHint: boolPtr(false),
@@ -527,6 +532,7 @@ func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 			MessageKind:      in.MessageKind,
 			OperationID:      in.OperationID,
 			Guard:            in.Guard,
+			Bpmn:             toBpmnSpec(in.Bpmn),
 		})
 		if err != nil {
 			return nil, nil, err
@@ -722,19 +728,23 @@ func toBpmnSpec(in *BpmnInput) *vpclient.BpmnSpec {
 		return nil
 	}
 	return &vpclient.BpmnSpec{
-		TaskType:          in.TaskType,
-		SubProcessType:    in.SubProcessType,
-		LoopType:          in.LoopType,
-		AdHoc:             in.AdHoc,
-		TriggeredByEvent:  in.TriggeredByEvent,
-		IsTransaction:     in.IsTransaction,
-		IsForCompensation: in.IsForCompensation,
-		EventTrigger:      in.EventTrigger,
-		Interrupting:      in.Interrupting,
-		Throwing:          in.Throwing,
-		AttachedToID:      in.AttachedToID,
-		GatewayType:       in.GatewayType,
-		GatewayDirection:  in.GatewayDirection,
+		TaskType:            in.TaskType,
+		SubProcessType:      in.SubProcessType,
+		LoopType:            in.LoopType,
+		AdHoc:               in.AdHoc,
+		TriggeredByEvent:    in.TriggeredByEvent,
+		IsTransaction:       in.IsTransaction,
+		IsForCompensation:   in.IsForCompensation,
+		EventTrigger:        in.EventTrigger,
+		Interrupting:        in.Interrupting,
+		Throwing:            in.Throwing,
+		AttachedToID:        in.AttachedToID,
+		GatewayType:         in.GatewayType,
+		GatewayDirection:    in.GatewayDirection,
+		ConditionType:       in.ConditionType,
+		ConditionExpression: in.ConditionExpression,
+		IsDefault:           in.IsDefault,
+		MessageName:         in.MessageName,
 	}
 }
 
