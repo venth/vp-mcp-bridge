@@ -28,24 +28,40 @@ This document outlines the planned evolution of `vp-mcp-bridge` after the initia
 ### Package 2: Rich UML Modeling (Class & Sequence Diagrams)
 - **Goal & Outcome:** Move beyond bare element stubs to semantically complete UML models. Agents can author full class contracts (visibility, typed attributes, operation signatures, parameters, multiplicity) and cohesive sequence diagrams where lifelines reference actual classifiers, control flow is structured with combined fragments, and messages bind to concrete operations.
 - **Scope & MCP Tools:**
-  - [x] Structured `Attribute` and `Operation` write support (visibility, types, parameters, multiplicity) across UML element creation and update tools.
-  - [x] `Base Classifier` binding for `ILifeLine` elements on Sequence Diagrams.
-  - [x] `CombinedFragment` modeling (`alt`, `opt`, `loop`, operands, and guard conditions).
-  - [x] Binding `IMessage` connectors directly to target `IOperation` definitions.
+  - [x] Structured `Attribute` and `Operation` write and read support (visibility, types, parameters, multiplicity) across `vp_create_element`, `vp_update_element`, and `vp_get_element`.
+  - [x] `Base Classifier` binding for `InteractionLifeLine` elements on Sequence Diagrams.
+  - [x] `vp_create_combined_fragment` (Write) — `CombinedFragment` modeling (`alt`, `opt`, `loop`, operands, and guard conditions) with read support in `vp_get_diagram` and `vp_get_element`.
+  - [x] Binding `Message` connectors directly to target `Operation` definitions.
 
-### Package 3: BPMN 2.0 — Full Read Support & Process Structure
-- **Goal & Outcome:** Give agents full comprehension of existing BPMN 2.0 diagrams and the ability to construct the organizational backbone of a business process—participants, swimlanes, typed activities, and hierarchical subprocesses backed by subdiagrams.
-- **Scope & MCP Tools:**
-  - [ ] Extend `vp_get_diagram` and `vp_get_element` read serialization to cover all 8 core BPMN 2.0 constructs (`Pool`, `Lane`, `Task`, `SubProcess`, `Event`, `Gateway`, `SequenceFlow`, `MessageFlow`).
-  - [ ] Write support for BPMN containers and activities: `Pool`, `Lane`, `Task` (with BPMN task types), and `SubProcess` (nested elements and subdiagram linking).
+### Package 3: BPMN 2.0 — Full Read Support & Reference Fixture
+- **Goal & Outcome:** Give agents complete, single-call comprehension of existing BPMN 2.0 diagrams (including in `--read-only` mode) before adding BPMN write tools, verified against a rich reference BPMN diagram in the public test fixture.
+- **Scope & Deliverables:**
+  - [ ] Extend `SampleFixtureGenerator` and `test-fixtures/sample.vpp` with a reference `BusinessProcessDiagram` covering all 8 core BPMN 2.0 constructs (including Boundary Events, Call Activity, nested lanes, and a collapsed/expanded SubProcess).
+  - [ ] Extend `vp_get_element` (`bpmn` details object) for all 8 core BPMN constructs (`Pool`, `Lane`, `Task`, `SubProcess`, `Event` with Boundary `attachedToId`, `Gateway`, `SequenceFlow`, `MessageFlow`) plus `Call Activity`, `loopType`, and `isForCompensation`.
+  - [ ] Extend `vp_get_diagram` nodes and edges on `BusinessProcessDiagram` with lightweight BPMN summaries (`parentShapeId`, `taskType`, `loopType`, `isForCompensation`, `collapsed`, `eventPosition`, `eventTrigger`, `attachedToId`, `gatewayType`, `conditionExpression`, `isDefault`).
+  - [ ] Add headless E2E read-only test coverage verifying all BPMN read fields on `sample.vpp`.
 
-### Package 4: BPMN 2.0 — Flow Logic & Release Gate
-- **Goal & Outcome:** Enable complete, logically consistent end-to-end process modeling—connecting activities with typed events, branching gateways, conditional/default sequence flows, and cross-pool message flows, validated through an automated create → populate → layout → export workflow.
-- **Scope & MCP Tools:**
-  - [ ] Write support for `Event` (Start, Intermediate, End + event triggers) and `Gateway` (supported BPMN gateway types).
-  - [ ] Write support for `SequenceFlow` (condition expressions, default flow flag) and `MessageFlow` (cross-pool communication).
-  - [ ] Full headless E2E BPMN scenario (create → populate → layout → export) in `mcp-server/e2e/`.
-  - [ ] Release gate: update `CHANGELOG.md`, `README.md`, and `docs/vp-18-quirks.md`, and verify all Maven, Go, and headless E2E quality gates.
+### Package 4: BPMN 2.0 — Containers & Activities (Write)
+- **Goal & Outcome:** Enable agents to author the organizational backbone and typed activities of a BPMN 2.0 process—placing shapes directly into containers, controlling SubProcess collapsed/expanded presentation, and linking drill-down subdiagrams.
+- **Scope & Deliverables:**
+  - [ ] Write support in `vp_create_element` / `vp_update_element` for `Pool`, `Lane`, `Task` (`task_type`, `loop_type`, `is_for_compensation`), and `SubProcess` (`sub_process_type`, `loop_type`, `ad_hoc`, `triggered_by_event`, `is_for_compensation`).
+  - [ ] Extend `vp_add_node_to_diagram` with optional `parent_diagram_element_id` for direct container placement (`Pool`, `Lane`, `SubProcess`, UML `Package`).
+  - [ ] Support `collapsed` view state control for `SubProcess` shapes via diagram view tools, plus verified SubProcess subdiagram drill-down via `vp_link_subdiagram`.
+  - [ ] Add headless E2E round-trip coverage (including orphan-free subtype updates and `--read-only` exclusion).
+
+### Package 5: BPMN 2.0 — Events & Gateways (Write)
+- **Goal & Outcome:** Enable agents to author process triggers, lifecycle boundaries, exception handling (Boundary Events), and branching logic using typed BPMN 2.0 Events and Gateways.
+- **Scope & Deliverables:**
+  - [ ] Write support for `Event` (`start`, `intermediate`, `end`, event triggers, `interrupting`, `throwing`, and Boundary Event attachment via `attached_to_id`).
+  - [ ] Write support for `Gateway` (`exclusive`, `parallel`, `inclusive`, `event_based`, `complex`).
+  - [ ] Add headless E2E round-trip coverage (including trigger replacement without orphan sub-elements and `--read-only` exclusion).
+
+### Package 6: BPMN 2.0 — Flows & `v0.2.0` Release Gate
+- **Goal & Outcome:** Complete end-to-end BPMN 2.0 modeling by connecting activities, events, and gateways with conditional/default sequence flows and cross-pool message flows, validated through a full create -> populate -> layout -> export workflow and release readiness checks.
+- **Scope & Deliverables:**
+  - [ ] Write support for `SequenceFlow` (`condition_expression`, `is_default`) and `MessageFlow` (cross-pool communication) in `vp_create_relationship` (and updates where appropriate).
+  - [ ] Full headless E2E BPMN 2.0 scenario (`vp_create_diagram` -> populate Pools/Lanes/Events/Tasks/SubProcess/Gateways/Flows -> `vp_layout_diagram` -> `vp_export_diagram_image`).
+  - [ ] Release gate: update `CHANGELOG.md`, `README.md`, `ROADMAP.md`, and `docs/vp-18-quirks.md`, and verify all Maven, Go, Bash, and headless E2E quality gates.
 
 ---
 
