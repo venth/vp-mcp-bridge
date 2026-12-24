@@ -194,17 +194,7 @@ func (c *Client) GetElement(ctx context.Context, elementID string, opts GetEleme
 	if err := c.getJSON(ctx, path, query, &out); err != nil {
 		return nil, err
 	}
-	if out.ChildIDs == nil {
-		out.ChildIDs = []string{}
-	}
-	if out.Stereotypes == nil {
-		out.Stereotypes = []string{}
-	}
-	for i := range out.Children {
-		if out.Children[i].Stereotypes == nil {
-			out.Children[i].Stereotypes = []string{}
-		}
-	}
+	normalizeElementDetails(&out)
 	return &out, nil
 }
 
@@ -443,6 +433,14 @@ func normalizeElementDetails(out *ElementDetails) {
 			out.Children[i].Stereotypes = []string{}
 		}
 	}
+	if out.Traceability != nil {
+		if out.Traceability.Upstream == nil {
+			out.Traceability.Upstream = []ElementTraceabilityLink{}
+		}
+		if out.Traceability.Downstream == nil {
+			out.Traceability.Downstream = []ElementTraceabilityLink{}
+		}
+	}
 }
 
 // GetProjectInfo calls GET /project.
@@ -538,6 +536,73 @@ func (c *Client) FindOrphanElements(ctx context.Context, opts FindOrphanElements
 func (c *Client) SaveProject(ctx context.Context) (*ProjectSaveResult, error) {
 	var out ProjectSaveResult
 	if err := c.doJSON(ctx, http.MethodPost, "/project/save", nil, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetTraceability calls GET /elements/{id}/traceability.
+func (c *Client) GetTraceability(ctx context.Context, elementID string, opts GetTraceabilityOptions) (*TraceabilityGraph, error) {
+	id := strings.TrimSpace(elementID)
+	if id == "" {
+		return nil, errors.New("element_id must not be empty")
+	}
+
+	query := url.Values{}
+	if dir := strings.TrimSpace(opts.Direction); dir != "" {
+		query.Set("direction", dir)
+	}
+	if opts.MaxDepth != 0 {
+		query.Set("maxDepth", strconv.Itoa(opts.MaxDepth))
+	}
+	if len(opts.LinkKinds) > 0 {
+		query.Set("linkKinds", strings.Join(opts.LinkKinds, ","))
+	}
+	if opts.MaxNodes != 0 {
+		query.Set("maxNodes", strconv.Itoa(opts.MaxNodes))
+	}
+
+	var out TraceabilityGraph
+	path := "/elements/" + url.PathEscape(id) + "/traceability"
+	if err := c.getJSON(ctx, path, query, &out); err != nil {
+		return nil, err
+	}
+	if out.Nodes == nil {
+		out.Nodes = []TraceabilityNode{}
+	}
+	if out.Links == nil {
+		out.Links = []TraceabilityLink{}
+	}
+	return &out, nil
+}
+
+// CreateTraceabilityLink calls POST /traceability-links.
+func (c *Client) CreateTraceabilityLink(ctx context.Context, req CreateTraceabilityLinkRequest) (*CreateTraceabilityLinkResult, error) {
+	var out CreateTraceabilityLinkResult
+	if err := c.doJSON(ctx, http.MethodPost, "/traceability-links", nil, req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DeleteTraceabilityLink calls DELETE /traceability-links.
+func (c *Client) DeleteTraceabilityLink(ctx context.Context, req DeleteTraceabilityLinkRequest) (*DeleteTraceabilityLinkResult, error) {
+	query := url.Values{}
+	if s := strings.TrimSpace(req.SourceID); s != "" {
+		query.Set("sourceId", s)
+	}
+	if t := strings.TrimSpace(req.TargetID); t != "" {
+		query.Set("targetId", t)
+	}
+	if k := strings.TrimSpace(req.Kind); k != "" {
+		query.Set("kind", k)
+	}
+	if r := strings.TrimSpace(req.RelationshipID); r != "" {
+		query.Set("relationshipId", r)
+	}
+
+	var out DeleteTraceabilityLinkResult
+	if err := c.doJSON(ctx, http.MethodDelete, "/traceability-links", query, nil, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil

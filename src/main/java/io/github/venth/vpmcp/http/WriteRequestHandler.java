@@ -14,8 +14,12 @@ import io.github.venth.vpmcp.domain.CreateCombinedFragmentRequest;
 import io.github.venth.vpmcp.domain.CreateDiagramRequest;
 import io.github.venth.vpmcp.domain.CreateElementRequest;
 import io.github.venth.vpmcp.domain.CreateRelationshipRequest;
+import io.github.venth.vpmcp.domain.CreateTraceabilityLinkRequest;
+import io.github.venth.vpmcp.domain.CreateTraceabilityLinkResultDto;
 import io.github.venth.vpmcp.domain.CreatedCombinedFragmentDto;
 import io.github.venth.vpmcp.domain.CreatedRelationshipDto;
+import io.github.venth.vpmcp.domain.DeleteTraceabilityLinkRequest;
+import io.github.venth.vpmcp.domain.DeleteTraceabilityLinkResultDto;
 import io.github.venth.vpmcp.domain.DiagramElementRemovalDto;
 import io.github.venth.vpmcp.domain.DiagramLayoutResultDto;
 import io.github.venth.vpmcp.domain.DiagramSummary;
@@ -50,6 +54,30 @@ final class WriteRequestHandler {
 
   WriteResponse handleSaveProject() {
     ProjectSaveResultDto result = writeGateway.saveProject();
+    return new WriteResponse(200, "OK", result);
+  }
+
+  WriteResponse handleCreateTraceabilityLink(String body) {
+    JsonObject json = parseJsonObject(body);
+    String sourceId = readOptionalString(json, "source_id");
+    String targetId = readOptionalString(json, "target_id");
+    String kind = readOptionalString(json, "kind");
+    String name = readOptionalString(json, "name");
+    String documentation = readOptionalString(json, "documentation");
+
+    CreateTraceabilityLinkResultDto result =
+        writeGateway.createTraceabilityLink(
+            new CreateTraceabilityLinkRequest(sourceId, targetId, kind, name, documentation));
+    int status = result.isCreated() ? 201 : 200;
+    String reason = result.isCreated() ? "Created" : "OK";
+    return new WriteResponse(status, reason, result);
+  }
+
+  WriteResponse handleDeleteTraceabilityLink(
+      String sourceId, String targetId, String kind, String relationshipId) {
+    DeleteTraceabilityLinkResultDto result =
+        writeGateway.deleteTraceabilityLink(
+            new DeleteTraceabilityLinkRequest(sourceId, targetId, kind, relationshipId));
     return new WriteResponse(200, "OK", result);
   }
 

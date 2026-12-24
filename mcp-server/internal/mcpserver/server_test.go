@@ -81,6 +81,7 @@ func TestServerRegistersReadOnlyTools(t *testing.T) {
 		"vp_list_packages":        false,
 		"vp_get_model_tree":       false,
 		"vp_find_orphan_elements": false,
+		"vp_get_traceability":     false,
 		"vp_list_diagrams":        false,
 		"vp_get_active_diagram":   false,
 		"vp_get_diagram":          false,
@@ -156,6 +157,8 @@ func TestServerRegistersWriteToolsByDefault(t *testing.T) {
 		"vp_update_diagram_element":   {destructive: false, idempotent: true},
 		"vp_layout_diagram":           {destructive: false, idempotent: true},
 		"vp_save_project":             {destructive: false, idempotent: true},
+		"vp_create_traceability_link": {destructive: false, idempotent: true},
+		"vp_delete_traceability_link": {destructive: false, idempotent: true},
 	}
 
 	seenWrite := make(map[string]bool, len(expectedWrite))
@@ -188,8 +191,8 @@ func TestServerRegistersWriteToolsByDefault(t *testing.T) {
 			t.Errorf("expected write tool %q to be registered", name)
 		}
 	}
-	if len(listRes.Tools) != 23 {
-		t.Errorf("got %d total tools, want 23 (11 read + 12 write)", len(listRes.Tools))
+	if len(listRes.Tools) != 26 {
+		t.Errorf("got %d total tools, want 26 (12 read + 14 write)", len(listRes.Tools))
 	}
 }
 
@@ -229,6 +232,9 @@ func TestServerReadOnlyModeBlocksWriteToolsAndAllowsReadTools(t *testing.T) {
 		"vp_link_subdiagram":          true,
 		"vp_update_diagram_element":   true,
 		"vp_layout_diagram":           true,
+		"vp_save_project":             true,
+		"vp_create_traceability_link": true,
+		"vp_delete_traceability_link": true,
 	}
 	sawExport := false
 	for _, tool := range listRes.Tools {

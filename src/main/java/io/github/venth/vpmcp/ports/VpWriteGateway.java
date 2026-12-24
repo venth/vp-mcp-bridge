@@ -5,8 +5,12 @@ import io.github.venth.vpmcp.domain.CreateCombinedFragmentRequest;
 import io.github.venth.vpmcp.domain.CreateDiagramRequest;
 import io.github.venth.vpmcp.domain.CreateElementRequest;
 import io.github.venth.vpmcp.domain.CreateRelationshipRequest;
+import io.github.venth.vpmcp.domain.CreateTraceabilityLinkRequest;
+import io.github.venth.vpmcp.domain.CreateTraceabilityLinkResultDto;
 import io.github.venth.vpmcp.domain.CreatedCombinedFragmentDto;
 import io.github.venth.vpmcp.domain.CreatedRelationshipDto;
+import io.github.venth.vpmcp.domain.DeleteTraceabilityLinkRequest;
+import io.github.venth.vpmcp.domain.DeleteTraceabilityLinkResultDto;
 import io.github.venth.vpmcp.domain.DiagramElementRemovalDto;
 import io.github.venth.vpmcp.domain.DiagramLayoutResultDto;
 import io.github.venth.vpmcp.domain.DiagramSummary;
@@ -56,6 +60,16 @@ public interface VpWriteGateway {
   }
 
   default ProjectSaveResultDto saveProject() {
+    throw new UnsupportedOperationException("Not yet implemented");
+  }
+
+  default CreateTraceabilityLinkResultDto createTraceabilityLink(
+      CreateTraceabilityLinkRequest request) {
+    throw new UnsupportedOperationException("Not yet implemented");
+  }
+
+  default DeleteTraceabilityLinkResultDto deleteTraceabilityLink(
+      DeleteTraceabilityLinkRequest request) {
     throw new UnsupportedOperationException("Not yet implemented");
   }
 }

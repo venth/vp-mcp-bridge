@@ -30,6 +30,7 @@ public final class ElementDetailsDto {
   private final UseCaseDetailsDto useCase;
   private final CombinedFragmentDetailsDto combinedFragment;
   private final BpmnDetailsDto bpmn;
+  private final ElementTraceabilityDto traceability;
 
   public ElementDetailsDto(
       String id,
@@ -272,6 +273,60 @@ public final class ElementDetailsDto {
       Optional<UseCaseDetailsDto> useCase,
       Optional<CombinedFragmentDetailsDto> combinedFragment,
       Optional<BpmnDetailsDto> bpmn) {
+    this(
+        id,
+        name,
+        modelType,
+        parentId,
+        childIds,
+        stereotypes,
+        documentation,
+        children,
+        childrenTruncated,
+        classifierId,
+        relationships,
+        relationshipsTruncated,
+        diagrams,
+        diagramsTruncated,
+        subDiagrams,
+        subDiagramsTruncated,
+        taggedValues,
+        taggedValuesTruncated,
+        operation,
+        attribute,
+        message,
+        useCase,
+        combinedFragment,
+        bpmn,
+        Optional.empty());
+  }
+
+  public ElementDetailsDto(
+      String id,
+      String name,
+      String modelType,
+      String parentId,
+      List<String> childIds,
+      List<String> stereotypes,
+      String documentation,
+      Optional<List<ElementChildSummary>> children,
+      boolean childrenTruncated,
+      Optional<String> classifierId,
+      Optional<List<ModelRelationshipDto>> relationships,
+      boolean relationshipsTruncated,
+      Optional<List<DiagramRefDto>> diagrams,
+      boolean diagramsTruncated,
+      Optional<List<DiagramRefDto>> subDiagrams,
+      boolean subDiagramsTruncated,
+      Optional<List<TaggedValueDto>> taggedValues,
+      boolean taggedValuesTruncated,
+      Optional<OperationDetailsDto> operation,
+      Optional<AttributeDetailsDto> attribute,
+      Optional<MessageDetailsDto> message,
+      Optional<UseCaseDetailsDto> useCase,
+      Optional<CombinedFragmentDetailsDto> combinedFragment,
+      Optional<BpmnDetailsDto> bpmn,
+      Optional<ElementTraceabilityDto> traceability) {
     this.id = Objects.requireNonNull(id, "id must not be null");
     this.name = Objects.requireNonNull(name, "name must not be null");
     this.modelType = Objects.requireNonNull(modelType, "modelType must not be null");
@@ -319,6 +374,10 @@ public final class ElementDetailsDto {
     this.combinedFragment =
         Objects.requireNonNull(combinedFragment, "combinedFragment must not be null").orElse(null);
     this.bpmn = Objects.requireNonNull(bpmn, "bpmn must not be null").orElse(null);
+    ElementTraceabilityDto rawTraceability =
+        Objects.requireNonNull(traceability, "traceability must not be null").orElse(null);
+    this.traceability =
+        (rawTraceability != null && !rawTraceability.isEmpty()) ? rawTraceability : null;
   }
 
   public String getId() {
@@ -417,6 +476,10 @@ public final class ElementDetailsDto {
     return Optional.ofNullable(bpmn);
   }
 
+  public Optional<ElementTraceabilityDto> getTraceability() {
+    return Optional.ofNullable(traceability);
+  }
+
   @Override
   public boolean equals(Object o) {
     if (this == o) {
@@ -449,7 +512,8 @@ public final class ElementDetailsDto {
         && Objects.equals(message, that.message)
         && Objects.equals(useCase, that.useCase)
         && Objects.equals(combinedFragment, that.combinedFragment)
-        && Objects.equals(bpmn, that.bpmn);
+        && Objects.equals(bpmn, that.bpmn)
+        && Objects.equals(traceability, that.traceability);
   }
 
   @Override
@@ -478,7 +542,8 @@ public final class ElementDetailsDto {
         message,
         useCase,
         combinedFragment,
-        bpmn);
+        bpmn,
+        traceability);
   }
 
   @Override
@@ -531,6 +596,8 @@ public final class ElementDetailsDto {
         + Optional.ofNullable(combinedFragment)
         + ", bpmn="
         + Optional.ofNullable(bpmn)
+        + ", traceability="
+        + Optional.ofNullable(traceability)
         + "}";
   }
 }

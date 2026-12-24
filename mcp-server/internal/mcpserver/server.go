@@ -258,6 +258,32 @@ type FindOrphanElementsInput struct {
 	DuplicateScope    string   `json:"duplicate_scope,omitempty" jsonschema:"Duplicate grouping scope: 'same_package' (default) or 'global'."`
 }
 
+// GetTraceabilityInput defines the parameters for the vp_get_traceability tool.
+type GetTraceabilityInput struct {
+	ElementID string   `json:"element_id" jsonschema:"Root model element ID to start traceability traversal from."`
+	Direction string   `json:"direction,omitempty" jsonschema:"Traversal direction: 'upstream' (links where element is target), 'downstream' (links where element is source), or 'both' (default)."`
+	MaxDepth  int      `json:"max_depth,omitempty" jsonschema:"Maximum traversal depth in hops (1-5, default: 1)."`
+	LinkKinds []string `json:"link_kinds,omitempty" jsonschema:"Optional subset of link kinds to traverse: 'transit' (VP Model Transitor) and/or 'trace' (UML trace relationship). Defaults to both."`
+	MaxNodes  int      `json:"max_nodes,omitempty" jsonschema:"Hard cap on total returned nodes (1-1000, default: 200)."`
+}
+
+// CreateTraceabilityLinkInput defines the parameters for the vp_create_traceability_link tool.
+type CreateTraceabilityLinkInput struct {
+	SourceID      string `json:"source_id" jsonschema:"Upstream source model element ID."`
+	TargetID      string `json:"target_id" jsonschema:"Downstream target model element ID."`
+	Kind          string `json:"kind" jsonschema:"Traceability link kind: 'transit' (VP Model Transitor) or 'trace' (UML <<trace>> dependency relationship)."`
+	Name          string `json:"name,omitempty" jsonschema:"Optional link name (supported for 'trace'; rejected with 400 for 'transit')."`
+	Documentation string `json:"documentation,omitempty" jsonschema:"Optional link documentation (supported for 'trace'; rejected with 400 for 'transit')."`
+}
+
+// DeleteTraceabilityLinkInput defines the parameters for the vp_delete_traceability_link tool.
+type DeleteTraceabilityLinkInput struct {
+	SourceID       string `json:"source_id" jsonschema:"Upstream source model element ID."`
+	TargetID       string `json:"target_id" jsonschema:"Downstream target model element ID."`
+	Kind           string `json:"kind" jsonschema:"Traceability link kind to remove: 'transit' or 'trace'."`
+	RelationshipID string `json:"relationship_id,omitempty" jsonschema:"Optional relationship ID to disambiguate when multiple 'trace' links exist between the same pair (rejected with 400 for 'transit')."`
+}
+
 // New constructs an MCP server wired to the given Visual Paradigm HTTP bridge client.
 func New(client *vpclient.Client, version string, opts ...Options) *mcp.Server {
 	if client == nil {
@@ -356,6 +382,23 @@ func New(client *vpclient.Client, version string, opts ...Options) *mcp.Server {
 	})
 
 	mcp.AddTool(server, &mcp.Tool{
+		Name:        "vp_get_traceability",
+		Description: "Traverse upstream and/or downstream traceability links ('transit' via Visual Paradigm Model Transitor and UML 'trace' relationships) from a root model element up to max_depth hops with cycle protection. Returns a flat graph of nodes and links.",
+		Annotations: readOnly,
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in GetTraceabilityInput) (*mcp.CallToolResult, *vpclient.TraceabilityGraph, error) {
+		res, err := client.GetTraceability(ctx, in.ElementID, vpclient.GetTraceabilityOptions{
+			Direction: in.Direction,
+			MaxDepth:  in.MaxDepth,
+			LinkKinds: in.LinkKinds,
+			MaxNodes:  in.MaxNodes,
+		})
+		if err != nil {
+			return nil, nil, err
+		}
+		return nil, res, nil
+	})
+
+	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vp_list_diagrams",
 		Description: "List all diagrams (id, name, type) in the active Visual Paradigm project. Start here to discover diagram IDs before calling vp_get_diagram.",
 		Annotations: readOnly,
@@ -396,7 +439,7 @@ func New(client *vpclient.Client, version string, opts ...Options) *mcp.Server {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vp_get_element",
-		Description: "Read full details (name, modelType, parentId, childIds, stereotypes, cleaned documentation, semantic operation/attribute/message/BPMN 2.0 details, and by default resolved children summaries, model-level relationships, where-used diagrams, attached sub-diagrams, tagged values, and use case scenarios/flows) of a single Visual Paradigm model element by ID. For BPMN 2.0 elements (Pool, Lane, Task, SubProcess, CallActivity, Event, Gateway, SequenceFlow, MessageFlow), returns structured bpmn metadata. Use for impact analysis (where an element is used across diagrams and what it connects to in the model) and for drilling down into sub-diagrams.",
+		Description: "Read full details (name, modelType, parentId, childIds, stereotypes, cleaned documentation, semantic operation/attribute/message/BPMN 2.0 details, optional 1-hop traceability summary when direct transit/trace links exist, and by default resolved children summaries, model-level relationships, where-used diagrams, attached sub-diagrams, tagged values, and use case scenarios/flows) of a single Visual Paradigm model element by ID. For BPMN 2.0 elements (Pool, Lane, Task, SubProcess, CallActivity, Event, Gateway, SequenceFlow, MessageFlow), returns structured bpmn metadata. Use for impact analysis (where an element is used across diagrams and what it connects to in the model) and for drilling down into sub-diagrams.",
 		Annotations: readOnly,
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in GetElementInput) (*mcp.CallToolResult, any, error) {
 		opts := vpclient.GetElementOptions{
@@ -775,6 +818,49 @@ func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 		},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, *vpclient.ProjectSaveResult, error) {
 		res, err := client.SaveProject(ctx)
+		if err != nil {
+			return nil, nil, err
+		}
+		return nil, res, nil
+	})
+
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "vp_create_traceability_link",
+		Description: "Create a 'transit' (Visual Paradigm Model Transitor) or 'trace' (UML <<trace>> dependency relationship) traceability link from source_id (upstream) to target_id (downstream). Idempotent when an equivalent link already exists.",
+		Annotations: &mcp.ToolAnnotations{
+			ReadOnlyHint:    false,
+			DestructiveHint: boolPtr(false),
+			IdempotentHint:  true,
+		},
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in CreateTraceabilityLinkInput) (*mcp.CallToolResult, *vpclient.CreateTraceabilityLinkResult, error) {
+		res, err := client.CreateTraceabilityLink(ctx, vpclient.CreateTraceabilityLinkRequest{
+			SourceID:      in.SourceID,
+			TargetID:      in.TargetID,
+			Kind:          in.Kind,
+			Name:          in.Name,
+			Documentation: in.Documentation,
+		})
+		if err != nil {
+			return nil, nil, err
+		}
+		return nil, res, nil
+	})
+
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "vp_delete_traceability_link",
+		Description: "Remove an existing 'transit' or 'trace' traceability link between source_id and target_id without deleting either endpoint model element. Optional relationship_id disambiguates multiple 'trace' links.",
+		Annotations: &mcp.ToolAnnotations{
+			ReadOnlyHint:    false,
+			DestructiveHint: boolPtr(false),
+			IdempotentHint:  true,
+		},
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in DeleteTraceabilityLinkInput) (*mcp.CallToolResult, *vpclient.DeleteTraceabilityLinkResult, error) {
+		res, err := client.DeleteTraceabilityLink(ctx, vpclient.DeleteTraceabilityLinkRequest{
+			SourceID:       in.SourceID,
+			TargetID:       in.TargetID,
+			Kind:           in.Kind,
+			RelationshipID: in.RelationshipID,
+		})
 		if err != nil {
 			return nil, nil, err
 		}
