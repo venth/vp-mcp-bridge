@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-24
+
+### Added
+- **Repository Navigation, Orphan Auditing & Project State (Package 1)**:
+  - `vp_get_project_info` (Read-Only) — inspect active project metadata (name, backing file status with safe basename only, dirty/unsaved state, diagram counts by type, total model element count, and Visual Paradigm edition).
+  - `vp_list_packages` (Read-Only) — traverse the package/container (`Package`, `Model`, `Subsystem`) hierarchy skeleton with depth control.
+  - `vp_get_model_tree` (Read-Only) — traverse the hierarchical model repository including off-diagram elements, supporting `types`, `off_diagram_only`, `max_depth`, and `max_nodes` caps.
+  - `vp_find_orphan_elements` (Read-Only) — audit repository hygiene by detecting unused off-diagram elements (excluding VP internal metadata, relationships, structural sub-elements, and containers) and duplicate element names (`same_package` or `global` scope).
+  - `vp_save_project` (Write) — explicitly save the open project in place to its backing `.vpp` file without triggering blocking GUI dialogs.
+- **Traceability Links — `Transit` & UML `Trace` (Package 2)**:
+  - `vp_get_traceability` (Read-Only) — traverse upstream and/or downstream `transit` (VP Model Transitor) and UML `trace` relationships up to `max_depth` hops with cycle protection and node caps.
+  - `vp_create_traceability_link` (Write) — idempotently create cross-notation `transit` or UML `«trace»` links between any two model elements.
+  - `vp_delete_traceability_link` (Write) — remove `transit` or `trace` links (with optional `relationship_id` disambiguation) without deleting either endpoint element.
+  - Extended `vp_get_element` with an optional 1-hop `traceability` summary when direct `transit` or `trace` links exist.
+- **Atomic Batch Mutations (Package 3)**:
+  - `vp_batch_mutate` (Write) — upfront Phase 1 read-only validation (supporting `dry_run=true`) and single-EDT execution of 1–100 constructive operations with local `$ref:<alias>` substitution and reverse-order compensation on mid-batch runtime failure. Destructive operations and `save_project` are rejected.
+- **MCP Resources & Prompts (Package 4)**:
+  - **4 Static MCP Resources (`application/json`):** `vp://project`, `vp://diagrams`, `vp://active-diagram`, and `vp://packages`.
+  - **2 MCP Resource Templates (`application/json`):** `vp://diagrams/{id}` and `vp://elements/{id}`.
+  - **3 Read-Only MCP Prompts:** `vp_review_diagram`, `vp_bpmn_to_spec`, and `vp_domain_consistency_check`.
+  - All MCP Resources and Prompts are read-only and remain registered in both default and `--read-only` / `VP_MCP_READ_ONLY` modes.
+- **Documentation & VP 18.1 Quirks**:
+  - Documented verified Visual Paradigm 18.1 Open API quirks in `docs/vp-18-quirks.md` covering internal project metadata filtering, same-package name disambiguation, headless `saveProject()` and `isModified()`, `ITransitProperty` symmetry, UML `«trace»` representation, single-EDT batch re-entrancy, and reverse-order compensation.
+
 ## [0.2.0] - 2026-12-24
 
 ### Added

@@ -1,6 +1,14 @@
 package main
 
-import "testing"
+import (
+	"context"
+	"testing"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/venth/vp-mcp-bridge/mcp-server/internal/mcpserver"
+	"github.com/venth/vp-mcp-bridge/mcp-server/internal/vpclient"
+)
 
 func TestParseConfigReadOnly(t *testing.T) {
 	tests := []struct {
@@ -85,7 +93,36 @@ func TestParseConfigReadOnly(t *testing.T) {
 }
 
 func TestServerVersion(t *testing.T) {
-	if version != "0.2.0" {
-		t.Fatalf("got version %q, want %q", version, "0.2.0")
+	if version != "0.3.0" {
+		t.Fatalf("got version %q, want %q", version, "0.3.0")
+	}
+
+	client, err := vpclient.NewClient("http://127.0.0.1:19876", nil)
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+	srv := mcpserver.New(client, version)
+	serverTransport, clientTransport := mcp.NewInMemoryTransports()
+
+	ctx := context.Background()
+	serverSession, err := srv.Connect(ctx, serverTransport, nil)
+	if err != nil {
+		t.Fatalf("server Connect failed: %v", err)
+	}
+	defer serverSession.Close()
+
+	mcpClient := mcp.NewClient(&mcp.Implementation{Name: "test-client", Version: "1.0.0"}, nil)
+	clientSession, err := mcpClient.Connect(ctx, clientTransport, nil)
+	if err != nil {
+		t.Fatalf("client Connect failed: %v", err)
+	}
+	defer clientSession.Close()
+
+	initRes := clientSession.InitializeResult()
+	if initRes == nil || initRes.ServerInfo == nil {
+		t.Fatalf("InitializeResult or ServerInfo is nil")
+	}
+	if initRes.ServerInfo.Version != "0.3.0" {
+		t.Fatalf("InitializeResult.ServerInfo.Version = %q, want %q", initRes.ServerInfo.Version, "0.3.0")
 	}
 }
