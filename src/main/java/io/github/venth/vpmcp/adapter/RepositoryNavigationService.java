@@ -646,10 +646,69 @@ public final class RepositoryNavigationService {
     if (EXCLUDED_ORPHAN_TYPES.contains(modelType)) {
       return true;
     }
+    if (isVpInternalMetadata(element, modelType)) {
+      return true;
+    }
     if (modelType.startsWith("BP")
         && (modelType.endsWith("Trigger")
             || modelType.endsWith("Result")
             || modelType.endsWith("Flow"))) {
+      return true;
+    }
+    return false;
+  }
+
+  private static boolean isVpInternalMetadata(IModelElement element, String modelType) {
+    if (isVpInternalMetadataType(modelType)) {
+      return true;
+    }
+    Set<IModelElement> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+    IModelElement ancestor = element.getParent();
+    while (ancestor != null && seen.add(ancestor)) {
+      String ancestorType = ancestor.getModelType();
+      if (ancestorType != null && isVpInternalMetadataType(ancestorType.trim())) {
+        return true;
+      }
+      ancestor = ancestor.getParent();
+    }
+    return false;
+  }
+
+  private static boolean isVpInternalMetadataType(String modelType) {
+    if (modelType.isEmpty()) {
+      return false;
+    }
+    if (modelType.endsWith("Container")) {
+      return true;
+    }
+    if (modelType.equals("ProjectFormat")
+        || modelType.startsWith("ProjectDefault")
+        || modelType.startsWith("ProjectElement")
+        || modelType.startsWith("ProjectFill")
+        || modelType.startsWith("ProjectLine")
+        || modelType.startsWith("Viewpoint")
+        || modelType.startsWith("PMStatus")
+        || modelType.startsWith("PMDifficulty")
+        || modelType.startsWith("PMDiscipline")
+        || modelType.startsWith("PMIteration")
+        || modelType.startsWith("PMPhase")
+        || modelType.startsWith("PMPriority")
+        || modelType.startsWith("PMVersion")
+        || modelType.startsWith("PMAuthor")
+        || modelType.startsWith("BMMAssessment")
+        || modelType.startsWith("BMMAsset")
+        || modelType.startsWith("BMMBusinessRule")
+        || modelType.startsWith("BMMInfluencer")
+        || modelType.startsWith("BRKeyword")
+        || modelType.startsWith("BrainstormNoteTag")
+        || modelType.startsWith("BusinessRuleType")
+        || modelType.startsWith("ChartType")
+        || modelType.startsWith("StyleSet")
+        || modelType.startsWith("DBLookup")
+        || modelType.startsWith("WFScenario")
+        || modelType.equals("ApiProfile")
+        || modelType.equals("UeXcelerInfo")
+        || modelType.equals("GenericModel")) {
       return true;
     }
     return false;

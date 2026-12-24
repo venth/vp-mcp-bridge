@@ -230,6 +230,52 @@ class RepositoryNavigationServiceTest {
   }
 
   @Test
+  void findOrphanElementsExcludesVpInternalProjectMetadataAndLookupTrees() {
+    StubElem projectFormat =
+        new StubElem("pf-1", "ProjectFormat", "ProjectFormat", IModelElement.class);
+    StubElem fillColor = new StubElem("fc-1", "", "ProjectFillColorModel", IModelElement.class);
+    projectFormat.addChild(fillColor);
+    StubElem viewpointLookup =
+        new StubElem("vl-1", "Viewpoint Lookup", "ViewpointLookup", IModelElement.class);
+    StubElem viewpoint = new StubElem("vp-1", "TOGAF Viewpoint", "Viewpoint", IModelElement.class);
+    viewpointLookup.addChild(viewpoint);
+    StubElem pmStatusContainer = new StubElem("pm-c", "", "PMStatusContainer", IModelElement.class);
+    StubElem pmStatus = new StubElem("pm-1", "Approved", "PMStatus", IModelElement.class);
+    pmStatusContainer.addChild(pmStatus);
+    StubElem realOrphan = new StubElem("c-real", "RealOrphan", "Class", IModelElement.class);
+
+    List<IModelElement> all =
+        List.of(
+            projectFormat.proxy(),
+            fillColor.proxy(),
+            viewpointLookup.proxy(),
+            viewpoint.proxy(),
+            pmStatusContainer.proxy(),
+            pmStatus.proxy(),
+            realOrphan.proxy());
+    IProject project =
+        stubProject(
+            "Shop",
+            null,
+            false,
+            new IDiagramUIModel[0],
+            new IModelElement[] {
+              projectFormat.proxy(),
+              viewpointLookup.proxy(),
+              pmStatusContainer.proxy(),
+              realOrphan.proxy()
+            },
+            all);
+
+    OrphanAuditResultDto res =
+        service.findOrphanElements(project, null, List.of(), true, "same_package");
+
+    assertThat(res.getScannedCount()).isEqualTo(1);
+    assertThat(res.getOrphanCount()).isEqualTo(1);
+    assertThat(res.getOrphans()).extracting("id").containsExactly("c-real");
+  }
+
+  @Test
   void validationAndNotFoundErrorsAreRaisedCleanly() {
     IProject project =
         stubProject("Shop", null, false, new IDiagramUIModel[0], new IModelElement[0], List.of());
