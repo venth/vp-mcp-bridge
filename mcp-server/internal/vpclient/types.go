@@ -298,6 +298,21 @@ type ElementSearchResult struct {
 	HasMore bool             `json:"hasMore"`
 }
 
+// ElementTraceabilityLink mirrors io.github.venth.vpmcp.domain.ElementTraceabilityLinkDto.
+type ElementTraceabilityLink struct {
+	Kind           string `json:"kind"`
+	ElementID      string `json:"element_id"`
+	ElementName    string `json:"element_name"`
+	ElementType    string `json:"element_type"`
+	RelationshipID string `json:"relationship_id,omitempty"`
+}
+
+// ElementTraceability mirrors io.github.venth.vpmcp.domain.ElementTraceabilityDto.
+type ElementTraceability struct {
+	Upstream   []ElementTraceabilityLink `json:"upstream"`
+	Downstream []ElementTraceabilityLink `json:"downstream"`
+}
+
 // ElementDetails mirrors io.github.venth.vpmcp.domain.ElementDetailsDto.
 type ElementDetails struct {
 	ID                     string                   `json:"id"`
@@ -324,6 +339,7 @@ type ElementDetails struct {
 	UseCase                *UseCaseDetails          `json:"useCase,omitempty"`
 	CombinedFragment       *CombinedFragmentDetails `json:"combinedFragment,omitempty"`
 	Bpmn                   *BpmnDetails             `json:"bpmn,omitempty"`
+	Traceability           *ElementTraceability     `json:"traceability,omitempty"`
 }
 
 // GetDiagramOptions controls optional payload fields returned by GET /diagrams/{id}.
@@ -709,6 +725,79 @@ type ProjectSaveResult struct {
 	WasDirty    bool   `json:"was_dirty"`
 	Dirty       bool   `json:"dirty"`
 	ProjectName string `json:"project_name"`
+}
+
+// GetTraceabilityOptions controls query parameters for GET /elements/{id}/traceability.
+type GetTraceabilityOptions struct {
+	Direction string
+	MaxDepth  int
+	LinkKinds []string
+	MaxNodes  int
+}
+
+// TraceabilityNode mirrors io.github.venth.vpmcp.domain.TraceabilityNodeDto.
+type TraceabilityNode struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	ModelType   string `json:"model_type"`
+	PackagePath string `json:"package_path"`
+	Depth       int    `json:"depth"`
+}
+
+// TraceabilityLink mirrors io.github.venth.vpmcp.domain.TraceabilityLinkDto.
+type TraceabilityLink struct {
+	Kind           string `json:"kind"`
+	SourceID       string `json:"source_id"`
+	TargetID       string `json:"target_id"`
+	RelationshipID string `json:"relationship_id,omitempty"`
+	Name           string `json:"name,omitempty"`
+	Stereotype     string `json:"stereotype,omitempty"`
+}
+
+// TraceabilityGraph mirrors io.github.venth.vpmcp.domain.TraceabilityGraphDto.
+type TraceabilityGraph struct {
+	RootElementID string             `json:"root_element_id"`
+	Direction     string             `json:"direction"`
+	MaxDepth      int                `json:"max_depth"`
+	Truncated     bool               `json:"truncated"`
+	Nodes         []TraceabilityNode `json:"nodes"`
+	Links         []TraceabilityLink `json:"links"`
+}
+
+// CreateTraceabilityLinkRequest is the JSON request body for POST /traceability-links.
+type CreateTraceabilityLinkRequest struct {
+	SourceID      string `json:"source_id"`
+	TargetID      string `json:"target_id"`
+	Kind          string `json:"kind"`
+	Name          string `json:"name,omitempty"`
+	Documentation string `json:"documentation,omitempty"`
+}
+
+// CreateTraceabilityLinkResult mirrors io.github.venth.vpmcp.domain.CreateTraceabilityLinkResultDto.
+type CreateTraceabilityLinkResult struct {
+	Created        bool   `json:"created"`
+	AlreadyExists  bool   `json:"already_exists"`
+	Kind           string `json:"kind"`
+	SourceID       string `json:"source_id"`
+	TargetID       string `json:"target_id"`
+	RelationshipID string `json:"relationship_id,omitempty"`
+}
+
+// DeleteTraceabilityLinkRequest holds query parameters for DELETE /traceability-links.
+type DeleteTraceabilityLinkRequest struct {
+	SourceID       string
+	TargetID       string
+	Kind           string
+	RelationshipID string
+}
+
+// DeleteTraceabilityLinkResult mirrors io.github.venth.vpmcp.domain.DeleteTraceabilityLinkResultDto.
+type DeleteTraceabilityLinkResult struct {
+	Deleted        bool   `json:"deleted"`
+	Kind           string `json:"kind"`
+	SourceID       string `json:"source_id"`
+	TargetID       string `json:"target_id"`
+	RelationshipID string `json:"relationship_id,omitempty"`
 }
 
 type errorPayload struct {
