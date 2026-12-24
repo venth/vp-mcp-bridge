@@ -135,6 +135,15 @@ Visual Paradigm splits associations between model elements across three independ
 
 ---
 
-## 9. Document Maintenance Rule
+## 9. Atomic Batch Mutations & Reverse Compensation (`BatchMutationExecutor`, `VpWriteApiGateway`)
+
+- **Single-EDT Re-Entrancy Without Deadlock:** Because `EdtExecutor.supply(...)` short-circuits when `SwingUtilities.isEventDispatchThread()` is `true`, `BatchMutationExecutor` executes Phase 1 validation, sequential Phase 2 step invocations (reusing `VpWriteApiGateway`'s single-tool methods), and any reverse-order compensation inside a single outer `edtExecutor.supply(...)` runnable without deadlocking or allowing interleaving GUI/HTTP work on the EDT.
+- **Zero-Mutation Phase 1 & `dry_run` Preserves `IProject.isModified()`:** Verified in headless E2E (`TestBatchMutateE2E/dry_run_validates_without_mutating`) immediately after `vp_save_project` that read-only Phase 1 validation against the live `IProject` (without calling `startProjectTransaction()`) leaves `IProject.isModified()` as `false` and creates zero diagrams or elements.
+- **Programmatic Diagram Deletion (`IDiagramUIModel.delete()`) & Reverse-Order Compensation:** Verified in headless E2E (`TestBatchMutateE2E/mid_batch_runtime_failure_rolls_back_cleanly`) that reversing succeeded steps from `k-1` down to `0` inside the same EDT call — removing views via `VpWriteApiGateway.removeDiagramElementView(...)` (`deleteViewOnly()`), deleting model elements via `IModelElement.delete()`, and finally deleting newly created diagrams via `IDiagramUIModel.delete()` — leaves zero lingering diagrams, elements, or orphans in `vp_find_orphan_elements`.
+- **Reversible Sub-Diagram Linking (`IModelElement.removeSubDiagram(IDiagramUIModel)`):** Visual Paradigm 18.1 exposes `IModelElement.removeSubDiagram(IDiagramUIModel)` alongside `addSubDiagram(IDiagramUIModel)`. `BatchMutationExecutor` records a compensation entry to call `removeSubDiagram(...)` only when `link_subdiagram` actually added a new link (`already_linked == false`), leaving pre-existing links intact.
+
+---
+
+## 10. Document Maintenance Rule
 
 Whenever a new Open API surprise, inconsistency, or workaround is verified in E2E tests (live or headless) or in `openapi.jar`, add a short, concrete entry to the appropriate section of this file, citing the verified class/method names and the corresponding implementation in this repository.
