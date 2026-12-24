@@ -51,6 +51,8 @@ import com.vp.plugin.model.IBPLoopStandard;
 import com.vp.plugin.model.IBPMIOrderingParallel;
 import com.vp.plugin.model.IBPMIOrderingSequential;
 import com.vp.plugin.model.IBPManualTask;
+import com.vp.plugin.model.IBPMessage;
+import com.vp.plugin.model.IBPMessageFlow;
 import com.vp.plugin.model.IBPMessageResult;
 import com.vp.plugin.model.IBPMessageTrigger;
 import com.vp.plugin.model.IBPMultipleResult;
@@ -62,6 +64,7 @@ import com.vp.plugin.model.IBPReferenceSubProcess;
 import com.vp.plugin.model.IBPRuleTrigger;
 import com.vp.plugin.model.IBPScriptTask;
 import com.vp.plugin.model.IBPSendTask;
+import com.vp.plugin.model.IBPSequenceFlow;
 import com.vp.plugin.model.IBPServiceTask;
 import com.vp.plugin.model.IBPSignalResult;
 import com.vp.plugin.model.IBPSignalTrigger;
@@ -191,7 +194,15 @@ public final class VpWriteApiGateway implements VpWriteGateway {
           "BPGateway");
 
   private static final Set<String> ALLOWED_RELATIONSHIP_TYPES =
-      Set.of("Association", "Dependency", "Generalization", "Realization", "Usage", "Message");
+      Set.of(
+          "Association",
+          "Dependency",
+          "Generalization",
+          "Realization",
+          "Usage",
+          "Message",
+          "BPSequenceFlow",
+          "BPMessageFlow");
 
   private static final Map<String, String> DIAGRAM_TYPE_MAP =
       Map.ofEntries(
@@ -669,9 +680,11 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     if (request == null) {
       throw new VpValidationException("Create relationship request must not be null");
     }
-    String relType = request.getRelationshipType();
+    String relType =
+        CreateRelationshipRequest.normalizeRelationshipType(request.getRelationshipType());
     if (relType == null || !ALLOWED_RELATIONSHIP_TYPES.contains(relType)) {
-      throw new VpValidationException("Unsupported relationshipType: " + relType);
+      throw new VpValidationException(
+          "Unsupported relationshipType: " + request.getRelationshipType());
     }
     requireValidId(request.getFromId(), "fromId");
     requireValidId(request.getToId(), "toId");
@@ -707,6 +720,11 @@ public final class VpWriteApiGateway implements VpWriteGateway {
       }
     }
 
+    BpmnElementSpec bpmnSpec = request.getBpmn();
+    if (bpmnSpec != null) {
+      validateBpmnSpecForRelationshipType(bpmnSpec, relType);
+    }
+
     return edtExecutor.supply(
         () -> {
           IProject project = requireActiveProject();
@@ -717,6 +735,11 @@ public final class VpWriteApiGateway implements VpWriteGateway {
           IModelElement toElement = findModelElementById(project, request.getToId());
           if (toElement == null) {
             throw new VpNotFoundException("Target element not found: " + request.getToId());
+          }
+          if ("BPSequenceFlow".equals(relType)) {
+            validateSequenceFlowEndpoints(fromElement, toElement);
+          } else if ("BPMessageFlow".equals(relType)) {
+            validateMessageFlowEndpoints(fromElement, toElement);
           }
           if (fromElement instanceof INoChildrenNoRelationshipBaseModelElement) {
             throw new VpConflictException(
@@ -787,6 +810,11 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                   applyMessageOptions(
                       (IMessage) rel, effectiveMessageKind, finalOperation, guard, factory);
                 }
+                if (bpmnSpec != null && rel instanceof IBPSequenceFlow) {
+                  applyBpmnSequenceFlowSpec((IBPSequenceFlow) rel, bpmnSpec);
+                } else if (bpmnSpec != null && rel instanceof IBPMessageFlow) {
+                  applyBpmnMessageFlowSpec((IBPMessageFlow) rel, bpmnSpec, factory);
+                }
 
                 String connectorId = null;
                 if (resolvedDiagram != null) {
@@ -804,6 +832,10 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                     "Message".equals(relType)
                         ? semanticDetailExtractor.extractMessageDetails(rel)
                         : Optional.empty();
+                Optional<BpmnDetailsDto> bpmnDetails =
+                    ("BPSequenceFlow".equals(relType) || "BPMessageFlow".equals(relType))
+                        ? bpmnDetailExtractor.extractDetails(rel)
+                        : Optional.empty();
 
                 return new CreatedRelationshipDto(
                     sanitizePlain(rel.getId()),
@@ -815,7 +847,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                     extractElementDocumentation(rel),
                     diagramId,
                     connectorId,
-                    messageDetails);
+                    messageDetails,
+                    bpmnDetails);
               });
         });
   }
@@ -1682,6 +1715,10 @@ public final class VpWriteApiGateway implements VpWriteGateway {
         return factory.createUsage();
       case "Message":
         return factory.createMessage();
+      case "BPSequenceFlow":
+        return factory.createBPSequenceFlow();
+      case "BPMessageFlow":
+        return factory.createBPMessageFlow();
       default:
         throw new VpValidationException("Unsupported relationshipType: " + relationshipType);
     }
@@ -1756,7 +1793,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
   private IDiagramElement resolveEndpointShape(
       IDiagramUIModel diagram, String expectedModelId, String explicitShapeId, String role) {
     if (explicitShapeId != null) {
-      IDiagramElement shape = diagram.getDiagramElementById(explicitShapeId);
+      IDiagramElement shape = findDiagramElementById(diagram, explicitShapeId);
       if (shape == null) {
         throw new VpNotFoundException(role + "ShapeId not found on diagram: " + explicitShapeId);
       }
@@ -2448,6 +2485,118 @@ public final class VpWriteApiGateway implements VpWriteGateway {
       throw new VpValidationException(
           "Unsupported bpmn.gatewayDirection: " + spec.getGatewayDirection());
     }
+    if (spec.getConditionType() != null
+        && !BpmnElementSpec.isSupportedConditionType(spec.getConditionType())) {
+      throw new VpValidationException("Unsupported bpmn.conditionType: " + spec.getConditionType());
+    }
+  }
+
+  private static void validateBpmnSpecForRelationshipType(BpmnElementSpec spec, String relType) {
+    validateBpmnSpecEnums(spec);
+    if ("BPSequenceFlow".equals(relType)) {
+      validateSequenceFlowSpec(spec);
+      return;
+    }
+    if ("BPMessageFlow".equals(relType)) {
+      validateMessageFlowSpec(spec);
+      return;
+    }
+    throw new VpValidationException(
+        "bpmn payload is only valid for BPSequenceFlow and BPMessageFlow, got: " + relType);
+  }
+
+  private static void validateSequenceFlowSpec(BpmnElementSpec spec) {
+    if (spec.hasActivityFields()
+        || spec.hasEventFields()
+        || spec.hasGatewayFields()
+        || spec.hasMessageFlowFields()) {
+      throw new VpValidationException(
+          "Only conditionType, conditionExpression, and isDefault are valid for BPSequenceFlow");
+    }
+    String condType = spec.getConditionType();
+    String condExpr = spec.getConditionExpression();
+    Boolean isDefault = spec.getIsDefault();
+    boolean hasNonEmptyExpr = condExpr != null && !condExpr.isBlank();
+
+    if (Boolean.TRUE.equals(isDefault)) {
+      if (condType != null && !"default".equals(condType)) {
+        throw new VpValidationException(
+            "bpmn.isDefault=true conflicts with bpmn.conditionType '" + condType + "'");
+      }
+      if (hasNonEmptyExpr) {
+        throw new VpValidationException(
+            "bpmn.isDefault=true cannot be combined with a non-empty bpmn.conditionExpression");
+      }
+    }
+    if ("default".equals(condType) && Boolean.FALSE.equals(isDefault)) {
+      throw new VpValidationException(
+          "bpmn.conditionType 'default' conflicts with bpmn.isDefault=false");
+    }
+    if (hasNonEmptyExpr && ("none".equals(condType) || "default".equals(condType))) {
+      throw new VpValidationException(
+          "Non-empty bpmn.conditionExpression conflicts with bpmn.conditionType '"
+              + condType
+              + "'");
+    }
+    if ("expression".equals(condType) && (condExpr == null || condExpr.isBlank())) {
+      throw new VpValidationException(
+          "bpmn.conditionType 'expression' requires a non-empty bpmn.conditionExpression");
+    }
+  }
+
+  private static void validateMessageFlowSpec(BpmnElementSpec spec) {
+    if (spec.hasActivityFields()
+        || spec.hasEventFields()
+        || spec.hasGatewayFields()
+        || spec.hasSequenceFlowFields()) {
+      throw new VpValidationException("Only messageName is valid for BPMessageFlow");
+    }
+  }
+
+  private void validateSequenceFlowEndpoints(IModelElement fromElement, IModelElement toElement) {
+    if (!isBpmnFlowNode(fromElement)) {
+      throw new VpValidationException(
+          "BPSequenceFlow fromId must reference a BPMN flow node, got: "
+              + sanitizePlain(fromElement.getModelType()));
+    }
+    if (!isBpmnFlowNode(toElement)) {
+      throw new VpValidationException(
+          "BPSequenceFlow toId must reference a BPMN flow node, got: "
+              + sanitizePlain(toElement.getModelType()));
+    }
+  }
+
+  private void validateMessageFlowEndpoints(IModelElement fromElement, IModelElement toElement) {
+    if (!isBpmnMessageEndpoint(fromElement)) {
+      throw new VpValidationException(
+          "BPMessageFlow fromId must reference a BPMN Pool or message-capable flow node, got: "
+              + sanitizePlain(fromElement.getModelType()));
+    }
+    if (!isBpmnMessageEndpoint(toElement)) {
+      throw new VpValidationException(
+          "BPMessageFlow toId must reference a BPMN Pool or message-capable flow node, got: "
+              + sanitizePlain(toElement.getModelType()));
+    }
+  }
+
+  private static boolean isBpmnFlowNode(IModelElement element) {
+    return element instanceof IBPTask
+        || element instanceof IBPSubProcess
+        || element instanceof IBPCallActivity
+        || element instanceof IBPStartEvent
+        || element instanceof IBPIntermediateEvent
+        || element instanceof IBPEndEvent
+        || element instanceof IBPGateway;
+  }
+
+  private static boolean isBpmnMessageEndpoint(IModelElement element) {
+    return element instanceof IBPPool
+        || element instanceof IBPTask
+        || element instanceof IBPSubProcess
+        || element instanceof IBPCallActivity
+        || element instanceof IBPStartEvent
+        || element instanceof IBPIntermediateEvent
+        || element instanceof IBPEndEvent;
   }
 
   private static void validateBpmnSpecForModelType(BpmnElementSpec spec, String normalizedType) {
@@ -2461,14 +2610,20 @@ public final class VpWriteApiGateway implements VpWriteGateway {
               + " configured via vp_add_node_to_diagram or vp_update_diagram_element");
     }
     if ("BPTask".equals(normalizedType)) {
-      if (spec.hasSubProcessOnlyFields() || spec.hasEventFields() || spec.hasGatewayFields()) {
+      if (spec.hasSubProcessOnlyFields()
+          || spec.hasEventFields()
+          || spec.hasGatewayFields()
+          || spec.hasFlowFields()) {
         throw new VpValidationException(
             "Only taskType, loopType, and isForCompensation are valid for BPTask");
       }
       return;
     }
     if ("BPSubProcess".equals(normalizedType)) {
-      if (spec.hasTaskOnlyFields() || spec.hasEventFields() || spec.hasGatewayFields()) {
+      if (spec.hasTaskOnlyFields()
+          || spec.hasEventFields()
+          || spec.hasGatewayFields()
+          || spec.hasFlowFields()) {
         throw new VpValidationException(
             "Only subProcessType, loopType, adHoc, triggeredByEvent, isTransaction, and"
                 + " isForCompensation are valid for BPSubProcess");
@@ -2504,14 +2659,20 @@ public final class VpWriteApiGateway implements VpWriteGateway {
               + " configured via vp_add_node_to_diagram or vp_update_diagram_element");
     }
     if (element instanceof IBPTask) {
-      if (spec.hasSubProcessOnlyFields() || spec.hasEventFields() || spec.hasGatewayFields()) {
+      if (spec.hasSubProcessOnlyFields()
+          || spec.hasEventFields()
+          || spec.hasGatewayFields()
+          || spec.hasFlowFields()) {
         throw new VpValidationException(
             "Only taskType, loopType, and isForCompensation are valid for BPTask");
       }
       return;
     }
     if (element instanceof IBPSubProcess) {
-      if (spec.hasTaskOnlyFields() || spec.hasEventFields() || spec.hasGatewayFields()) {
+      if (spec.hasTaskOnlyFields()
+          || spec.hasEventFields()
+          || spec.hasGatewayFields()
+          || spec.hasFlowFields()) {
         throw new VpValidationException(
             "Only subProcessType, loopType, adHoc, triggeredByEvent, isTransaction, and"
                 + " isForCompensation are valid for BPSubProcess");
@@ -2536,14 +2697,22 @@ public final class VpWriteApiGateway implements VpWriteGateway {
       validateGatewaySpec(spec);
       return;
     }
+    if (element instanceof IBPSequenceFlow) {
+      validateSequenceFlowSpec(spec);
+      return;
+    }
+    if (element instanceof IBPMessageFlow) {
+      validateMessageFlowSpec(spec);
+      return;
+    }
     throw new VpValidationException(
         "bpmn payload is only valid for BPTask, BPSubProcess, BPStartEvent, BPIntermediateEvent,"
-            + " BPEndEvent, and BPGateway, got: "
+            + " BPEndEvent, BPGateway, BPSequenceFlow, and BPMessageFlow, got: "
             + sanitizePlain(element.getModelType()));
   }
 
   private static void validateStartEventSpec(BpmnElementSpec spec, String currentTrigger) {
-    if (spec.hasActivityFields() || spec.hasGatewayFields()) {
+    if (spec.hasActivityFields() || spec.hasGatewayFields() || spec.hasFlowFields()) {
       throw new VpValidationException(
           "Only eventTrigger and interrupting are valid for BPStartEvent");
     }
@@ -2568,7 +2737,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
 
   private static void validateIntermediateEventSpec(
       BpmnElementSpec spec, String currentTrigger, boolean allowEmptyDetach) {
-    if (spec.hasActivityFields() || spec.hasGatewayFields()) {
+    if (spec.hasActivityFields() || spec.hasGatewayFields() || spec.hasFlowFields()) {
       throw new VpValidationException(
           "Only eventTrigger, interrupting, throwing, and attachedToId are valid for"
               + " BPIntermediateEvent");
@@ -2600,7 +2769,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
   }
 
   private static void validateEndEventSpec(BpmnElementSpec spec) {
-    if (spec.hasActivityFields() || spec.hasGatewayFields()) {
+    if (spec.hasActivityFields() || spec.hasGatewayFields() || spec.hasFlowFields()) {
       throw new VpValidationException("Only eventTrigger is valid for BPEndEvent");
     }
     if (spec.getInterrupting() != null) {
@@ -2620,7 +2789,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
   }
 
   private static void validateGatewaySpec(BpmnElementSpec spec) {
-    if (spec.hasActivityFields() || spec.hasEventFields()) {
+    if (spec.hasActivityFields() || spec.hasEventFields() || spec.hasFlowFields()) {
       throw new VpValidationException(
           "Only gatewayType and gatewayDirection are valid for BPGateway");
     }
@@ -2735,6 +2904,70 @@ public final class VpWriteApiGateway implements VpWriteGateway {
       applyBpmnEndEventSpec((IBPEndEvent) element, spec, factory);
     } else if (element instanceof IBPGateway) {
       applyBpmnGatewaySpec((IBPGateway) element, spec, factory);
+    } else if (element instanceof IBPSequenceFlow) {
+      applyBpmnSequenceFlowSpec((IBPSequenceFlow) element, spec);
+    } else if (element instanceof IBPMessageFlow) {
+      applyBpmnMessageFlowSpec((IBPMessageFlow) element, spec, factory);
+    }
+  }
+
+  private static void applyBpmnSequenceFlowSpec(IBPSequenceFlow flow, BpmnElementSpec spec) {
+    String condType = spec.getConditionType();
+    String condExpr = spec.getConditionExpression();
+    Boolean isDefault = spec.getIsDefault();
+
+    if (Boolean.TRUE.equals(isDefault) || "default".equals(condType)) {
+      flow.setConditionType(IBPSequenceFlow.CONDITION_TYPE_DEFAULT);
+      flow.setConditionExpression("");
+      return;
+    }
+    if (condExpr != null && !condExpr.isEmpty()) {
+      if ("timeout".equals(condType)) {
+        flow.setConditionType(IBPSequenceFlow.CONDITION_TYPE_TIMEOUT);
+      } else {
+        flow.setConditionType(IBPSequenceFlow.CONDITION_TYPE_EXPRESSION);
+      }
+      flow.setConditionExpression(condExpr);
+      return;
+    }
+    if ("none".equals(condType) || (condExpr != null && condExpr.isEmpty())) {
+      flow.setConditionType(IBPSequenceFlow.CONDITION_TYPE_NONE);
+      flow.setConditionExpression("");
+      return;
+    }
+    if ("timeout".equals(condType)) {
+      flow.setConditionType(IBPSequenceFlow.CONDITION_TYPE_TIMEOUT);
+      flow.setConditionExpression("");
+      return;
+    }
+    if (Boolean.FALSE.equals(isDefault)
+        && flow.getConditionType() == IBPSequenceFlow.CONDITION_TYPE_DEFAULT) {
+      flow.setConditionType(IBPSequenceFlow.CONDITION_TYPE_NONE);
+      flow.setConditionExpression("");
+    }
+  }
+
+  private static void applyBpmnMessageFlowSpec(
+      IBPMessageFlow flow, BpmnElementSpec spec, ModelElementFactory factory) {
+    String messageName = spec.getMessageName();
+    if (messageName == null) {
+      return;
+    }
+    if (messageName.isEmpty()) {
+      IBPMessage oldMessage = flow.getMessage();
+      flow.setMessage(null);
+      if (oldMessage != null) {
+        oldMessage.delete();
+      }
+      return;
+    }
+    IBPMessage existing = flow.getMessage();
+    if (existing != null) {
+      existing.setName(messageName);
+    } else {
+      IBPMessage message = factory.createBPMessage();
+      message.setName(messageName);
+      flow.setMessage(message);
     }
   }
 
@@ -3976,6 +4209,21 @@ public final class VpWriteApiGateway implements VpWriteGateway {
       public IBPGatewayComplex createBPGatewayComplex() {
         return delegate.createBPGatewayComplex();
       }
+
+      @Override
+      public IBPSequenceFlow createBPSequenceFlow() {
+        return delegate.createBPSequenceFlow();
+      }
+
+      @Override
+      public IBPMessageFlow createBPMessageFlow() {
+        return delegate.createBPMessageFlow();
+      }
+
+      @Override
+      public IBPMessage createBPMessage() {
+        return delegate.createBPMessage();
+      }
     };
   }
 
@@ -4222,6 +4470,18 @@ public final class VpWriteApiGateway implements VpWriteGateway {
 
     default IBPGatewayComplex createBPGatewayComplex() {
       throw new UnsupportedOperationException("createBPGatewayComplex");
+    }
+
+    default IBPSequenceFlow createBPSequenceFlow() {
+      throw new UnsupportedOperationException("createBPSequenceFlow");
+    }
+
+    default IBPMessageFlow createBPMessageFlow() {
+      throw new UnsupportedOperationException("createBPMessageFlow");
+    }
+
+    default IBPMessage createBPMessage() {
+      throw new UnsupportedOperationException("createBPMessage");
     }
   }
 

@@ -21,6 +21,7 @@ public final class CreateRelationshipRequest {
   private final String messageKind;
   private final String operationId;
   private final String guard;
+  private final BpmnElementSpec bpmn;
 
   public CreateRelationshipRequest(
       String relationshipType,
@@ -44,6 +45,7 @@ public final class CreateRelationshipRequest {
         toShapeId,
         null,
         null,
+        null,
         null);
   }
 
@@ -60,6 +62,36 @@ public final class CreateRelationshipRequest {
       String messageKind,
       String operationId,
       String guard) {
+    this(
+        relationshipType,
+        fromId,
+        toId,
+        name,
+        documentation,
+        stereotypes,
+        diagramId,
+        fromShapeId,
+        toShapeId,
+        messageKind,
+        operationId,
+        guard,
+        null);
+  }
+
+  public CreateRelationshipRequest(
+      String relationshipType,
+      String fromId,
+      String toId,
+      String name,
+      String documentation,
+      List<String> stereotypes,
+      String diagramId,
+      String fromShapeId,
+      String toShapeId,
+      String messageKind,
+      String operationId,
+      String guard,
+      BpmnElementSpec bpmn) {
     this.relationshipType = relationshipType;
     this.fromId = fromId;
     this.toId = toId;
@@ -72,6 +104,21 @@ public final class CreateRelationshipRequest {
     this.messageKind = messageKind;
     this.operationId = operationId;
     this.guard = guard;
+    this.bpmn = bpmn;
+  }
+
+  public static String normalizeRelationshipType(String relationshipType) {
+    if (relationshipType == null) {
+      return null;
+    }
+    switch (relationshipType) {
+      case "SequenceFlow":
+        return "BPSequenceFlow";
+      case "MessageFlow":
+        return "BPMessageFlow";
+      default:
+        return relationshipType;
+    }
   }
 
   public static boolean isSupportedMessageKind(String messageKind) {
@@ -126,6 +173,10 @@ public final class CreateRelationshipRequest {
     return guard;
   }
 
+  public BpmnElementSpec getBpmn() {
+    return bpmn;
+  }
+
   @Override
   public boolean equals(Object o) {
     if (this == o) {
@@ -146,7 +197,8 @@ public final class CreateRelationshipRequest {
         && Objects.equals(toShapeId, that.toShapeId)
         && Objects.equals(messageKind, that.messageKind)
         && Objects.equals(operationId, that.operationId)
-        && Objects.equals(guard, that.guard);
+        && Objects.equals(guard, that.guard)
+        && Objects.equals(bpmn, that.bpmn);
   }
 
   @Override
@@ -163,7 +215,8 @@ public final class CreateRelationshipRequest {
         toShapeId,
         messageKind,
         operationId,
-        guard);
+        guard,
+        bpmn);
   }
 
   @Override
@@ -192,6 +245,8 @@ public final class CreateRelationshipRequest {
         + operationId
         + "', guard='"
         + guard
-        + "'}";
+        + "', bpmn="
+        + bpmn
+        + "}";
   }
 }

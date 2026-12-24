@@ -16,6 +16,7 @@ public final class CreatedRelationshipDto {
   private final String diagramId;
   private final String connectorId;
   private final MessageDetailsDto message;
+  private final BpmnDetailsDto bpmn;
 
   public CreatedRelationshipDto(
       String id,
@@ -37,6 +38,7 @@ public final class CreatedRelationshipDto {
         documentation,
         diagramId,
         connectorId,
+        Optional.empty(),
         Optional.empty());
   }
 
@@ -51,6 +53,32 @@ public final class CreatedRelationshipDto {
       String diagramId,
       String connectorId,
       Optional<MessageDetailsDto> message) {
+    this(
+        id,
+        modelType,
+        name,
+        fromId,
+        toId,
+        stereotypes,
+        documentation,
+        diagramId,
+        connectorId,
+        message,
+        Optional.empty());
+  }
+
+  public CreatedRelationshipDto(
+      String id,
+      String modelType,
+      String name,
+      String fromId,
+      String toId,
+      List<String> stereotypes,
+      String documentation,
+      String diagramId,
+      String connectorId,
+      Optional<MessageDetailsDto> message,
+      Optional<BpmnDetailsDto> bpmn) {
     this.id = Objects.requireNonNull(id, "id must not be null");
     this.modelType = Objects.requireNonNull(modelType, "modelType must not be null");
     this.name = Objects.requireNonNull(name, "name must not be null");
@@ -62,6 +90,7 @@ public final class CreatedRelationshipDto {
     this.diagramId = (diagramId == null || diagramId.isEmpty()) ? null : diagramId;
     this.connectorId = (connectorId == null || connectorId.isEmpty()) ? null : connectorId;
     this.message = Objects.requireNonNull(message, "message must not be null").orElse(null);
+    this.bpmn = Objects.requireNonNull(bpmn, "bpmn must not be null").orElse(null);
   }
 
   public String getId() {
@@ -104,6 +133,10 @@ public final class CreatedRelationshipDto {
     return Optional.ofNullable(message);
   }
 
+  public Optional<BpmnDetailsDto> getBpmn() {
+    return Optional.ofNullable(bpmn);
+  }
+
   @Override
   public boolean equals(Object o) {
     if (this == o) {
@@ -122,7 +155,8 @@ public final class CreatedRelationshipDto {
         && documentation.equals(that.documentation)
         && Objects.equals(diagramId, that.diagramId)
         && Objects.equals(connectorId, that.connectorId)
-        && Objects.equals(message, that.message);
+        && Objects.equals(message, that.message)
+        && Objects.equals(bpmn, that.bpmn);
   }
 
   @Override
@@ -137,7 +171,8 @@ public final class CreatedRelationshipDto {
         documentation,
         diagramId,
         connectorId,
-        message);
+        message,
+        bpmn);
   }
 
   @Override
@@ -162,6 +197,8 @@ public final class CreatedRelationshipDto {
         + connectorId
         + "', message="
         + Optional.ofNullable(message)
+        + ", bpmn="
+        + Optional.ofNullable(bpmn)
         + "}";
   }
 }

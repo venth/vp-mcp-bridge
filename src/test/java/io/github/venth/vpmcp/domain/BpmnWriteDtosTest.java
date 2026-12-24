@@ -229,4 +229,100 @@ final class BpmnWriteDtosTest {
     assertFalse(gwSpec.hasEventFields());
     assertFalse(gwSpec.hasActivityFields());
   }
+
+  @Test
+  void bpmnFlowSpecAndRelationshipDtosSupportSequenceAndMessageFlows() {
+    for (String condType : List.of("none", "expression", "default", "timeout")) {
+      assertTrue(BpmnElementSpec.isSupportedConditionType(condType));
+    }
+    assertFalse(BpmnElementSpec.isSupportedConditionType("conditional"));
+    assertFalse(BpmnElementSpec.isSupportedConditionType(null));
+
+    assertEquals(
+        "BPSequenceFlow", CreateRelationshipRequest.normalizeRelationshipType("SequenceFlow"));
+    assertEquals(
+        "BPSequenceFlow", CreateRelationshipRequest.normalizeRelationshipType("BPSequenceFlow"));
+    assertEquals(
+        "BPMessageFlow", CreateRelationshipRequest.normalizeRelationshipType("MessageFlow"));
+    assertEquals(
+        "BPMessageFlow", CreateRelationshipRequest.normalizeRelationshipType("BPMessageFlow"));
+    assertEquals("Association", CreateRelationshipRequest.normalizeRelationshipType("Association"));
+    assertNull(CreateRelationshipRequest.normalizeRelationshipType(null));
+
+    BpmnElementSpec seqFlowSpec =
+        new BpmnElementSpec(
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            "expression",
+            "approved == true",
+            Boolean.FALSE,
+            null);
+    assertTrue(seqFlowSpec.hasAnyField());
+    assertTrue(seqFlowSpec.hasFlowFields());
+    assertTrue(seqFlowSpec.hasSequenceFlowFields());
+    assertFalse(seqFlowSpec.hasMessageFlowFields());
+    assertFalse(seqFlowSpec.hasActivityFields());
+    assertFalse(seqFlowSpec.hasEventFields());
+    assertFalse(seqFlowSpec.hasGatewayFields());
+
+    BpmnElementSpec clearMsgSpec =
+        new BpmnElementSpec(
+            null, null, null, null, null, null, null, null, null, null, null, null, null, null,
+            null, null, "");
+    assertTrue(clearMsgSpec.hasAnyField());
+    assertTrue(clearMsgSpec.hasFlowFields());
+    assertTrue(clearMsgSpec.hasMessageFlowFields());
+    assertFalse(clearMsgSpec.hasSequenceFlowFields());
+
+    UpdateElementRequest clearMsgUpdate =
+        new UpdateElementRequest(
+            null, null, List.of(), List.of(), Map.of(), List.of(), null, null, null, clearMsgSpec);
+    assertTrue(clearMsgUpdate.hasAnyMutation());
+
+    CreateRelationshipRequest relReq =
+        new CreateRelationshipRequest(
+            "SequenceFlow",
+            "t1",
+            "t2",
+            "approved",
+            null,
+            List.of(),
+            "d1",
+            null,
+            null,
+            null,
+            null,
+            null,
+            seqFlowSpec);
+    assertEquals(seqFlowSpec, relReq.getBpmn());
+
+    BpmnDetailsDto flowDetails =
+        BpmnDetailsDto.sequenceFlow("expression", "approved == true", false);
+    CreatedRelationshipDto relDto =
+        new CreatedRelationshipDto(
+            "sf1",
+            "BPSequenceFlow",
+            "approved",
+            "t1",
+            "t2",
+            List.of(),
+            "",
+            "d1",
+            "c1",
+            java.util.Optional.empty(),
+            java.util.Optional.of(flowDetails));
+    assertTrue(relDto.getBpmn().isPresent());
+    assertEquals(flowDetails, relDto.getBpmn().get());
+  }
 }

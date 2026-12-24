@@ -74,6 +74,9 @@ public final class BpmnElementSpec {
   public static final Set<String> SUPPORTED_GATEWAY_DIRECTIONS =
       Set.of("unspecified", "converging", "diverging", "mixed");
 
+  public static final Set<String> SUPPORTED_CONDITION_TYPES =
+      Set.of("none", "expression", "default", "timeout");
+
   private final String taskType;
   private final String subProcessType;
   private final String loopType;
@@ -87,6 +90,10 @@ public final class BpmnElementSpec {
   private final String attachedToId;
   private final String gatewayType;
   private final String gatewayDirection;
+  private final String conditionType;
+  private final String conditionExpression;
+  private final Boolean isDefault;
+  private final String messageName;
 
   public BpmnElementSpec(
       String taskType,
@@ -109,6 +116,10 @@ public final class BpmnElementSpec {
         null,
         null,
         null,
+        null,
+        null,
+        null,
+        null,
         null);
   }
 
@@ -126,6 +137,44 @@ public final class BpmnElementSpec {
       String attachedToId,
       String gatewayType,
       String gatewayDirection) {
+    this(
+        taskType,
+        subProcessType,
+        loopType,
+        adHoc,
+        triggeredByEvent,
+        isTransaction,
+        isForCompensation,
+        eventTrigger,
+        interrupting,
+        throwing,
+        attachedToId,
+        gatewayType,
+        gatewayDirection,
+        null,
+        null,
+        null,
+        null);
+  }
+
+  public BpmnElementSpec(
+      String taskType,
+      String subProcessType,
+      String loopType,
+      Boolean adHoc,
+      Boolean triggeredByEvent,
+      Boolean isTransaction,
+      Boolean isForCompensation,
+      String eventTrigger,
+      Boolean interrupting,
+      Boolean throwing,
+      String attachedToId,
+      String gatewayType,
+      String gatewayDirection,
+      String conditionType,
+      String conditionExpression,
+      Boolean isDefault,
+      String messageName) {
     this.taskType = taskType;
     this.subProcessType = subProcessType;
     this.loopType = loopType;
@@ -139,6 +188,10 @@ public final class BpmnElementSpec {
     this.attachedToId = attachedToId;
     this.gatewayType = gatewayType;
     this.gatewayDirection = gatewayDirection;
+    this.conditionType = conditionType;
+    this.conditionExpression = conditionExpression;
+    this.isDefault = isDefault;
+    this.messageName = messageName;
   }
 
   public static boolean isSupportedTaskType(String taskType) {
@@ -186,6 +239,10 @@ public final class BpmnElementSpec {
 
   public static boolean isSupportedGatewayDirection(String gatewayDirection) {
     return gatewayDirection != null && SUPPORTED_GATEWAY_DIRECTIONS.contains(gatewayDirection);
+  }
+
+  public static boolean isSupportedConditionType(String conditionType) {
+    return conditionType != null && SUPPORTED_CONDITION_TYPES.contains(conditionType);
   }
 
   public String getTaskType() {
@@ -240,8 +297,24 @@ public final class BpmnElementSpec {
     return gatewayDirection;
   }
 
+  public String getConditionType() {
+    return conditionType;
+  }
+
+  public String getConditionExpression() {
+    return conditionExpression;
+  }
+
+  public Boolean getIsDefault() {
+    return isDefault;
+  }
+
+  public String getMessageName() {
+    return messageName;
+  }
+
   public boolean hasAnyField() {
-    return hasActivityFields() || hasEventFields() || hasGatewayFields();
+    return hasActivityFields() || hasEventFields() || hasGatewayFields() || hasFlowFields();
   }
 
   public boolean hasActivityFields() {
@@ -273,6 +346,18 @@ public final class BpmnElementSpec {
     return gatewayType != null || gatewayDirection != null;
   }
 
+  public boolean hasSequenceFlowFields() {
+    return conditionType != null || conditionExpression != null || isDefault != null;
+  }
+
+  public boolean hasMessageFlowFields() {
+    return messageName != null;
+  }
+
+  public boolean hasFlowFields() {
+    return hasSequenceFlowFields() || hasMessageFlowFields();
+  }
+
   @Override
   public boolean equals(Object o) {
     if (this == o) {
@@ -294,7 +379,11 @@ public final class BpmnElementSpec {
         && Objects.equals(throwing, that.throwing)
         && Objects.equals(attachedToId, that.attachedToId)
         && Objects.equals(gatewayType, that.gatewayType)
-        && Objects.equals(gatewayDirection, that.gatewayDirection);
+        && Objects.equals(gatewayDirection, that.gatewayDirection)
+        && Objects.equals(conditionType, that.conditionType)
+        && Objects.equals(conditionExpression, that.conditionExpression)
+        && Objects.equals(isDefault, that.isDefault)
+        && Objects.equals(messageName, that.messageName);
   }
 
   @Override
@@ -312,7 +401,11 @@ public final class BpmnElementSpec {
         throwing,
         attachedToId,
         gatewayType,
-        gatewayDirection);
+        gatewayDirection,
+        conditionType,
+        conditionExpression,
+        isDefault,
+        messageName);
   }
 
   @Override
@@ -343,6 +436,14 @@ public final class BpmnElementSpec {
         + gatewayType
         + "', gatewayDirection='"
         + gatewayDirection
+        + "', conditionType='"
+        + conditionType
+        + "', conditionExpression='"
+        + conditionExpression
+        + "', isDefault="
+        + isDefault
+        + ", messageName='"
+        + messageName
         + "'}";
   }
 }

@@ -143,6 +143,7 @@ final class WriteRequestHandler {
     String messageKind = readOptionalString(json, "messageKind");
     String operationId = readOptionalString(json, "operationId");
     String guard = readOptionalString(json, "guard");
+    BpmnElementSpec bpmn = readOptionalBpmnSpec(json, "bpmn");
 
     CreatedRelationshipDto created =
         writeGateway.createRelationship(
@@ -158,7 +159,8 @@ final class WriteRequestHandler {
                 toShapeId,
                 messageKind,
                 operationId,
-                guard));
+                guard,
+                bpmn));
     return new WriteResponse(201, "Created", created);
   }
 
@@ -410,7 +412,11 @@ final class WriteRequestHandler {
         readOptionalBoolean(bpmnObj, "throwing").orElse(null),
         readOptionalString(bpmnObj, "attachedToId"),
         readOptionalString(bpmnObj, "gatewayType"),
-        readOptionalString(bpmnObj, "gatewayDirection"));
+        readOptionalString(bpmnObj, "gatewayDirection"),
+        readOptionalString(bpmnObj, "conditionType"),
+        readOptionalString(bpmnObj, "conditionExpression"),
+        readOptionalBoolean(bpmnObj, "isDefault").orElse(null),
+        readOptionalString(bpmnObj, "messageName"));
   }
 
   private static AttributeSpec readOptionalAttributeSpec(JsonObject obj, String field) {
