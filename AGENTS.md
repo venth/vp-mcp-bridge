@@ -67,7 +67,8 @@ Run all applicable checks before completing a task or creating a commit:
 
 ## Local Git & Commit Policy
 
-- **Allowed:** `git status`, `git diff`, `git add <explicit paths>`, and small, logical local commits in English following Conventional Commits — only after:
-  1. All applicable [Quality Gates](#quality-gates) pass, and
-  2. `git diff --cached --name-only` and staged diffs are verified against [Repository Hygiene & Architecture Rules](#repository-hygiene--architecture-rules) (no forbidden artifacts, English-only text, and no local paths).
-- **Prohibited** (unless explicitly requested by the user in the current turn): `git push`, `git tag`, `git remote` modifications, `git reset --hard`, `git rebase`, `git commit --amend` on shared commits, and any other history rewriting.
+- **Dedicated Working Branch:** Never commit implementation work directly to `main`. Create or switch to a dedicated feature branch (e.g., `feat/v0.2.0-p1-diagrams`) first.
+- **Allowed Operations & Commit Style:** `git status`, `git diff`, `git switch`/`git checkout -b`, `git add <explicit paths>`, and small, logical local checkpoint commits in English following Conventional Commits.
+- **Green-Gate Checkpoints Only:** Create a commit only after all applicable [Quality Gates](#quality-gates) pass completely. Never commit non-compiling intermediate states (for example, when extending a Java port interface requires adapter changes to compile, commit the domain/port and adapter changes together once `./mvnw -B -q spotless:apply verify` passes).
+- **Explicit Staging & Pre-Commit Audit:** Stage files explicitly with `git add <path>...`; never use blind `git add -A` or `git add .`. Before every commit, review `git status`, `git diff --cached --name-only` (or `--stat`), and the staged diff against [Repository Hygiene & Architecture Rules](#repository-hygiene--architecture-rules) (no forbidden artifacts such as `.vp-api-index/`, no temporary files, English-only text, and no local paths).
+- **Prohibited** (unless explicitly requested by the user in the current turn): `git push`, `git tag`, `git remote` modifications, `git reset --hard`, `git rebase`, `git commit --no-verify`, `git commit --amend` on shared or pre-existing commits, and any other history rewriting.
