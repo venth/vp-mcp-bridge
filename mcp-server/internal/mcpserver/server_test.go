@@ -1796,3 +1796,172 @@ func TestServerBpmnReadPassThrough(t *testing.T) {
 		t.Fatalf("UML vp_get_element payload must not contain bpmn key: %s", extractText(t, umlRes))
 	}
 }
+
+func TestServerP4BpmnWriteToolsAndErrorPropagation(t *testing.T) {
+	var lastMethod, lastPath string
+	var lastBody map[string]any
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		lastMethod = r.Method
+		lastPath = r.URL.Path
+		lastBody = nil
+		_ = json.NewDecoder(r.Body).Decode(&lastBody)
+		w.Header().Set("Content-Type", "application/json")
+
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/elements":
+			if lastBody["modelType"] == "BPPool" && lastBody["bpmn"] != nil {
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = w.Write([]byte(`{"status":400,"error":"Bad Request","message":"bpmn payload is not supported for BPPool"}`))
+				return
+			}
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"id":"m-task","name":"Process","modelType":"BPTask","parentId":"m-lane","childIds":[],"stereotypes":[],"documentation":"","bpmn":{"elementKind":"task","taskType":"service","loopType":"mi_parallel","isForCompensation":true}}`))
+		case r.Method == http.MethodPatch && r.URL.Path == "/elements/m-sp":
+			_, _ = w.Write([]byte(`{"id":"m-sp","name":"Sub","modelType":"BPSubProcess","parentId":"m-lane","childIds":[],"stereotypes":[],"documentation":"","bpmn":{"elementKind":"sub_process","subProcessType":"embedded","loopType":"standard","adHoc":true,"triggeredByEvent":false,"isTransaction":true,"isForCompensation":false}}`))
+		case r.Method == http.MethodPost && r.URL.Path == "/diagrams/d-bpmn/nodes":
+			if lastBody["parentDiagramElementId"] == "missing-parent" {
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = w.Write([]byte(`{"status":404,"error":"Not Found","message":"Parent diagram element not found"}`))
+				return
+			}
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"id":"s-sp","modelElementId":"m-sp","name":"Sub","shapeType":"BPSubProcess","modelType":"BPSubProcess","parentId":"s-lane","stereotypes":[],"bpmn":{"elementKind":"sub_process","collapsed":true}}`))
+		case r.Method == http.MethodPatch && r.URL.Path == "/diagrams/d-bpmn/elements/s-pool":
+			if lastBody["parentDiagramElementId"] == "cycle-parent" {
+				w.WriteHeader(http.StatusConflict)
+				_, _ = w.Write([]byte(`{"status":409,"error":"Conflict","message":"Cannot reparent diagram element into its own descendant"}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"id":"s-pool","modelElementId":"m-pool","name":"External","shapeType":"BPPool","modelType":"BPPool","parentId":"","stereotypes":[],"bpmn":{"elementKind":"pool","blackBox":true}}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	vpClient, err := vpclient.NewClient(srv.URL, nil)
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+
+	session, cleanup := connectInMemory(t, vpClient)
+	defer cleanup()
+	ctx := context.Background()
+
+	// 1. vp_create_element with snake_case bpmn -> camelCase HTTP DTO.
+	createRes, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name: "vp_create_element",
+		Arguments: map[string]any{
+			"model_type": "Task",
+			"name":       "Process",
+			"parent_id":  "m-lane",
+			"bpmn": map[string]any{
+				"task_type":           "service",
+				"loop_type":           "mi_parallel",
+				"is_for_compensation": true,
+			},
+		},
+	})
+	if err != nil || createRes.IsError {
+		t.Fatalf("vp_create_element failed: err=%v res=%v", err, createRes)
+	}
+	if lastMethod != http.MethodPost || lastPath != "/elements" {
+		t.Fatalf("unexpected request: %s %s", lastMethod, lastPath)
+	}
+	bpmnBody := lastBody["bpmn"].(map[string]any)
+	if bpmnBody["taskType"] != "service" || bpmnBody["loopType"] != "mi_parallel" || bpmnBody["isForCompensation"] != true {
+		t.Fatalf("unexpected camelCase bpmn payload: %+v", bpmnBody)
+	}
+
+	// 2. vp_update_element partial BPMN SubProcess update.
+	updateRes, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name: "vp_update_element",
+		Arguments: map[string]any{
+			"element_id": "m-sp",
+			"bpmn": map[string]any{
+				"sub_process_type":   "embedded",
+				"loop_type":          "standard",
+				"ad_hoc":             true,
+				"triggered_by_event": false,
+				"is_transaction":     true,
+			},
+		},
+	})
+	if err != nil || updateRes.IsError {
+		t.Fatalf("vp_update_element failed: err=%v res=%v", err, updateRes)
+	}
+	bpmnBody = lastBody["bpmn"].(map[string]any)
+	if bpmnBody["subProcessType"] != "embedded" || bpmnBody["adHoc"] != true || bpmnBody["triggeredByEvent"] != false || bpmnBody["isTransaction"] != true {
+		t.Fatalf("unexpected updateElement bpmn payload: %+v", bpmnBody)
+	}
+
+	// 3. vp_add_node_to_diagram with parent_diagram_element_id and collapsed.
+	addRes, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name: "vp_add_node_to_diagram",
+		Arguments: map[string]any{
+			"diagram_id":                "d-bpmn",
+			"model_element_id":          "m-sp",
+			"parent_diagram_element_id": "s-lane",
+			"collapsed":                 true,
+		},
+	})
+	if err != nil || addRes.IsError {
+		t.Fatalf("vp_add_node_to_diagram failed: err=%v res=%v", err, addRes)
+	}
+	if lastBody["parentDiagramElementId"] != "s-lane" || lastBody["collapsed"] != true {
+		t.Fatalf("unexpected add_node_to_diagram payload: %+v", lastBody)
+	}
+
+	// 4. vp_update_diagram_element with black_box only.
+	updShapeRes, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name: "vp_update_diagram_element",
+		Arguments: map[string]any{
+			"diagram_id":         "d-bpmn",
+			"diagram_element_id": "s-pool",
+			"black_box":          true,
+		},
+	})
+	if err != nil || updShapeRes.IsError {
+		t.Fatalf("vp_update_diagram_element failed: err=%v res=%v", err, updShapeRes)
+	}
+	if lastBody["blackBox"] != true {
+		t.Fatalf("unexpected update_diagram_element payload: %+v", lastBody)
+	}
+
+	// 5. Error propagation: 400, 404, 409.
+	err400, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name: "vp_create_element",
+		Arguments: map[string]any{
+			"model_type": "BPPool",
+			"bpmn":       map[string]any{"task_type": "service"},
+		},
+	})
+	if err != nil || !err400.IsError || !strings.Contains(extractText(t, err400), "400") {
+		t.Fatalf("expected 400 tool error, got err=%v res=%v", err, err400)
+	}
+
+	err404, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name: "vp_add_node_to_diagram",
+		Arguments: map[string]any{
+			"diagram_id":                "d-bpmn",
+			"model_element_id":          "m-sp",
+			"parent_diagram_element_id": "missing-parent",
+		},
+	})
+	if err != nil || !err404.IsError || !strings.Contains(extractText(t, err404), "404") {
+		t.Fatalf("expected 404 tool error, got err=%v res=%v", err, err404)
+	}
+
+	err409, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name: "vp_update_diagram_element",
+		Arguments: map[string]any{
+			"diagram_id":                "d-bpmn",
+			"diagram_element_id":        "s-pool",
+			"parent_diagram_element_id": "cycle-parent",
+		},
+	})
+	if err != nil || !err409.IsError || !strings.Contains(extractText(t, err409), "409") {
+		t.Fatalf("expected 409 tool error, got err=%v res=%v", err, err409)
+	}
+}

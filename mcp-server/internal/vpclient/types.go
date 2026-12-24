@@ -382,6 +382,17 @@ type OperationSpec struct {
 	Parameters   *[]ParameterSpec `json:"parameters,omitempty"`
 }
 
+// BpmnSpec is the JSON specification for BPMN 2.0 Task and SubProcess properties.
+type BpmnSpec struct {
+	TaskType          *string `json:"taskType,omitempty"`
+	SubProcessType    *string `json:"subProcessType,omitempty"`
+	LoopType          *string `json:"loopType,omitempty"`
+	AdHoc             *bool   `json:"adHoc,omitempty"`
+	TriggeredByEvent  *bool   `json:"triggeredByEvent,omitempty"`
+	IsTransaction     *bool   `json:"isTransaction,omitempty"`
+	IsForCompensation *bool   `json:"isForCompensation,omitempty"`
+}
+
 // UpdateElementRequest is the JSON request body for PATCH /elements/{id}.
 type UpdateElementRequest struct {
 	Name               *string           `json:"name,omitempty"`
@@ -393,6 +404,7 @@ type UpdateElementRequest struct {
 	Attribute          *AttributeSpec    `json:"attribute,omitempty"`
 	Operation          *OperationSpec    `json:"operation,omitempty"`
 	BaseClassifierID   *string           `json:"baseClassifierId,omitempty"`
+	Bpmn               *BpmnSpec         `json:"bpmn,omitempty"`
 }
 
 // CreateElementRequest is the JSON request body for POST /elements.
@@ -405,15 +417,19 @@ type CreateElementRequest struct {
 	Attribute        *AttributeSpec `json:"attribute,omitempty"`
 	Operation        *OperationSpec `json:"operation,omitempty"`
 	BaseClassifierID string         `json:"baseClassifierId,omitempty"`
+	Bpmn             *BpmnSpec      `json:"bpmn,omitempty"`
 }
 
 // AddDiagramNodeRequest is the JSON request body for POST /diagrams/{id}/nodes.
 type AddDiagramNodeRequest struct {
-	ModelElementID string `json:"modelElementId"`
-	X              *int   `json:"x,omitempty"`
-	Y              *int   `json:"y,omitempty"`
-	Width          *int   `json:"width,omitempty"`
-	Height         *int   `json:"height,omitempty"`
+	ModelElementID         string `json:"modelElementId"`
+	X                      *int   `json:"x,omitempty"`
+	Y                      *int   `json:"y,omitempty"`
+	Width                  *int   `json:"width,omitempty"`
+	Height                 *int   `json:"height,omitempty"`
+	ParentDiagramElementID string `json:"parentDiagramElementId,omitempty"`
+	Collapsed              *bool  `json:"collapsed,omitempty"`
+	BlackBox               *bool  `json:"blackBox,omitempty"`
 }
 
 // CreateRelationshipRequest is the JSON request body for POST /relationships.
@@ -526,6 +542,8 @@ type UpdateDiagramElementRequest struct {
 	Width                  *int    `json:"width,omitempty"`
 	Height                 *int    `json:"height,omitempty"`
 	ParentDiagramElementID *string `json:"parentDiagramElementId,omitempty"`
+	Collapsed              *bool   `json:"collapsed,omitempty"`
+	BlackBox               *bool   `json:"blackBox,omitempty"`
 }
 
 // LayoutDiagramRequest is the JSON request body for POST /diagrams/{id}/layout.

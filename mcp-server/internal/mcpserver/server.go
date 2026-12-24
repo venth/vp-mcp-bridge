@@ -104,6 +104,17 @@ type CreateCombinedFragmentInput struct {
 	Documentation      string                         `json:"documentation,omitempty" jsonschema:"Optional documentation text for the combined fragment."`
 }
 
+// BpmnInput defines BPMN 2.0 Task and SubProcess properties for vp_create_element and vp_update_element.
+type BpmnInput struct {
+	TaskType          *string `json:"task_type,omitempty" jsonschema:"Optional BPMN 2.0 Task subtype (valid only for BPTask/Task): none, service, user, script, manual, send, receive, business_rule. Pass \"none\" on update to clear."`
+	SubProcessType    *string `json:"sub_process_type,omitempty" jsonschema:"Optional BPMN 2.0 SubProcess subtype (valid only for BPSubProcess/SubProcess): none, embedded, independent, reference. Pass \"none\" on update to clear."`
+	LoopType          *string `json:"loop_type,omitempty" jsonschema:"Optional BPMN 2.0 activity loop marker (valid for BPTask/Task and BPSubProcess/SubProcess): none, standard, mi_parallel, mi_sequential. Pass \"none\" on update to clear."`
+	AdHoc             *bool   `json:"ad_hoc,omitempty" jsonschema:"Optional BPMN 2.0 ad-hoc subprocess marker (valid only for BPSubProcess/SubProcess). Pass false on update to clear."`
+	TriggeredByEvent  *bool   `json:"triggered_by_event,omitempty" jsonschema:"Optional BPMN 2.0 event-triggered subprocess flag (valid only for BPSubProcess/SubProcess)."`
+	IsTransaction     *bool   `json:"is_transaction,omitempty" jsonschema:"Optional BPMN 2.0 transaction subprocess flag (valid only for BPSubProcess/SubProcess)."`
+	IsForCompensation *bool   `json:"is_for_compensation,omitempty" jsonschema:"Optional BPMN 2.0 compensation activity marker (valid for BPTask/Task and BPSubProcess/SubProcess)."`
+}
+
 // UpdateElementInput defines the parameters for the vp_update_element tool.
 type UpdateElementInput struct {
 	ElementID          string            `json:"element_id" jsonschema:"ID of the model element to update."`
@@ -116,28 +127,33 @@ type UpdateElementInput struct {
 	Attribute          *AttributeInput   `json:"attribute,omitempty" jsonschema:"Optional UML Attribute properties to update (valid only when target element is an Attribute)."`
 	Operation          *OperationInput   `json:"operation,omitempty" jsonschema:"Optional UML Operation properties to update (valid only when target element is an Operation)."`
 	BaseClassifierID   *string           `json:"base_classifier_id,omitempty" jsonschema:"Optional classifier model element ID to bind to an InteractionLifeLine. Omit to leave unchanged, or pass empty string \"\" to detach the base classifier."`
+	Bpmn               *BpmnInput        `json:"bpmn,omitempty" jsonschema:"Optional BPMN 2.0 properties to partially update (valid only for BPTask and BPSubProcess; omitted fields stay unchanged, \"none\" or false clears markers). Pool black_box and SubProcess collapsed are diagram view properties configured via vp_add_node_to_diagram / vp_update_diagram_element."`
 }
 
 // CreateElementInput defines the parameters for the vp_create_element tool.
 type CreateElementInput struct {
-	ModelType        string          `json:"model_type" jsonschema:"Visual Paradigm model element type. Supported types: Package, Class, Interface, Actor, UseCase, Component, Attribute, Operation, InteractionLifeLine, NOTE."`
+	ModelType        string          `json:"model_type" jsonschema:"Visual Paradigm model element type. Supported UML types: Package, Class, Interface, Actor, UseCase, Component, Attribute, Operation, InteractionLifeLine, NOTE. Supported BPMN 2.0 types: BPPool (alias Pool), BPLane (alias Lane, requires parent_id), BPTask (alias Task), BPSubProcess (alias SubProcess)."`
 	Name             string          `json:"name,omitempty" jsonschema:"Optional name for the new model element."`
-	ParentID         string          `json:"parent_id,omitempty" jsonschema:"Optional ID of the parent container element (e.g., Package or Class)."`
+	ParentID         string          `json:"parent_id,omitempty" jsonschema:"Optional ID of the parent container element (e.g. Package, Class, BPPool, BPLane, or BPSubProcess). Required for Attribute, Operation, and BPLane/Lane (must reference a BPPool or BPLane)."`
 	Documentation    string          `json:"documentation,omitempty" jsonschema:"Optional documentation text for the new element."`
 	Stereotypes      []string        `json:"stereotypes,omitempty" jsonschema:"Optional list of stereotypes to apply to the new element."`
 	Attribute        *AttributeInput `json:"attribute,omitempty" jsonschema:"Optional UML Attribute properties (valid when model_type is Attribute): visibility, type or type_id, multiplicity, initial_value, is_static."`
 	Operation        *OperationInput `json:"operation,omitempty" jsonschema:"Optional UML Operation properties (valid when model_type is Operation): visibility, return_type or return_type_id, is_static, is_abstract, parameters."`
 	BaseClassifierID string          `json:"base_classifier_id,omitempty" jsonschema:"Optional classifier model element ID (Class, Interface, Component, Actor) to bind as the base classifier when model_type is InteractionLifeLine."`
+	Bpmn             *BpmnInput      `json:"bpmn,omitempty" jsonschema:"Optional BPMN 2.0 properties (valid only for BPTask/Task and BPSubProcess/SubProcess). Pool black_box and SubProcess collapsed are diagram view properties configured via vp_add_node_to_diagram / vp_update_diagram_element."`
 }
 
 // AddNodeToDiagramInput defines the parameters for the vp_add_node_to_diagram tool.
 type AddNodeToDiagramInput struct {
-	DiagramID      string `json:"diagram_id" jsonschema:"ID of the target diagram."`
-	ModelElementID string `json:"model_element_id" jsonschema:"ID of the existing model element to place on the diagram."`
-	X              *int   `json:"x,omitempty" jsonschema:"Optional X coordinate for the diagram shape."`
-	Y              *int   `json:"y,omitempty" jsonschema:"Optional Y coordinate for the diagram shape."`
-	Width          *int   `json:"width,omitempty" jsonschema:"Optional width for the diagram shape."`
-	Height         *int   `json:"height,omitempty" jsonschema:"Optional height for the diagram shape."`
+	DiagramID              string `json:"diagram_id" jsonschema:"ID of the target diagram."`
+	ModelElementID         string `json:"model_element_id" jsonschema:"ID of the existing model element to place on the diagram."`
+	X                      *int   `json:"x,omitempty" jsonschema:"Optional X coordinate for the diagram shape."`
+	Y                      *int   `json:"y,omitempty" jsonschema:"Optional Y coordinate for the diagram shape."`
+	Width                  *int   `json:"width,omitempty" jsonschema:"Optional width for the diagram shape."`
+	Height                 *int   `json:"height,omitempty" jsonschema:"Optional height for the diagram shape."`
+	ParentDiagramElementID string `json:"parent_diagram_element_id,omitempty" jsonschema:"Optional container diagram element (shape) ID on the same diagram (e.g. Pool, Lane, SubProcess, or UML Package) to nest the new shape directly inside."`
+	Collapsed              *bool  `json:"collapsed,omitempty" jsonschema:"Optional BPMN SubProcess collapsed presentation state (valid only for BPSubProcess shapes)."`
+	BlackBox               *bool  `json:"black_box,omitempty" jsonschema:"Optional BPMN Pool black-box presentation state (valid only for BPPool shapes)."`
 }
 
 // CreateRelationshipInput defines the parameters for the vp_create_relationship tool.
@@ -191,12 +207,14 @@ type LinkSubdiagramInput struct {
 // UpdateDiagramElementInput defines the parameters for the vp_update_diagram_element tool.
 type UpdateDiagramElementInput struct {
 	DiagramID              string  `json:"diagram_id" jsonschema:"ID of the diagram containing the shape."`
-	DiagramElementID       string  `json:"diagram_element_id" jsonschema:"ID of the diagram element (shape) to move, resize, or reparent."`
+	DiagramElementID       string  `json:"diagram_element_id" jsonschema:"ID of the diagram element (shape) to move, resize, reparent, or update view state on."`
 	X                      *int    `json:"x,omitempty" jsonschema:"Optional new X coordinate for the shape."`
 	Y                      *int    `json:"y,omitempty" jsonschema:"Optional new Y coordinate for the shape."`
 	Width                  *int    `json:"width,omitempty" jsonschema:"Optional new width for the shape."`
 	Height                 *int    `json:"height,omitempty" jsonschema:"Optional new height for the shape."`
 	ParentDiagramElementID *string `json:"parent_diagram_element_id,omitempty" jsonschema:"Optional parent container shape ID. Omit to leave parent unchanged, pass empty string \"\" to detach to the diagram root, or pass a container shape ID to reparent inside that container."`
+	Collapsed              *bool   `json:"collapsed,omitempty" jsonschema:"Optional BPMN SubProcess collapsed presentation state (valid only for BPSubProcess shapes)."`
+	BlackBox               *bool   `json:"black_box,omitempty" jsonschema:"Optional BPMN Pool black-box presentation state (valid only for BPPool shapes)."`
 }
 
 // LayoutDiagramInput defines the parameters for the vp_layout_diagram tool.
@@ -405,7 +423,7 @@ func New(client *vpclient.Client, version string, opts ...Options) *mcp.Server {
 func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vp_update_element",
-		Description: "Update an existing Visual Paradigm model element's name, documentation (pass empty string to clear), stereotypes (add/remove), tagged values (set/remove), UML Attribute properties (visibility, type/type_id, multiplicity, initial_value, is_static), UML Operation properties (visibility, return_type/return_type_id, is_static, is_abstract, parameters), or InteractionLifeLine base_classifier_id (pass empty string \"\" to detach).",
+		Description: "Update an existing Visual Paradigm model element's name, documentation (pass empty string to clear), stereotypes (add/remove), tagged values (set/remove), UML Attribute properties, UML Operation properties, InteractionLifeLine base_classifier_id (pass empty string \"\" to detach), or BPMN 2.0 Task/SubProcess properties (bpmn sub-object; omitted fields stay unchanged, \"none\" or false clears markers). Pool black_box and SubProcess collapsed are diagram view properties configured via vp_add_node_to_diagram / vp_update_diagram_element.",
 		Annotations: &mcp.ToolAnnotations{
 			ReadOnlyHint:    false,
 			DestructiveHint: boolPtr(false),
@@ -422,6 +440,7 @@ func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 			Attribute:          toAttributeSpec(in.Attribute),
 			Operation:          toOperationSpec(in.Operation),
 			BaseClassifierID:   in.BaseClassifierID,
+			Bpmn:               toBpmnSpec(in.Bpmn),
 		})
 		if err != nil {
 			return nil, nil, err
@@ -431,7 +450,7 @@ func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vp_create_element",
-		Description: "Create a new model element in the active Visual Paradigm project. Supported model_type values: Package, Class, Interface, Actor, UseCase, Component, Attribute, Operation, InteractionLifeLine, NOTE. Supports rich UML configuration for Attribute (visibility, type/type_id, multiplicity, initial_value, is_static), Operation (visibility, return_type/return_type_id, is_static, is_abstract, parameters), and InteractionLifeLine (base_classifier_id).",
+		Description: "Create a new model element in the active Visual Paradigm project. Supported UML model_type values: Package, Class, Interface, Actor, UseCase, Component, Attribute, Operation, InteractionLifeLine, NOTE. Supported BPMN 2.0 model_type values: BPPool (alias Pool), BPLane (alias Lane, requires parent_id), BPTask (alias Task), BPSubProcess (alias SubProcess). Supports rich UML configuration (attribute, operation, base_classifier_id) and BPMN 2.0 Task/SubProcess configuration via the bpmn sub-object. Pool black_box and SubProcess collapsed are diagram view properties configured via vp_add_node_to_diagram / vp_update_diagram_element.",
 		Annotations: &mcp.ToolAnnotations{
 			ReadOnlyHint:    false,
 			DestructiveHint: boolPtr(false),
@@ -447,6 +466,7 @@ func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 			Attribute:        toAttributeSpec(in.Attribute),
 			Operation:        toOperationSpec(in.Operation),
 			BaseClassifierID: in.BaseClassifierID,
+			Bpmn:             toBpmnSpec(in.Bpmn),
 		})
 		if err != nil {
 			return nil, nil, err
@@ -456,7 +476,7 @@ func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vp_add_node_to_diagram",
-		Description: "Add an existing Visual Paradigm model element as a visual shape/node on a diagram, optionally specifying x, y, width, and height bounds.",
+		Description: "Add an existing Visual Paradigm model element as a visual shape/node on a diagram, optionally specifying bounds (x, y, width, height), direct container placement via parent_diagram_element_id (Pool, Lane, SubProcess, UML Package), and BPMN view states (collapsed for BPSubProcess, black_box for BPPool).",
 		Annotations: &mcp.ToolAnnotations{
 			ReadOnlyHint:    false,
 			DestructiveHint: boolPtr(false),
@@ -464,11 +484,14 @@ func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 		},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in AddNodeToDiagramInput) (*mcp.CallToolResult, *vpclient.Node, error) {
 		node, err := client.AddNodeToDiagram(ctx, in.DiagramID, vpclient.AddDiagramNodeRequest{
-			ModelElementID: in.ModelElementID,
-			X:              in.X,
-			Y:              in.Y,
-			Width:          in.Width,
-			Height:         in.Height,
+			ModelElementID:         in.ModelElementID,
+			X:                      in.X,
+			Y:                      in.Y,
+			Width:                  in.Width,
+			Height:                 in.Height,
+			ParentDiagramElementID: in.ParentDiagramElementID,
+			Collapsed:              in.Collapsed,
+			BlackBox:               in.BlackBox,
 		})
 		if err != nil {
 			return nil, nil, err
@@ -604,7 +627,7 @@ func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vp_update_diagram_element",
-		Description: "Move, resize, or reparent a visual shape on a Visual Paradigm diagram. Use to adjust coordinates/dimensions, nest a shape inside a container (such as a Package or Component), or detach a shape back to the diagram root by passing parent_diagram_element_id=\"\".",
+		Description: "Move, resize, reparent, or toggle BPMN view states (collapsed for BPSubProcess, black_box for BPPool) on a visual shape in a Visual Paradigm diagram. Use to adjust coordinates/dimensions, nest a shape inside a container (such as a Pool, Lane, SubProcess, Package, or Component), or detach a shape back to the diagram root by passing parent_diagram_element_id=\"\".",
 		Annotations: &mcp.ToolAnnotations{
 			ReadOnlyHint:    false,
 			DestructiveHint: boolPtr(false),
@@ -617,6 +640,8 @@ func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 			Width:                  in.Width,
 			Height:                 in.Height,
 			ParentDiagramElementID: in.ParentDiagramElementID,
+			Collapsed:              in.Collapsed,
+			BlackBox:               in.BlackBox,
 		})
 		if err != nil {
 			return nil, nil, err
@@ -684,6 +709,21 @@ func toOperationSpec(in *OperationInput) *vpclient.OperationSpec {
 		spec.Parameters = &params
 	}
 	return spec
+}
+
+func toBpmnSpec(in *BpmnInput) *vpclient.BpmnSpec {
+	if in == nil {
+		return nil
+	}
+	return &vpclient.BpmnSpec{
+		TaskType:          in.TaskType,
+		SubProcessType:    in.SubProcessType,
+		LoopType:          in.LoopType,
+		AdHoc:             in.AdHoc,
+		TriggeredByEvent:  in.TriggeredByEvent,
+		IsTransaction:     in.IsTransaction,
+		IsForCompensation: in.IsForCompensation,
+	}
 }
 
 func toCombinedFragmentOperandSpecs(in []CombinedFragmentOperandInput) []vpclient.CombinedFragmentOperandSpec {

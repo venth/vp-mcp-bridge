@@ -2281,3 +2281,122 @@ func TestClientBpmnReadModels(t *testing.T) {
 		t.Fatalf("expected nil Bpmn on UML element, got: %+v", umlElem.Bpmn)
 	}
 }
+
+func TestClientP4BpmnWriteSerialization(t *testing.T) {
+	strPtr := func(s string) *string { return &s }
+	boolPtr := func(b bool) *bool { return &b }
+
+	var requests []struct {
+		method string
+		path   string
+		body   map[string]any
+	}
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var payload map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			t.Errorf("decode body failed: %v", err)
+		}
+		requests = append(requests, struct {
+			method string
+			path   string
+			body   map[string]any
+		}{method: r.Method, path: r.URL.Path, body: payload})
+
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/elements":
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"id":"m-task","name":"Charge Card","modelType":"BPTask","parentId":"m-lane","childIds":[],"stereotypes":[],"documentation":"","bpmn":{"elementKind":"task","taskType":"service","loopType":"mi_parallel","isForCompensation":true}}`))
+		case r.Method == http.MethodPatch && r.URL.Path == "/elements/m-sp":
+			_, _ = w.Write([]byte(`{"id":"m-sp","name":"Fulfill","modelType":"BPSubProcess","parentId":"m-lane","childIds":[],"stereotypes":[],"documentation":"","bpmn":{"elementKind":"sub_process","subProcessType":"embedded","loopType":"none","adHoc":false,"triggeredByEvent":false,"isTransaction":true,"isForCompensation":false}}`))
+		case r.Method == http.MethodPost && r.URL.Path == "/diagrams/d-bpmn/nodes":
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"id":"s-sp","modelElementId":"m-sp","name":"Fulfill","shapeType":"BPSubProcess","modelType":"BPSubProcess","parentId":"s-lane","stereotypes":[],"bpmn":{"elementKind":"sub_process","collapsed":true}}`))
+		case r.Method == http.MethodPatch && r.URL.Path == "/diagrams/d-bpmn/elements/s-pool":
+			_, _ = w.Write([]byte(`{"id":"s-pool","modelElementId":"m-pool","name":"External","shapeType":"BPPool","modelType":"BPPool","parentId":"","stereotypes":[],"bpmn":{"elementKind":"pool","blackBox":true}}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	client, err := vpclient.NewClient(srv.URL, nil)
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+	ctx := context.Background()
+
+	created, err := client.CreateElement(ctx, vpclient.CreateElementRequest{
+		ModelType: "Task",
+		Name:      "Charge Card",
+		ParentID:  "m-lane",
+		Bpmn: &vpclient.BpmnSpec{
+			TaskType:          strPtr("service"),
+			LoopType:          strPtr("mi_parallel"),
+			IsForCompensation: boolPtr(true),
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateElement failed: %v", err)
+	}
+	if created.Bpmn == nil || created.Bpmn.TaskType != "service" || created.Bpmn.LoopType != "mi_parallel" {
+		t.Fatalf("unexpected created bpmn: %+v", created.Bpmn)
+	}
+
+	updated, err := client.UpdateElement(ctx, "m-sp", vpclient.UpdateElementRequest{
+		Bpmn: &vpclient.BpmnSpec{
+			SubProcessType:   strPtr("embedded"),
+			LoopType:         strPtr("none"),
+			AdHoc:            boolPtr(false),
+			TriggeredByEvent: boolPtr(false),
+			IsTransaction:    boolPtr(true),
+		},
+	})
+	if err != nil {
+		t.Fatalf("UpdateElement failed: %v", err)
+	}
+	if updated.Bpmn == nil || updated.Bpmn.IsTransaction == nil || !*updated.Bpmn.IsTransaction {
+		t.Fatalf("unexpected updated bpmn: %+v", updated.Bpmn)
+	}
+
+	added, err := client.AddNodeToDiagram(ctx, "d-bpmn", vpclient.AddDiagramNodeRequest{
+		ModelElementID:         "m-sp",
+		ParentDiagramElementID: "s-lane",
+		Collapsed:              boolPtr(true),
+	})
+	if err != nil {
+		t.Fatalf("AddNodeToDiagram failed: %v", err)
+	}
+	if added.ParentID != "s-lane" || added.Bpmn == nil || added.Bpmn.Collapsed == nil || !*added.Bpmn.Collapsed {
+		t.Fatalf("unexpected added node: %+v", added)
+	}
+
+	updatedShape, err := client.UpdateDiagramElement(ctx, "d-bpmn", "s-pool", vpclient.UpdateDiagramElementRequest{
+		BlackBox: boolPtr(true),
+	})
+	if err != nil {
+		t.Fatalf("UpdateDiagramElement failed: %v", err)
+	}
+	if updatedShape.Bpmn == nil || updatedShape.Bpmn.BlackBox == nil || !*updatedShape.Bpmn.BlackBox {
+		t.Fatalf("unexpected updated shape: %+v", updatedShape)
+	}
+
+	if len(requests) != 4 {
+		t.Fatalf("got %d requests, want 4", len(requests))
+	}
+	createBpmn := requests[0].body["bpmn"].(map[string]any)
+	if createBpmn["taskType"] != "service" || createBpmn["loopType"] != "mi_parallel" || createBpmn["isForCompensation"] != true {
+		t.Fatalf("unexpected createElement bpmn JSON: %+v", createBpmn)
+	}
+	updateBpmn := requests[1].body["bpmn"].(map[string]any)
+	if updateBpmn["subProcessType"] != "embedded" || updateBpmn["adHoc"] != false || updateBpmn["isTransaction"] != true {
+		t.Fatalf("unexpected updateElement bpmn JSON: %+v", updateBpmn)
+	}
+	if requests[2].body["parentDiagramElementId"] != "s-lane" || requests[2].body["collapsed"] != true {
+		t.Fatalf("unexpected addNode JSON: %+v", requests[2].body)
+	}
+	if requests[3].body["blackBox"] != true {
+		t.Fatalf("unexpected updateDiagramElement JSON: %+v", requests[3].body)
+	}
+}
