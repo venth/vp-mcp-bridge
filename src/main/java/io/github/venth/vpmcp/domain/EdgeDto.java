@@ -14,6 +14,7 @@ public final class EdgeDto {
   private final String targetId;
   private final String documentation;
   private final MessageDetailsDto message;
+  private final BpmnEdgeSummaryDto bpmn;
 
   public EdgeDto(
       String id,
@@ -46,6 +47,30 @@ public final class EdgeDto {
       String targetId,
       Optional<String> documentation,
       Optional<MessageDetailsDto> message) {
+    this(
+        id,
+        modelElementId,
+        name,
+        shapeType,
+        modelType,
+        sourceId,
+        targetId,
+        documentation,
+        message,
+        Optional.empty());
+  }
+
+  public EdgeDto(
+      String id,
+      String modelElementId,
+      String name,
+      String shapeType,
+      String modelType,
+      String sourceId,
+      String targetId,
+      Optional<String> documentation,
+      Optional<MessageDetailsDto> message,
+      Optional<BpmnEdgeSummaryDto> bpmn) {
     this.id = Objects.requireNonNull(id, "id must not be null");
     this.modelElementId = Objects.requireNonNull(modelElementId, "modelElementId must not be null");
     this.name = Objects.requireNonNull(name, "name must not be null");
@@ -56,6 +81,7 @@ public final class EdgeDto {
     this.documentation =
         Objects.requireNonNull(documentation, "documentation must not be null").orElse(null);
     this.message = Objects.requireNonNull(message, "message must not be null").orElse(null);
+    this.bpmn = Objects.requireNonNull(bpmn, "bpmn must not be null").orElse(null);
   }
 
   public String getId() {
@@ -98,6 +124,10 @@ public final class EdgeDto {
     return Optional.ofNullable(message);
   }
 
+  public Optional<BpmnEdgeSummaryDto> getBpmn() {
+    return Optional.ofNullable(bpmn);
+  }
+
   @Override
   public boolean equals(Object o) {
     if (this == o) {
@@ -115,13 +145,23 @@ public final class EdgeDto {
         && sourceId.equals(that.sourceId)
         && targetId.equals(that.targetId)
         && Objects.equals(documentation, that.documentation)
-        && Objects.equals(message, that.message);
+        && Objects.equals(message, that.message)
+        && Objects.equals(bpmn, that.bpmn);
   }
 
   @Override
   public int hashCode() {
     return Objects.hash(
-        id, modelElementId, name, shapeType, modelType, sourceId, targetId, documentation, message);
+        id,
+        modelElementId,
+        name,
+        shapeType,
+        modelType,
+        sourceId,
+        targetId,
+        documentation,
+        message,
+        bpmn);
   }
 
   @Override
@@ -144,6 +184,8 @@ public final class EdgeDto {
         + Optional.ofNullable(documentation)
         + ", message="
         + Optional.ofNullable(message)
+        + ", bpmn="
+        + Optional.ofNullable(bpmn)
         + "}";
   }
 }

@@ -70,16 +70,23 @@ class SampleFixtureGeneratorTest {
     assertThat(ctx.savedAsFile.get()).isEqualTo(targetFile.toAbsolutePath().normalize().toFile());
     assertThat(ctx.savedInPlace.get()).isFalse();
 
-    // 3 diagrams created with expected types and names
-    assertThat(ctx.diagrams).hasSize(3);
+    // 5 diagrams created with expected types and names (3 UML + 2 BPMN 2.0)
+    assertThat(ctx.diagrams).hasSize(5);
     assertThat(ctx.diagramTypes)
         .containsExactly(
             IDiagramTypeConstants.DIAGRAM_TYPE_CLASS_DIAGRAM,
             IDiagramTypeConstants.DIAGRAM_TYPE_INTERACTION_DIAGRAM,
-            IDiagramTypeConstants.DIAGRAM_TYPE_USE_CASE_DIAGRAM);
+            IDiagramTypeConstants.DIAGRAM_TYPE_USE_CASE_DIAGRAM,
+            IDiagramTypeConstants.DIAGRAM_TYPE_BUSINESS_PROCESS_DIAGRAM,
+            IDiagramTypeConstants.DIAGRAM_TYPE_BUSINESS_PROCESS_DIAGRAM);
     assertThat(ctx.diagrams)
         .extracting(d -> ctx.stateOf(d).get("name"))
-        .containsExactly("Core Domain", "Order Checkout Flow", "System Use Cases");
+        .containsExactly(
+            "Core Domain",
+            "Order Checkout Flow",
+            "System Use Cases",
+            "Payment Sub-Process (BPMN)",
+            "Order Fulfillment (BPMN)");
 
     // Package hierarchy: core -> domain
     List<Object> packages = ctx.createdByType.get(IPackage.class);

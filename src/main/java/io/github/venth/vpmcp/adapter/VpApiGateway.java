@@ -24,6 +24,9 @@ import com.vp.plugin.model.ISimpleRelationship;
 import com.vp.plugin.model.IStereotype;
 import io.github.venth.vpmcp.domain.AttributeDetailsDto;
 import io.github.venth.vpmcp.domain.BoundsDto;
+import io.github.venth.vpmcp.domain.BpmnDetailsDto;
+import io.github.venth.vpmcp.domain.BpmnEdgeSummaryDto;
+import io.github.venth.vpmcp.domain.BpmnNodeSummaryDto;
 import io.github.venth.vpmcp.domain.CombinedFragmentDetailsDto;
 import io.github.venth.vpmcp.domain.DiagramGraph;
 import io.github.venth.vpmcp.domain.DiagramImageExportDto;
@@ -83,6 +86,7 @@ public final class VpApiGateway implements VpGateway {
   private final TextSanitizer textSanitizer;
   private final ModelLabelResolver modelLabelResolver;
   private final SemanticDetailExtractor semanticDetailExtractor;
+  private final BpmnDetailExtractor bpmnDetailExtractor;
   private final RepositorySearchService repositorySearchService;
   private final UseCaseFlowExtractor useCaseFlowExtractor;
   private final long maxExportImageBytes;
@@ -156,6 +160,7 @@ public final class VpApiGateway implements VpGateway {
     this.textSanitizer = Objects.requireNonNull(textSanitizer, "textSanitizer must not be null");
     this.modelLabelResolver = new ModelLabelResolver();
     this.semanticDetailExtractor = new SemanticDetailExtractor(this.textSanitizer);
+    this.bpmnDetailExtractor = new BpmnDetailExtractor(this.textSanitizer);
     this.repositorySearchService =
         new RepositorySearchService(this.textSanitizer, this.modelLabelResolver);
     this.useCaseFlowExtractor = new UseCaseFlowExtractor(this.textSanitizer);
@@ -331,6 +336,7 @@ public final class VpApiGateway implements VpGateway {
               includeScenarios ? useCaseFlowExtractor.extract(element) : Optional.empty();
           Optional<CombinedFragmentDetailsDto> combinedFragmentOpt =
               semanticDetailExtractor.extractCombinedFragmentDetails(element);
+          Optional<BpmnDetailsDto> bpmnOpt = bpmnDetailExtractor.extractDetails(element);
 
           return Optional.of(
               new ElementDetailsDto(
@@ -356,7 +362,8 @@ public final class VpApiGateway implements VpGateway {
                   attributeOpt,
                   messageOpt,
                   useCaseOpt,
-                  combinedFragmentOpt));
+                  combinedFragmentOpt,
+                  bpmnOpt));
         });
   }
 
@@ -636,6 +643,7 @@ public final class VpApiGateway implements VpGateway {
     Optional<String> operator = extractInteractionOperator(model);
     Optional<String> guard = extractInteractionGuard(model);
     List<String> subDiagramIds = extractSubDiagramIds(model);
+    Optional<BpmnNodeSummaryDto> bpmnSummary = bpmnDetailExtractor.extractNodeSummary(model, shape);
 
     return new NodeDto(
         id,
@@ -650,7 +658,8 @@ public final class VpApiGateway implements VpGateway {
         operator,
         guard,
         classifierId,
-        subDiagramIds);
+        subDiagramIds,
+        bpmnSummary);
   }
 
   private Optional<String> extractInteractionOperator(IModelElement model) {
@@ -704,6 +713,8 @@ public final class VpApiGateway implements VpGateway {
               : Optional.empty();
       Optional<MessageDetailsDto> messageDetails =
           model != null ? semanticDetailExtractor.extractMessageDetails(model) : Optional.empty();
+      Optional<BpmnEdgeSummaryDto> bpmnSummary =
+          model != null ? bpmnDetailExtractor.extractEdgeSummary(model) : Optional.empty();
 
       Point firstPoint = extractFirstPoint(connector);
       int sortY = firstPoint != null ? firstPoint.y : Integer.MAX_VALUE;
@@ -720,7 +731,8 @@ public final class VpApiGateway implements VpGateway {
                   sourceId,
                   targetId,
                   documentation,
-                  messageDetails),
+                  messageDetails,
+                  bpmnSummary),
               sortY,
               sortX));
     }

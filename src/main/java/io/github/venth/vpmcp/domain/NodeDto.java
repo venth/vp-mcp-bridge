@@ -19,6 +19,7 @@ public final class NodeDto {
   private final String guard;
   private final String classifierId;
   private final List<String> subDiagramIds;
+  private final BpmnNodeSummaryDto bpmn;
 
   public NodeDto(
       String id,
@@ -115,6 +116,38 @@ public final class NodeDto {
       Optional<String> guard,
       Optional<String> classifierId,
       List<String> subDiagramIds) {
+    this(
+        id,
+        modelElementId,
+        name,
+        shapeType,
+        modelType,
+        parentId,
+        stereotypes,
+        documentation,
+        bounds,
+        operator,
+        guard,
+        classifierId,
+        subDiagramIds,
+        Optional.empty());
+  }
+
+  public NodeDto(
+      String id,
+      String modelElementId,
+      String name,
+      String shapeType,
+      String modelType,
+      String parentId,
+      List<String> stereotypes,
+      Optional<String> documentation,
+      Optional<BoundsDto> bounds,
+      Optional<String> operator,
+      Optional<String> guard,
+      Optional<String> classifierId,
+      List<String> subDiagramIds,
+      Optional<BpmnNodeSummaryDto> bpmn) {
     this.id = Objects.requireNonNull(id, "id must not be null");
     this.modelElementId = Objects.requireNonNull(modelElementId, "modelElementId must not be null");
     this.name = Objects.requireNonNull(name, "name must not be null");
@@ -132,6 +165,7 @@ public final class NodeDto {
     List<String> safeSubDiagramIds =
         Objects.requireNonNull(subDiagramIds, "subDiagramIds must not be null");
     this.subDiagramIds = safeSubDiagramIds.isEmpty() ? null : List.copyOf(safeSubDiagramIds);
+    this.bpmn = Objects.requireNonNull(bpmn, "bpmn must not be null").orElse(null);
   }
 
   private static String normalizeOptionalNonEmpty(Optional<String> value, String fieldName) {
@@ -191,6 +225,10 @@ public final class NodeDto {
     return subDiagramIds != null ? subDiagramIds : List.of();
   }
 
+  public Optional<BpmnNodeSummaryDto> getBpmn() {
+    return Optional.ofNullable(bpmn);
+  }
+
   @Override
   public boolean equals(Object o) {
     if (this == o) {
@@ -212,7 +250,8 @@ public final class NodeDto {
         && Objects.equals(operator, that.operator)
         && Objects.equals(guard, that.guard)
         && Objects.equals(classifierId, that.classifierId)
-        && Objects.equals(subDiagramIds, that.subDiagramIds);
+        && Objects.equals(subDiagramIds, that.subDiagramIds)
+        && Objects.equals(bpmn, that.bpmn);
   }
 
   @Override
@@ -230,7 +269,8 @@ public final class NodeDto {
         operator,
         guard,
         classifierId,
-        subDiagramIds);
+        subDiagramIds,
+        bpmn);
   }
 
   @Override
@@ -261,6 +301,8 @@ public final class NodeDto {
         + Optional.ofNullable(classifierId)
         + ", subDiagramIds="
         + getSubDiagramIds()
+        + ", bpmn="
+        + Optional.ofNullable(bpmn)
         + "}";
   }
 }

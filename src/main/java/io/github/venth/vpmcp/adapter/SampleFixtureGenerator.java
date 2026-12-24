@@ -8,12 +8,39 @@ import com.vp.plugin.diagram.IDiagramTypeConstants;
 import com.vp.plugin.diagram.IDiagramUIModel;
 import com.vp.plugin.diagram.IInteractionDiagramUIModel;
 import com.vp.plugin.diagram.IShapeUIModel;
+import com.vp.plugin.diagram.shape.IBPSubProcessUIModel;
 import com.vp.plugin.model.IActionTypeCall;
 import com.vp.plugin.model.IActionTypeReturn;
 import com.vp.plugin.model.IActionTypeSend;
 import com.vp.plugin.model.IActor;
 import com.vp.plugin.model.IAssociation;
 import com.vp.plugin.model.IAttribute;
+import com.vp.plugin.model.IBPAdHocSubProcess;
+import com.vp.plugin.model.IBPCallActivity;
+import com.vp.plugin.model.IBPEmbeddedSubProcess;
+import com.vp.plugin.model.IBPEndEvent;
+import com.vp.plugin.model.IBPGateway;
+import com.vp.plugin.model.IBPGatewayAND;
+import com.vp.plugin.model.IBPGatewayDataBasedXOR;
+import com.vp.plugin.model.IBPIntermediateEvent;
+import com.vp.plugin.model.IBPLane;
+import com.vp.plugin.model.IBPLoopMultiInstance;
+import com.vp.plugin.model.IBPLoopStandard;
+import com.vp.plugin.model.IBPMIOrderingParallel;
+import com.vp.plugin.model.IBPManualTask;
+import com.vp.plugin.model.IBPMessage;
+import com.vp.plugin.model.IBPMessageFlow;
+import com.vp.plugin.model.IBPMessageTrigger;
+import com.vp.plugin.model.IBPPool;
+import com.vp.plugin.model.IBPRuleTrigger;
+import com.vp.plugin.model.IBPSequenceFlow;
+import com.vp.plugin.model.IBPServiceTask;
+import com.vp.plugin.model.IBPStartEvent;
+import com.vp.plugin.model.IBPSubProcess;
+import com.vp.plugin.model.IBPTask;
+import com.vp.plugin.model.IBPTerminateResult;
+import com.vp.plugin.model.IBPTimerTrigger;
+import com.vp.plugin.model.IBPUserTask;
 import com.vp.plugin.model.IClass;
 import com.vp.plugin.model.ICombinedFragment;
 import com.vp.plugin.model.IEndRelationship;
@@ -398,6 +425,275 @@ public final class SampleFixtureGenerator {
     attachEndpoints(ucAssoc, customerActor, placeOrderUseCase);
     diagramManager.createConnector(
         useCaseDiagram, ucAssoc, customerUcShape, placeOrderUcShape, null);
+
+    // Diagrams 4 & 5: BPMN 2.0 "Order Fulfillment (BPMN)" and linked "Payment Sub-Process (BPMN)"
+    populateBpmnOrderFulfillmentFixture(diagramManager, factory);
+  }
+
+  private void populateBpmnOrderFulfillmentFixture(
+      DiagramManager diagramManager, FixtureElementFactory factory) {
+    // Sub-diagram linked to collapsed SubProcess "Process Payment"
+    IDiagramUIModel paymentSubDiagram =
+        diagramManager.createDiagram(IDiagramTypeConstants.DIAGRAM_TYPE_BUSINESS_PROCESS_DIAGRAM);
+    paymentSubDiagram.setName("Payment Sub-Process (BPMN)");
+
+    IBPStartEvent payStart = factory.createBPStartEvent();
+    payStart.setName("Payment Requested");
+    IBPTask chargeCard = factory.createBPTask();
+    chargeCard.setName("Charge Card");
+    chargeCard.setTaskType(factory.createBPServiceTask());
+    IBPEndEvent payEnd = factory.createBPEndEvent();
+    payEnd.setName("Payment Settled");
+
+    IDiagramElement payStartShape =
+        createShape(diagramManager, paymentSubDiagram, payStart, 60, 120, 36, 36);
+    IDiagramElement chargeCardShape =
+        createShape(diagramManager, paymentSubDiagram, chargeCard, 180, 108, 130, 60);
+    IDiagramElement payEndShape =
+        createShape(diagramManager, paymentSubDiagram, payEnd, 390, 120, 36, 36);
+
+    IBPSequenceFlow payFlow1 = factory.createBPSequenceFlow();
+    attachEndpoints(payFlow1, payStart, chargeCard);
+    diagramManager.createConnector(
+        paymentSubDiagram, payFlow1, payStartShape, chargeCardShape, null);
+
+    IBPSequenceFlow payFlow2 = factory.createBPSequenceFlow();
+    attachEndpoints(payFlow2, chargeCard, payEnd);
+    diagramManager.createConnector(paymentSubDiagram, payFlow2, chargeCardShape, payEndShape, null);
+
+    // Main BPMN 2.0 reference diagram
+    IDiagramUIModel bpmnDiagram =
+        diagramManager.createDiagram(IDiagramTypeConstants.DIAGRAM_TYPE_BUSINESS_PROCESS_DIAGRAM);
+    bpmnDiagram.setName("Order Fulfillment (BPMN)");
+
+    // 1. Pools & Nested Lanes
+    IBPPool customerPool = factory.createBPPool();
+    customerPool.setName("Customer");
+    customerPool.setBlackBox(true);
+    IDiagramElement customerPoolShape =
+        createShape(diagramManager, bpmnDiagram, customerPool, 40, 30, 1180, 90);
+
+    IBPPool orderPool = factory.createBPPool();
+    orderPool.setName("Order Fulfillment");
+    orderPool.setBlackBox(false);
+    IDiagramElement orderPoolShape =
+        createShape(diagramManager, bpmnDiagram, orderPool, 40, 160, 1180, 620);
+
+    IBPLane operationsLane = factory.createBPLane();
+    operationsLane.setName("Operations");
+    orderPool.addBPLane(operationsLane);
+    IDiagramElement operationsLaneShape =
+        createChildShape(
+            diagramManager, bpmnDiagram, orderPoolShape, operationsLane, 70, 160, 1150, 400);
+
+    IBPLane warehouseLane = factory.createBPLane();
+    warehouseLane.setName("Warehouse");
+    operationsLane.addBPLane(warehouseLane);
+    IDiagramElement warehouseLaneShape =
+        createChildShape(
+            diagramManager, bpmnDiagram, operationsLaneShape, warehouseLane, 100, 360, 1120, 200);
+
+    IBPLane financeLane = factory.createBPLane();
+    financeLane.setName("Finance");
+    orderPool.addBPLane(financeLane);
+    IDiagramElement financeLaneShape =
+        createChildShape(
+            diagramManager, bpmnDiagram, orderPoolShape, financeLane, 70, 560, 1150, 220);
+
+    // 2. Events in Operations
+    IBPStartEvent orderReceived = factory.createBPStartEvent();
+    orderReceived.setName("Order Received");
+    orderReceived.setTrigger(factory.createBPMessageTrigger());
+    operationsLane.addBPStartEvent(orderReceived);
+    IDiagramElement orderReceivedShape =
+        createChildShape(
+            diagramManager, bpmnDiagram, operationsLaneShape, orderReceived, 140, 230, 36, 36);
+
+    IBPEndEvent orderAborted = factory.createBPEndEvent();
+    orderAborted.setName("Order Aborted");
+    orderAborted.setResult(factory.createBPTerminateResult());
+    operationsLane.addBPEndEvent(orderAborted);
+    IDiagramElement orderAbortedShape =
+        createChildShape(
+            diagramManager, bpmnDiagram, operationsLaneShape, orderAborted, 1080, 230, 36, 36);
+
+    // 3. Tasks in Operations
+    IBPTask validateOrder = factory.createBPTask();
+    validateOrder.setName("Validate Order");
+    validateOrder.setTaskType(factory.createBPServiceTask());
+    IBPLoopMultiInstance parallelLoop = factory.createBPLoopMultiInstance();
+    parallelLoop.setOrdering(factory.createBPMIOrderingParallel());
+    validateOrder.setLoopType(parallelLoop);
+    operationsLane.addBPTask(validateOrder);
+    IDiagramElement validateOrderShape =
+        createChildShape(
+            diagramManager, bpmnDiagram, operationsLaneShape, validateOrder, 240, 218, 130, 60);
+
+    IBPTask approveManually = factory.createBPTask();
+    approveManually.setName("Approve Manually");
+    approveManually.setTaskType(factory.createBPUserTask());
+    approveManually.setLoopType(factory.createBPLoopStandard());
+    operationsLane.addBPTask(approveManually);
+    IDiagramElement approveManuallyShape =
+        createChildShape(
+            diagramManager, bpmnDiagram, operationsLaneShape, approveManually, 640, 218, 140, 60);
+
+    // Boundary Event (non-interrupting Timer) attached to "Approve Manually"
+    IBPIntermediateEvent slaTimeout = factory.createBPIntermediateEvent();
+    slaTimeout.setName("SLA Timeout");
+    IBPTimerTrigger slaTimerTrigger = factory.createBPTimerTrigger();
+    slaTimerTrigger.setInterrupting(false);
+    slaTimerTrigger.setCancelActivity(false);
+    slaTimeout.setTrigger(slaTimerTrigger);
+    slaTimeout.setTarget(approveManually);
+    approveManually.addBPIntermediateEvent(slaTimeout);
+    IDiagramElement slaTimeoutShape =
+        createChildShape(
+            diagramManager, bpmnDiagram, approveManuallyShape, slaTimeout, 740, 260, 36, 36);
+
+    // 4. Gateways
+    IBPGateway inStockGateway = factory.createBPGateway();
+    inStockGateway.setName("In Stock?");
+    inStockGateway.setGatewayType(factory.createBPGatewayDataBasedXOR());
+    inStockGateway.setGatewayDirection(IBPGateway.GATEWAY_DIRECTION_DIVERGING);
+    operationsLane.addBPGateway(inStockGateway);
+    IDiagramElement inStockGatewayShape =
+        createChildShape(
+            diagramManager, bpmnDiagram, operationsLaneShape, inStockGateway, 460, 224, 48, 48);
+
+    IBPGateway splitFulfillment = factory.createBPGateway();
+    splitFulfillment.setName("Split Fulfillment");
+    splitFulfillment.setGatewayType(factory.createBPGatewayAND());
+    splitFulfillment.setGatewayDirection(IBPGateway.GATEWAY_DIRECTION_DIVERGING);
+    warehouseLane.addBPGateway(splitFulfillment);
+    IDiagramElement splitFulfillmentShape =
+        createChildShape(
+            diagramManager, bpmnDiagram, warehouseLaneShape, splitFulfillment, 240, 430, 48, 48);
+
+    // 5. Warehouse SubProcess (expanded) + nested Task + Conditional Event + End Event
+    IBPSubProcess fulfillItems = factory.createBPSubProcess();
+    fulfillItems.setName("Fulfill Items");
+    fulfillItems.setSubProcessType(factory.createBPEmbeddedSubProcess());
+    warehouseLane.addBPSubProcess(fulfillItems);
+    IDiagramElement fulfillItemsShape =
+        createChildShape(
+            diagramManager, bpmnDiagram, warehouseLaneShape, fulfillItems, 420, 390, 260, 140);
+    if (fulfillItemsShape instanceof IBPSubProcessUIModel) {
+      ((IBPSubProcessUIModel) fulfillItemsShape).setExpanded(true);
+    }
+
+    IBPTask packParcel = factory.createBPTask();
+    packParcel.setName("Pack Parcel");
+    fulfillItems.addBPTask(packParcel);
+    createChildShape(diagramManager, bpmnDiagram, fulfillItemsShape, packParcel, 480, 430, 130, 60);
+
+    IBPIntermediateEvent stockReplenished = factory.createBPIntermediateEvent();
+    stockReplenished.setName("Stock Replenished");
+    stockReplenished.setTrigger(factory.createBPRuleTrigger());
+    warehouseLane.addBPIntermediateEvent(stockReplenished);
+    createChildShape(
+        diagramManager, bpmnDiagram, warehouseLaneShape, stockReplenished, 780, 442, 36, 36);
+
+    IBPEndEvent orderCompleted = factory.createBPEndEvent();
+    orderCompleted.setName("Order Completed");
+    warehouseLane.addBPEndEvent(orderCompleted);
+    IDiagramElement orderCompletedShape =
+        createChildShape(
+            diagramManager, bpmnDiagram, warehouseLaneShape, orderCompleted, 1080, 442, 36, 36);
+
+    // 6. Finance Lane: Collapsed Ad-Hoc SubProcess + Compensation Task + CallActivity
+    IBPSubProcess processPayment = factory.createBPSubProcess();
+    processPayment.setName("Process Payment");
+    processPayment.setSubProcessType(factory.createBPEmbeddedSubProcess());
+    processPayment.setAdHocSubProcess(factory.createBPAdHocSubProcess());
+    processPayment.addSubDiagram(paymentSubDiagram);
+    financeLane.addBPSubProcess(processPayment);
+    IDiagramElement processPaymentShape =
+        createChildShape(
+            diagramManager, bpmnDiagram, financeLaneShape, processPayment, 240, 630, 160, 80);
+    if (processPaymentShape instanceof IBPSubProcessUIModel) {
+      ((IBPSubProcessUIModel) processPaymentShape).setExpanded(false);
+    }
+
+    IBPTask refundPayment = factory.createBPTask();
+    refundPayment.setName("Refund Payment");
+    refundPayment.setTaskType(factory.createBPManualTask());
+    refundPayment.setCompensation(true);
+    financeLane.addBPTask(refundPayment);
+    createChildShape(
+        diagramManager, bpmnDiagram, financeLaneShape, refundPayment, 480, 640, 140, 60);
+
+    IBPCallActivity runAudit = factory.createBPCallActivity();
+    runAudit.setName("Run External Audit");
+    runAudit.setCalledElement(processPayment);
+    financeLane.addBPCallActivity(runAudit);
+    createChildShape(diagramManager, bpmnDiagram, financeLaneShape, runAudit, 700, 640, 160, 60);
+
+    // 7. Sequence Flows & Message Flow
+    IBPSequenceFlow startToValidate = factory.createBPSequenceFlow();
+    attachEndpoints(startToValidate, orderReceived, validateOrder);
+    diagramManager.createConnector(
+        bpmnDiagram, startToValidate, orderReceivedShape, validateOrderShape, null);
+
+    IBPSequenceFlow validateToGateway = factory.createBPSequenceFlow();
+    attachEndpoints(validateToGateway, validateOrder, inStockGateway);
+    diagramManager.createConnector(
+        bpmnDiagram, validateToGateway, validateOrderShape, inStockGatewayShape, null);
+
+    IBPSequenceFlow inStockExprFlow = factory.createBPSequenceFlow();
+    inStockExprFlow.setName("in stock");
+    inStockExprFlow.setConditionType(IBPSequenceFlow.CONDITION_TYPE_EXPRESSION);
+    inStockExprFlow.setConditionExpression("inStock == true");
+    attachEndpoints(inStockExprFlow, inStockGateway, fulfillItems);
+    diagramManager.createConnector(
+        bpmnDiagram, inStockExprFlow, inStockGatewayShape, fulfillItemsShape, null);
+
+    IBPSequenceFlow defaultManualFlow = factory.createBPSequenceFlow();
+    defaultManualFlow.setName("needs review");
+    defaultManualFlow.setConditionType(IBPSequenceFlow.CONDITION_TYPE_DEFAULT);
+    attachEndpoints(defaultManualFlow, inStockGateway, approveManually);
+    diagramManager.createConnector(
+        bpmnDiagram, defaultManualFlow, inStockGatewayShape, approveManuallyShape, null);
+
+    IBPSequenceFlow timeoutToAbort = factory.createBPSequenceFlow();
+    attachEndpoints(timeoutToAbort, slaTimeout, orderAborted);
+    diagramManager.createConnector(
+        bpmnDiagram, timeoutToAbort, slaTimeoutShape, orderAbortedShape, null);
+
+    IBPSequenceFlow splitToFulfill = factory.createBPSequenceFlow();
+    attachEndpoints(splitToFulfill, splitFulfillment, fulfillItems);
+    diagramManager.createConnector(
+        bpmnDiagram, splitToFulfill, splitFulfillmentShape, fulfillItemsShape, null);
+
+    IBPSequenceFlow fulfillToComplete = factory.createBPSequenceFlow();
+    attachEndpoints(fulfillToComplete, fulfillItems, orderCompleted);
+    diagramManager.createConnector(
+        bpmnDiagram, fulfillToComplete, fulfillItemsShape, orderCompletedShape, null);
+
+    IBPMessage orderRequestMsg = factory.createBPMessage();
+    orderRequestMsg.setName("Order Request");
+    IBPMessageFlow customerMessageFlow = factory.createBPMessageFlow();
+    customerMessageFlow.setName("Submit Order");
+    customerMessageFlow.setMessage(orderRequestMsg);
+    attachEndpoints(customerMessageFlow, customerPool, orderReceived);
+    diagramManager.createConnector(
+        bpmnDiagram, customerMessageFlow, customerPoolShape, orderReceivedShape, null);
+  }
+
+  private static IDiagramElement createChildShape(
+      DiagramManager diagramManager,
+      IDiagramUIModel diagram,
+      IDiagramElement parentShape,
+      IModelElement model,
+      int x,
+      int y,
+      int width,
+      int height) {
+    IDiagramElement shape = createShape(diagramManager, diagram, model, x, y, width, height);
+    if (parentShape != null && shape instanceof IShapeUIModel) {
+      parentShape.addChild((IShapeUIModel) shape);
+    }
+    return shape;
   }
 
   private static IParameter createParameter(
@@ -615,6 +911,136 @@ public final class SampleFixtureGenerator {
       public IFlowOfEventItem createFlowOfEventItem() {
         return delegate.createFlowOfEventItem();
       }
+
+      @Override
+      public IBPPool createBPPool() {
+        return delegate.createBPPool();
+      }
+
+      @Override
+      public IBPLane createBPLane() {
+        return delegate.createBPLane();
+      }
+
+      @Override
+      public IBPTask createBPTask() {
+        return delegate.createBPTask();
+      }
+
+      @Override
+      public IBPServiceTask createBPServiceTask() {
+        return delegate.createBPServiceTask();
+      }
+
+      @Override
+      public IBPUserTask createBPUserTask() {
+        return delegate.createBPUserTask();
+      }
+
+      @Override
+      public IBPManualTask createBPManualTask() {
+        return delegate.createBPManualTask();
+      }
+
+      @Override
+      public IBPLoopStandard createBPLoopStandard() {
+        return delegate.createBPLoopStandard();
+      }
+
+      @Override
+      public IBPLoopMultiInstance createBPLoopMultiInstance() {
+        return delegate.createBPLoopMultiInstance();
+      }
+
+      @Override
+      public IBPMIOrderingParallel createBPMIOrderingParallel() {
+        return delegate.createBPMIOrderingParallel();
+      }
+
+      @Override
+      public IBPSubProcess createBPSubProcess() {
+        return delegate.createBPSubProcess();
+      }
+
+      @Override
+      public IBPEmbeddedSubProcess createBPEmbeddedSubProcess() {
+        return delegate.createBPEmbeddedSubProcess();
+      }
+
+      @Override
+      public IBPAdHocSubProcess createBPAdHocSubProcess() {
+        return delegate.createBPAdHocSubProcess();
+      }
+
+      @Override
+      public IBPCallActivity createBPCallActivity() {
+        return delegate.createBPCallActivity();
+      }
+
+      @Override
+      public IBPStartEvent createBPStartEvent() {
+        return delegate.createBPStartEvent();
+      }
+
+      @Override
+      public IBPIntermediateEvent createBPIntermediateEvent() {
+        return delegate.createBPIntermediateEvent();
+      }
+
+      @Override
+      public IBPEndEvent createBPEndEvent() {
+        return delegate.createBPEndEvent();
+      }
+
+      @Override
+      public IBPMessageTrigger createBPMessageTrigger() {
+        return delegate.createBPMessageTrigger();
+      }
+
+      @Override
+      public IBPTimerTrigger createBPTimerTrigger() {
+        return delegate.createBPTimerTrigger();
+      }
+
+      @Override
+      public IBPRuleTrigger createBPRuleTrigger() {
+        return delegate.createBPRuleTrigger();
+      }
+
+      @Override
+      public IBPTerminateResult createBPTerminateResult() {
+        return delegate.createBPTerminateResult();
+      }
+
+      @Override
+      public IBPGateway createBPGateway() {
+        return delegate.createBPGateway();
+      }
+
+      @Override
+      public IBPGatewayDataBasedXOR createBPGatewayDataBasedXOR() {
+        return delegate.createBPGatewayDataBasedXOR();
+      }
+
+      @Override
+      public IBPGatewayAND createBPGatewayAND() {
+        return delegate.createBPGatewayAND();
+      }
+
+      @Override
+      public IBPSequenceFlow createBPSequenceFlow() {
+        return delegate.createBPSequenceFlow();
+      }
+
+      @Override
+      public IBPMessageFlow createBPMessageFlow() {
+        return delegate.createBPMessageFlow();
+      }
+
+      @Override
+      public IBPMessage createBPMessage() {
+        return delegate.createBPMessage();
+      }
     };
   }
 
@@ -668,5 +1094,57 @@ public final class SampleFixtureGenerator {
     IFlowOfEventItemContainer createFlowOfEventItemContainer();
 
     IFlowOfEventItem createFlowOfEventItem();
+
+    IBPPool createBPPool();
+
+    IBPLane createBPLane();
+
+    IBPTask createBPTask();
+
+    IBPServiceTask createBPServiceTask();
+
+    IBPUserTask createBPUserTask();
+
+    IBPManualTask createBPManualTask();
+
+    IBPLoopStandard createBPLoopStandard();
+
+    IBPLoopMultiInstance createBPLoopMultiInstance();
+
+    IBPMIOrderingParallel createBPMIOrderingParallel();
+
+    IBPSubProcess createBPSubProcess();
+
+    IBPEmbeddedSubProcess createBPEmbeddedSubProcess();
+
+    IBPAdHocSubProcess createBPAdHocSubProcess();
+
+    IBPCallActivity createBPCallActivity();
+
+    IBPStartEvent createBPStartEvent();
+
+    IBPIntermediateEvent createBPIntermediateEvent();
+
+    IBPEndEvent createBPEndEvent();
+
+    IBPMessageTrigger createBPMessageTrigger();
+
+    IBPTimerTrigger createBPTimerTrigger();
+
+    IBPRuleTrigger createBPRuleTrigger();
+
+    IBPTerminateResult createBPTerminateResult();
+
+    IBPGateway createBPGateway();
+
+    IBPGatewayDataBasedXOR createBPGatewayDataBasedXOR();
+
+    IBPGatewayAND createBPGatewayAND();
+
+    IBPSequenceFlow createBPSequenceFlow();
+
+    IBPMessageFlow createBPMessageFlow();
+
+    IBPMessage createBPMessage();
   }
 }
