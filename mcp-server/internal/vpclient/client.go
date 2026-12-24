@@ -31,9 +31,15 @@ const (
 
 // APIError represents a non-2xx HTTP response returned by the Visual Paradigm plugin.
 type APIError struct {
-	StatusCode int
-	ErrorLabel string
-	Message    string
+	StatusCode       int
+	ErrorLabel       string
+	Message          string
+	Code             string
+	FailedStepIndex  *int
+	Op               string
+	DryRun           *bool
+	RolledBack       *bool
+	RollbackWarnings []string
 }
 
 func (e *APIError) Error() string {
@@ -41,10 +47,30 @@ func (e *APIError) Error() string {
 	if label == "" {
 		label = http.StatusText(e.StatusCode)
 	}
-	if e.Message != "" {
-		return fmt.Sprintf("vp-mcp-bridge HTTP %d %s: %s", e.StatusCode, label, e.Message)
+	var meta []string
+	if e.FailedStepIndex != nil {
+		meta = append(meta, fmt.Sprintf("step_index=%d", *e.FailedStepIndex))
 	}
-	return fmt.Sprintf("vp-mcp-bridge HTTP %d %s", e.StatusCode, label)
+	if e.Op != "" {
+		meta = append(meta, "op="+e.Op)
+	}
+	if e.Code != "" {
+		meta = append(meta, "code="+e.Code)
+	}
+	if e.RolledBack != nil {
+		meta = append(meta, fmt.Sprintf("rolled_back=%t", *e.RolledBack))
+	}
+	if len(e.RollbackWarnings) > 0 {
+		meta = append(meta, "rollback_warnings=["+strings.Join(e.RollbackWarnings, "; ")+"]")
+	}
+	metaSuffix := ""
+	if len(meta) > 0 {
+		metaSuffix = " (" + strings.Join(meta, ", ") + ")"
+	}
+	if e.Message != "" {
+		return fmt.Sprintf("vp-mcp-bridge HTTP %d %s%s: %s", e.StatusCode, label, metaSuffix, e.Message)
+	}
+	return fmt.Sprintf("vp-mcp-bridge HTTP %d %s%s", e.StatusCode, label, metaSuffix)
 }
 
 // UnavailableError indicates that the Visual Paradigm bridge plugin could not be reached.
@@ -608,6 +634,21 @@ func (c *Client) DeleteTraceabilityLink(ctx context.Context, req DeleteTraceabil
 	return &out, nil
 }
 
+// BatchMutate calls POST /batch to validate and atomically execute a batch of constructive mutations.
+func (c *Client) BatchMutate(ctx context.Context, req BatchMutateRequest) (*BatchMutateResult, error) {
+	var out BatchMutateResult
+	if err := c.doJSON(ctx, http.MethodPost, "/batch", nil, req, &out); err != nil {
+		return nil, err
+	}
+	if out.Aliases == nil {
+		out.Aliases = map[string]string{}
+	}
+	if out.Results == nil {
+		out.Results = []BatchOperationResult{}
+	}
+	return &out, nil
+}
+
 func normalizePackageNodes(nodes []PackageNode) {
 	for i := range nodes {
 		if nodes[i].Children == nil {
@@ -696,11 +737,17 @@ func (c *Client) doJSONWithLimit(ctx context.Context, method, path string, query
 func decodeAPIError(resp *http.Response) error {
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBodyBytes))
 	var payload errorPayload
-	if err := json.Unmarshal(body, &payload); err == nil && (payload.Message != "" || payload.Error != "") {
+	if err := json.Unmarshal(body, &payload); err == nil && (payload.Message != "" || payload.Error != "" || payload.Code != "") {
 		return &APIError{
-			StatusCode: resp.StatusCode,
-			ErrorLabel: payload.Error,
-			Message:    payload.Message,
+			StatusCode:       resp.StatusCode,
+			ErrorLabel:       payload.Error,
+			Message:          payload.Message,
+			Code:             payload.Code,
+			FailedStepIndex:  payload.FailedStepIndex,
+			Op:               payload.Op,
+			DryRun:           payload.DryRun,
+			RolledBack:       payload.RolledBack,
+			RollbackWarnings: payload.RollbackWarnings,
 		}
 	}
 	return &APIError{
