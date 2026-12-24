@@ -24,22 +24,52 @@ import com.vp.plugin.model.IAssociation;
 import com.vp.plugin.model.IAttribute;
 import com.vp.plugin.model.IBPAdHocSubProcess;
 import com.vp.plugin.model.IBPBusinessRuleTask;
+import com.vp.plugin.model.IBPCallActivity;
+import com.vp.plugin.model.IBPCancelResult;
+import com.vp.plugin.model.IBPCancelTrigger;
+import com.vp.plugin.model.IBPCompensationResult;
+import com.vp.plugin.model.IBPCompensationTrigger;
 import com.vp.plugin.model.IBPEmbeddedSubProcess;
+import com.vp.plugin.model.IBPEndEvent;
+import com.vp.plugin.model.IBPErrorResult;
+import com.vp.plugin.model.IBPErrorTrigger;
+import com.vp.plugin.model.IBPEscalationResult;
+import com.vp.plugin.model.IBPEscalationTrigger;
+import com.vp.plugin.model.IBPGateway;
+import com.vp.plugin.model.IBPGatewayAND;
+import com.vp.plugin.model.IBPGatewayComplex;
+import com.vp.plugin.model.IBPGatewayDataBasedXOR;
+import com.vp.plugin.model.IBPGatewayEventBasedXOR;
+import com.vp.plugin.model.IBPGatewayOR;
 import com.vp.plugin.model.IBPIndependentSubProcess;
+import com.vp.plugin.model.IBPIntermediateEvent;
 import com.vp.plugin.model.IBPLane;
+import com.vp.plugin.model.IBPLinkResult;
+import com.vp.plugin.model.IBPLinkTrigger;
 import com.vp.plugin.model.IBPLoopMultiInstance;
 import com.vp.plugin.model.IBPLoopStandard;
 import com.vp.plugin.model.IBPMIOrderingParallel;
 import com.vp.plugin.model.IBPMIOrderingSequential;
 import com.vp.plugin.model.IBPManualTask;
+import com.vp.plugin.model.IBPMessageResult;
+import com.vp.plugin.model.IBPMessageTrigger;
+import com.vp.plugin.model.IBPMultipleResult;
+import com.vp.plugin.model.IBPMultipleTrigger;
+import com.vp.plugin.model.IBPParallelMultipleTrigger;
 import com.vp.plugin.model.IBPPool;
 import com.vp.plugin.model.IBPReceiveTask;
 import com.vp.plugin.model.IBPReferenceSubProcess;
+import com.vp.plugin.model.IBPRuleTrigger;
 import com.vp.plugin.model.IBPScriptTask;
 import com.vp.plugin.model.IBPSendTask;
 import com.vp.plugin.model.IBPServiceTask;
+import com.vp.plugin.model.IBPSignalResult;
+import com.vp.plugin.model.IBPSignalTrigger;
+import com.vp.plugin.model.IBPStartEvent;
 import com.vp.plugin.model.IBPSubProcess;
 import com.vp.plugin.model.IBPTask;
+import com.vp.plugin.model.IBPTerminateResult;
+import com.vp.plugin.model.IBPTimerTrigger;
 import com.vp.plugin.model.IBPTransaction;
 import com.vp.plugin.model.IBPUserTask;
 import com.vp.plugin.model.IClass;
@@ -154,7 +184,11 @@ public final class VpWriteApiGateway implements VpWriteGateway {
           "BPPool",
           "BPLane",
           "BPTask",
-          "BPSubProcess");
+          "BPSubProcess",
+          "BPStartEvent",
+          "BPIntermediateEvent",
+          "BPEndEvent",
+          "BPGateway");
 
   private static final Set<String> ALLOWED_RELATIONSHIP_TYPES =
       Set.of("Association", "Dependency", "Generalization", "Realization", "Usage", "Message");
@@ -277,6 +311,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
               resolveParameterTypeElements(project, request.getOperation());
           IModelElement resolvedBaseClassifier =
               resolveOptionalBaseClassifier(project, request.getBaseClassifierId());
+          IModelElement resolvedAttachedHost =
+              resolveOptionalAttachedHost(project, request.getBpmn());
 
           ModelElementFactory factory =
               needsFactoryForUpdate(request) ? requireModelElementFactory() : null;
@@ -347,7 +383,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                       resolvedBaseClassifier);
                 }
                 if (request.getBpmn() != null) {
-                  applyBpmnSpec(element, request.getBpmn(), factory);
+                  applyBpmnSpec(element, request.getBpmn(), factory, resolvedAttachedHost);
                 }
                 return buildElementDetails(element, true);
               });
@@ -384,9 +420,22 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     boolean requiresUmlTypedParent =
         "Attribute".equals(normalizedType) || "Operation".equals(normalizedType);
     boolean isBpmnLane = "BPLane".equals(normalizedType);
-    boolean isBpmnActivity =
-        "BPTask".equals(normalizedType) || "BPSubProcess".equals(normalizedType);
+    boolean isBpmnFlowNode =
+        "BPTask".equals(normalizedType)
+            || "BPSubProcess".equals(normalizedType)
+            || "BPStartEvent".equals(normalizedType)
+            || "BPIntermediateEvent".equals(normalizedType)
+            || "BPEndEvent".equals(normalizedType)
+            || "BPGateway".equals(normalizedType);
     String parentId = normalizeOptionalId(request.getParentId(), "parentId");
+    String attachedToId = request.getBpmn() != null ? request.getBpmn().getAttachedToId() : null;
+    if ("BPIntermediateEvent".equals(normalizedType)
+        && parentId != null
+        && attachedToId != null
+        && !parentId.equals(attachedToId)) {
+      throw new VpValidationException(
+          "parentId and bpmn.attachedToId must not specify different elements");
+    }
     if ((requiresUmlTypedParent || isBpmnLane) && parentId == null) {
       throw new VpValidationException("parentId is required for " + normalizedType);
     }
@@ -394,8 +443,10 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     return edtExecutor.supply(
         () -> {
           IProject project = requireActiveProject();
+          IModelElement resolvedAttachedHost =
+              resolveOptionalAttachedHost(project, request.getBpmn());
           IModelElement parent = null;
-          if (parentId != null) {
+          if (parentId != null && resolvedAttachedHost == null) {
             parent = findModelElementById(project, parentId);
             if (parent == null) {
               throw new VpNotFoundException("Parent element not found: " + parentId);
@@ -415,7 +466,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                     "BPLane parent must be a BPPool or BPLane, got: "
                         + sanitizePlain(parent.getModelType()));
               }
-            } else if (isBpmnActivity) {
+            } else if (isBpmnFlowNode) {
               if (!(parent instanceof IBPPool)
                   && !(parent instanceof IBPLane)
                   && !(parent instanceof IBPSubProcess)
@@ -460,7 +511,9 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                     created.addStereotype(stereotype);
                   }
                 }
-                if (resolvedParent != null) {
+                if (resolvedAttachedHost != null && created instanceof IBPIntermediateEvent) {
+                  attachBoundaryEventToHost((IBPIntermediateEvent) created, resolvedAttachedHost);
+                } else if (resolvedParent != null) {
                   attachToParent(resolvedParent, created, normalizedType);
                 }
                 if (request.getAttribute() != null) {
@@ -482,7 +535,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                       resolvedBaseClassifier);
                 }
                 if (request.getBpmn() != null) {
-                  applyBpmnSpec(created, request.getBpmn(), factory);
+                  applyBpmnSpec(created, request.getBpmn(), factory, null);
                 }
                 return buildElementDetails(created, false);
               });
@@ -1477,6 +1530,14 @@ public final class VpWriteApiGateway implements VpWriteGateway {
         return factory.createBPTask();
       case "BPSubProcess":
         return factory.createBPSubProcess();
+      case "BPStartEvent":
+        return factory.createBPStartEvent();
+      case "BPIntermediateEvent":
+        return factory.createBPIntermediateEvent();
+      case "BPEndEvent":
+        return factory.createBPEndEvent();
+      case "BPGateway":
+        return factory.createBPGateway();
       default:
         throw new VpValidationException("Unsupported modelType: " + normalizedType);
     }
@@ -1542,6 +1603,58 @@ public final class VpWriteApiGateway implements VpWriteGateway {
         ((IBPLane) parent).addBPSubProcess(subProcess);
       } else if (parent instanceof IBPSubProcess) {
         ((IBPSubProcess) parent).addBPSubProcess(subProcess);
+      } else {
+        parent.addChild(child);
+      }
+      return;
+    }
+    if ("BPStartEvent".equals(normalizedType)) {
+      IBPStartEvent startEvent = (IBPStartEvent) child;
+      if (parent instanceof IBPPool) {
+        ((IBPPool) parent).addBPStartEvent(startEvent);
+      } else if (parent instanceof IBPLane) {
+        ((IBPLane) parent).addBPStartEvent(startEvent);
+      } else if (parent instanceof IBPSubProcess) {
+        ((IBPSubProcess) parent).addBPStartEvent(startEvent);
+      } else {
+        parent.addChild(child);
+      }
+      return;
+    }
+    if ("BPIntermediateEvent".equals(normalizedType)) {
+      IBPIntermediateEvent intermediateEvent = (IBPIntermediateEvent) child;
+      if (parent instanceof IBPPool) {
+        ((IBPPool) parent).addBPIntermediateEvent(intermediateEvent);
+      } else if (parent instanceof IBPLane) {
+        ((IBPLane) parent).addBPIntermediateEvent(intermediateEvent);
+      } else if (parent instanceof IBPSubProcess) {
+        ((IBPSubProcess) parent).addBPIntermediateEvent(intermediateEvent);
+      } else {
+        parent.addChild(child);
+      }
+      return;
+    }
+    if ("BPEndEvent".equals(normalizedType)) {
+      IBPEndEvent endEvent = (IBPEndEvent) child;
+      if (parent instanceof IBPPool) {
+        ((IBPPool) parent).addBPEndEvent(endEvent);
+      } else if (parent instanceof IBPLane) {
+        ((IBPLane) parent).addBPEndEvent(endEvent);
+      } else if (parent instanceof IBPSubProcess) {
+        ((IBPSubProcess) parent).addBPEndEvent(endEvent);
+      } else {
+        parent.addChild(child);
+      }
+      return;
+    }
+    if ("BPGateway".equals(normalizedType)) {
+      IBPGateway gateway = (IBPGateway) child;
+      if (parent instanceof IBPPool) {
+        ((IBPPool) parent).addBPGateway(gateway);
+      } else if (parent instanceof IBPLane) {
+        ((IBPLane) parent).addBPGateway(gateway);
+      } else if (parent instanceof IBPSubProcess) {
+        ((IBPSubProcess) parent).addBPGateway(gateway);
       } else {
         parent.addChild(child);
       }
@@ -2322,6 +2435,19 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     if (spec.getLoopType() != null && !BpmnElementSpec.isSupportedLoopType(spec.getLoopType())) {
       throw new VpValidationException("Unsupported bpmn.loopType: " + spec.getLoopType());
     }
+    if (spec.getEventTrigger() != null
+        && !BpmnElementSpec.isSupportedAnyEventTrigger(spec.getEventTrigger())) {
+      throw new VpValidationException("Unsupported bpmn.eventTrigger: " + spec.getEventTrigger());
+    }
+    if (spec.getGatewayType() != null
+        && !BpmnElementSpec.isSupportedGatewayType(spec.getGatewayType())) {
+      throw new VpValidationException("Unsupported bpmn.gatewayType: " + spec.getGatewayType());
+    }
+    if (spec.getGatewayDirection() != null
+        && !BpmnElementSpec.isSupportedGatewayDirection(spec.getGatewayDirection())) {
+      throw new VpValidationException(
+          "Unsupported bpmn.gatewayDirection: " + spec.getGatewayDirection());
+    }
   }
 
   private static void validateBpmnSpecForModelType(BpmnElementSpec spec, String normalizedType) {
@@ -2335,21 +2461,40 @@ public final class VpWriteApiGateway implements VpWriteGateway {
               + " configured via vp_add_node_to_diagram or vp_update_diagram_element");
     }
     if ("BPTask".equals(normalizedType)) {
-      if (spec.hasSubProcessOnlyFields()) {
+      if (spec.hasSubProcessOnlyFields() || spec.hasEventFields() || spec.hasGatewayFields()) {
         throw new VpValidationException(
-            "subProcessType, adHoc, triggeredByEvent, and isTransaction are only valid for"
-                + " BPSubProcess");
+            "Only taskType, loopType, and isForCompensation are valid for BPTask");
       }
       return;
     }
     if ("BPSubProcess".equals(normalizedType)) {
-      if (spec.hasTaskOnlyFields()) {
-        throw new VpValidationException("taskType is only valid for BPTask");
+      if (spec.hasTaskOnlyFields() || spec.hasEventFields() || spec.hasGatewayFields()) {
+        throw new VpValidationException(
+            "Only subProcessType, loopType, adHoc, triggeredByEvent, isTransaction, and"
+                + " isForCompensation are valid for BPSubProcess");
       }
       return;
     }
+    if ("BPStartEvent".equals(normalizedType)) {
+      validateStartEventSpec(spec, "none");
+      return;
+    }
+    if ("BPIntermediateEvent".equals(normalizedType)) {
+      validateIntermediateEventSpec(spec, "none", false);
+      return;
+    }
+    if ("BPEndEvent".equals(normalizedType)) {
+      validateEndEventSpec(spec);
+      return;
+    }
+    if ("BPGateway".equals(normalizedType)) {
+      validateGatewaySpec(spec);
+      return;
+    }
     throw new VpValidationException(
-        "bpmn payload is only valid for BPTask and BPSubProcess, got: " + normalizedType);
+        "bpmn payload is only valid for BPTask, BPSubProcess, BPStartEvent, BPIntermediateEvent,"
+            + " BPEndEvent, and BPGateway, got: "
+            + normalizedType);
   }
 
   private void validateBpmnSpecForTargetElement(BpmnElementSpec spec, IModelElement element) {
@@ -2359,30 +2504,567 @@ public final class VpWriteApiGateway implements VpWriteGateway {
               + " configured via vp_add_node_to_diagram or vp_update_diagram_element");
     }
     if (element instanceof IBPTask) {
-      if (spec.hasSubProcessOnlyFields()) {
+      if (spec.hasSubProcessOnlyFields() || spec.hasEventFields() || spec.hasGatewayFields()) {
         throw new VpValidationException(
-            "subProcessType, adHoc, triggeredByEvent, and isTransaction are only valid for"
-                + " BPSubProcess");
+            "Only taskType, loopType, and isForCompensation are valid for BPTask");
       }
       return;
     }
     if (element instanceof IBPSubProcess) {
-      if (spec.hasTaskOnlyFields()) {
-        throw new VpValidationException("taskType is only valid for BPTask");
+      if (spec.hasTaskOnlyFields() || spec.hasEventFields() || spec.hasGatewayFields()) {
+        throw new VpValidationException(
+            "Only subProcessType, loopType, adHoc, triggeredByEvent, isTransaction, and"
+                + " isForCompensation are valid for BPSubProcess");
       }
       return;
     }
+    if (element instanceof IBPStartEvent) {
+      validateStartEventSpec(
+          spec, resolveCurrentTriggerName(((IBPStartEvent) element).getTrigger()));
+      return;
+    }
+    if (element instanceof IBPIntermediateEvent) {
+      validateIntermediateEventSpec(
+          spec, resolveCurrentTriggerName(((IBPIntermediateEvent) element).getTrigger()), true);
+      return;
+    }
+    if (element instanceof IBPEndEvent) {
+      validateEndEventSpec(spec);
+      return;
+    }
+    if (element instanceof IBPGateway) {
+      validateGatewaySpec(spec);
+      return;
+    }
     throw new VpValidationException(
-        "bpmn payload is only valid for BPTask and BPSubProcess, got: "
+        "bpmn payload is only valid for BPTask, BPSubProcess, BPStartEvent, BPIntermediateEvent,"
+            + " BPEndEvent, and BPGateway, got: "
             + sanitizePlain(element.getModelType()));
   }
 
+  private static void validateStartEventSpec(BpmnElementSpec spec, String currentTrigger) {
+    if (spec.hasActivityFields() || spec.hasGatewayFields()) {
+      throw new VpValidationException(
+          "Only eventTrigger and interrupting are valid for BPStartEvent");
+    }
+    if (spec.getThrowing() != null) {
+      throw new VpValidationException("bpmn.throwing is only valid for BPIntermediateEvent");
+    }
+    if (spec.getAttachedToId() != null) {
+      throw new VpValidationException("bpmn.attachedToId is only valid for BPIntermediateEvent");
+    }
+    if (spec.getEventTrigger() != null
+        && !BpmnElementSpec.isSupportedStartEventTrigger(spec.getEventTrigger())) {
+      throw new VpValidationException(
+          "Unsupported bpmn.eventTrigger for BPStartEvent: " + spec.getEventTrigger());
+    }
+    String effectiveTrigger =
+        spec.getEventTrigger() != null ? spec.getEventTrigger() : currentTrigger;
+    if (spec.getInterrupting() != null && !BpmnElementSpec.supportsInterrupting(effectiveTrigger)) {
+      throw new VpValidationException(
+          "bpmn.interrupting is not supported for eventTrigger '" + effectiveTrigger + "'");
+    }
+  }
+
+  private static void validateIntermediateEventSpec(
+      BpmnElementSpec spec, String currentTrigger, boolean allowEmptyDetach) {
+    if (spec.hasActivityFields() || spec.hasGatewayFields()) {
+      throw new VpValidationException(
+          "Only eventTrigger, interrupting, throwing, and attachedToId are valid for"
+              + " BPIntermediateEvent");
+    }
+    if (spec.getEventTrigger() != null
+        && !BpmnElementSpec.isSupportedIntermediateEventTrigger(spec.getEventTrigger())) {
+      throw new VpValidationException(
+          "Unsupported bpmn.eventTrigger for BPIntermediateEvent: " + spec.getEventTrigger());
+    }
+    if (spec.getAttachedToId() != null) {
+      if (spec.getAttachedToId().isEmpty()) {
+        if (!allowEmptyDetach) {
+          throw new VpValidationException("bpmn.attachedToId must not be empty on create");
+        }
+      } else {
+        requireValidId(spec.getAttachedToId(), "bpmn.attachedToId");
+      }
+    }
+    String effectiveTrigger =
+        spec.getEventTrigger() != null ? spec.getEventTrigger() : currentTrigger;
+    if (spec.getInterrupting() != null && !BpmnElementSpec.supportsInterrupting(effectiveTrigger)) {
+      throw new VpValidationException(
+          "bpmn.interrupting is not supported for eventTrigger '" + effectiveTrigger + "'");
+    }
+    if (spec.getThrowing() != null && !BpmnElementSpec.supportsThrowing(effectiveTrigger)) {
+      throw new VpValidationException(
+          "bpmn.throwing is not supported for eventTrigger '" + effectiveTrigger + "'");
+    }
+  }
+
+  private static void validateEndEventSpec(BpmnElementSpec spec) {
+    if (spec.hasActivityFields() || spec.hasGatewayFields()) {
+      throw new VpValidationException("Only eventTrigger is valid for BPEndEvent");
+    }
+    if (spec.getInterrupting() != null) {
+      throw new VpValidationException("bpmn.interrupting is not valid for BPEndEvent");
+    }
+    if (spec.getThrowing() != null) {
+      throw new VpValidationException("bpmn.throwing is not valid for BPEndEvent");
+    }
+    if (spec.getAttachedToId() != null) {
+      throw new VpValidationException("bpmn.attachedToId is not valid for BPEndEvent");
+    }
+    if (spec.getEventTrigger() != null
+        && !BpmnElementSpec.isSupportedEndEventTrigger(spec.getEventTrigger())) {
+      throw new VpValidationException(
+          "Unsupported bpmn.eventTrigger for BPEndEvent: " + spec.getEventTrigger());
+    }
+  }
+
+  private static void validateGatewaySpec(BpmnElementSpec spec) {
+    if (spec.hasActivityFields() || spec.hasEventFields()) {
+      throw new VpValidationException(
+          "Only gatewayType and gatewayDirection are valid for BPGateway");
+    }
+  }
+
+  private IModelElement resolveOptionalAttachedHost(IProject project, BpmnElementSpec spec) {
+    if (spec == null || spec.getAttachedToId() == null || spec.getAttachedToId().isEmpty()) {
+      return null;
+    }
+    IModelElement host = findModelElementById(project, spec.getAttachedToId());
+    if (host == null) {
+      throw new VpNotFoundException("Attached host element not found: " + spec.getAttachedToId());
+    }
+    if (!isBoundaryHost(host)) {
+      throw new VpValidationException(
+          "bpmn.attachedToId must reference a BPTask, BPSubProcess, or BPCallActivity, got: "
+              + sanitizePlain(host.getModelType()));
+    }
+    return host;
+  }
+
+  private static boolean isBoundaryHost(IModelElement candidate) {
+    return candidate instanceof IBPTask
+        || candidate instanceof IBPSubProcess
+        || candidate instanceof IBPCallActivity;
+  }
+
+  private static void attachBoundaryEventToHost(IBPIntermediateEvent event, IModelElement host) {
+    event.setTarget(host);
+    addIntermediateEventToHost(host, event);
+  }
+
+  private static void addIntermediateEventToHost(IModelElement host, IBPIntermediateEvent event) {
+    if (host instanceof IBPTask) {
+      ((IBPTask) host).addBPIntermediateEvent(event);
+    } else if (host instanceof IBPSubProcess) {
+      ((IBPSubProcess) host).addBPIntermediateEvent(event);
+    } else if (host instanceof IBPCallActivity) {
+      ((IBPCallActivity) host).addBPIntermediateEvent(event);
+    }
+  }
+
+  private static void removeIntermediateEventFromHost(
+      IModelElement host, IBPIntermediateEvent event) {
+    if (host instanceof IBPTask) {
+      ((IBPTask) host).removeBPIntermediateEvent(event);
+    } else if (host instanceof IBPSubProcess) {
+      ((IBPSubProcess) host).removeBPIntermediateEvent(event);
+    } else if (host instanceof IBPCallActivity) {
+      ((IBPCallActivity) host).removeBPIntermediateEvent(event);
+    }
+  }
+
+  private static void detachBoundaryEvent(IBPIntermediateEvent event) {
+    IModelElement currentHost = event.getTarget();
+    IModelElement currentParent = event.getParent();
+    if (currentHost == null && isBoundaryHost(currentParent)) {
+      currentHost = currentParent;
+    }
+    IModelElement fallbackContainer = findEnclosingBpmnContainer(currentHost);
+    event.setTarget(null);
+    if (currentHost != null) {
+      removeIntermediateEventFromHost(currentHost, event);
+    }
+    if (fallbackContainer != null && event.getParent() != fallbackContainer) {
+      if (fallbackContainer instanceof IBPLane) {
+        ((IBPLane) fallbackContainer).addBPIntermediateEvent(event);
+      } else if (fallbackContainer instanceof IBPPool) {
+        ((IBPPool) fallbackContainer).addBPIntermediateEvent(event);
+      } else if (fallbackContainer instanceof IBPSubProcess) {
+        ((IBPSubProcess) fallbackContainer).addBPIntermediateEvent(event);
+      } else if (fallbackContainer instanceof IPackage) {
+        fallbackContainer.addChild(event);
+      }
+    }
+  }
+
+  private static IModelElement findEnclosingBpmnContainer(IModelElement host) {
+    if (host == null) {
+      return null;
+    }
+    Set<IModelElement> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+    visited.add(host);
+    IModelElement cursor = host.getParent();
+    while (cursor != null && visited.add(cursor)) {
+      if (cursor instanceof IBPLane
+          || cursor instanceof IBPPool
+          || cursor instanceof IBPSubProcess
+          || cursor instanceof IPackage) {
+        return cursor;
+      }
+      cursor = cursor.getParent();
+    }
+    return null;
+  }
+
   private static void applyBpmnSpec(
-      IModelElement element, BpmnElementSpec spec, ModelElementFactory factory) {
+      IModelElement element,
+      BpmnElementSpec spec,
+      ModelElementFactory factory,
+      IModelElement resolvedAttachedHost) {
     if (element instanceof IBPTask) {
       applyBpmnTaskSpec((IBPTask) element, spec, factory);
     } else if (element instanceof IBPSubProcess) {
       applyBpmnSubProcessSpec((IBPSubProcess) element, spec, factory);
+    } else if (element instanceof IBPStartEvent) {
+      applyBpmnStartEventSpec((IBPStartEvent) element, spec, factory);
+    } else if (element instanceof IBPIntermediateEvent) {
+      applyBpmnIntermediateEventSpec(
+          (IBPIntermediateEvent) element, spec, factory, resolvedAttachedHost);
+    } else if (element instanceof IBPEndEvent) {
+      applyBpmnEndEventSpec((IBPEndEvent) element, spec, factory);
+    } else if (element instanceof IBPGateway) {
+      applyBpmnGatewaySpec((IBPGateway) element, spec, factory);
+    }
+  }
+
+  private static void applyBpmnStartEventSpec(
+      IBPStartEvent event, BpmnElementSpec spec, ModelElementFactory factory) {
+    if (spec.getEventTrigger() != null) {
+      IModelElement oldTrigger = event.getTrigger();
+      event.setTrigger(null);
+      if (oldTrigger != null) {
+        oldTrigger.delete();
+      }
+      IModelElement newTrigger = instantiateEventTrigger(factory, spec.getEventTrigger());
+      if (newTrigger != null) {
+        event.setTrigger(newTrigger);
+      }
+    }
+    if (spec.getInterrupting() != null) {
+      applyTriggerInterrupting(event.getTrigger(), spec.getInterrupting(), false);
+    }
+  }
+
+  private static void applyBpmnIntermediateEventSpec(
+      IBPIntermediateEvent event,
+      BpmnElementSpec spec,
+      ModelElementFactory factory,
+      IModelElement resolvedAttachedHost) {
+    if (spec.getAttachedToId() != null) {
+      if (spec.getAttachedToId().isEmpty()) {
+        detachBoundaryEvent(event);
+      } else if (resolvedAttachedHost != null) {
+        IModelElement previousHost = event.getTarget();
+        if (previousHost == null && isBoundaryHost(event.getParent())) {
+          previousHost = event.getParent();
+        }
+        if (previousHost != null && previousHost != resolvedAttachedHost) {
+          removeIntermediateEventFromHost(previousHost, event);
+        }
+        attachBoundaryEventToHost(event, resolvedAttachedHost);
+      }
+    }
+    if (spec.getEventTrigger() != null) {
+      IModelElement oldTrigger = event.getTrigger();
+      event.setTrigger(null);
+      if (oldTrigger != null) {
+        oldTrigger.delete();
+      }
+      IModelElement newTrigger = instantiateEventTrigger(factory, spec.getEventTrigger());
+      if (newTrigger != null) {
+        event.setTrigger(newTrigger);
+      }
+    }
+    if (spec.getInterrupting() != null) {
+      applyTriggerInterrupting(event.getTrigger(), spec.getInterrupting(), true);
+    }
+    if (spec.getThrowing() != null) {
+      applyTriggerThrowing(event.getTrigger(), spec.getThrowing());
+    }
+  }
+
+  private static void applyBpmnEndEventSpec(
+      IBPEndEvent event, BpmnElementSpec spec, ModelElementFactory factory) {
+    if (spec.getEventTrigger() != null) {
+      IModelElement oldResult = event.getResult();
+      event.setResult(null);
+      if (oldResult != null) {
+        oldResult.delete();
+      }
+      IModelElement newResult = instantiateEventResult(factory, spec.getEventTrigger());
+      if (newResult != null) {
+        event.setResult(newResult);
+      }
+    }
+  }
+
+  private static void applyBpmnGatewaySpec(
+      IBPGateway gateway, BpmnElementSpec spec, ModelElementFactory factory) {
+    if (spec.getGatewayType() != null) {
+      IModelElement oldGatewayType = gateway.getGatewayType();
+      gateway.setGatewayType(null);
+      if (oldGatewayType != null) {
+        oldGatewayType.delete();
+      }
+      IModelElement newGatewayType = instantiateGatewayType(factory, spec.getGatewayType());
+      if (newGatewayType != null) {
+        gateway.setGatewayType(newGatewayType);
+      }
+    }
+    if (spec.getGatewayDirection() != null) {
+      gateway.setGatewayDirection(mapGatewayDirection(spec.getGatewayDirection()));
+    }
+  }
+
+  private static String resolveCurrentTriggerName(IModelElement trigger) {
+    if (trigger == null) {
+      return "none";
+    }
+    if (trigger instanceof IBPMessageTrigger) {
+      return "message";
+    }
+    if (trigger instanceof IBPTimerTrigger) {
+      return "timer";
+    }
+    if (trigger instanceof IBPErrorTrigger) {
+      return "error";
+    }
+    if (trigger instanceof IBPEscalationTrigger) {
+      return "escalation";
+    }
+    if (trigger instanceof IBPCancelTrigger) {
+      return "cancel";
+    }
+    if (trigger instanceof IBPCompensationTrigger) {
+      return "compensation";
+    }
+    if (trigger instanceof IBPRuleTrigger) {
+      return "conditional";
+    }
+    if (trigger instanceof IBPLinkTrigger) {
+      return "link";
+    }
+    if (trigger instanceof IBPSignalTrigger) {
+      return "signal";
+    }
+    if (trigger instanceof IBPParallelMultipleTrigger) {
+      return "parallel_multiple";
+    }
+    if (trigger instanceof IBPMultipleTrigger) {
+      return "multiple";
+    }
+    return "none";
+  }
+
+  private static IModelElement instantiateEventTrigger(
+      ModelElementFactory factory, String eventTrigger) {
+    switch (eventTrigger) {
+      case "none":
+        return null;
+      case "message":
+        return factory.createBPMessageTrigger();
+      case "timer":
+        return factory.createBPTimerTrigger();
+      case "error":
+        return factory.createBPErrorTrigger();
+      case "escalation":
+        return factory.createBPEscalationTrigger();
+      case "cancel":
+        return factory.createBPCancelTrigger();
+      case "compensation":
+        return factory.createBPCompensationTrigger();
+      case "conditional":
+        return factory.createBPRuleTrigger();
+      case "link":
+        return factory.createBPLinkTrigger();
+      case "signal":
+        return factory.createBPSignalTrigger();
+      case "multiple":
+        return factory.createBPMultipleTrigger();
+      case "parallel_multiple":
+        return factory.createBPParallelMultipleTrigger();
+      default:
+        throw new VpValidationException("Unsupported bpmn.eventTrigger: " + eventTrigger);
+    }
+  }
+
+  private static IModelElement instantiateEventResult(
+      ModelElementFactory factory, String eventTrigger) {
+    switch (eventTrigger) {
+      case "none":
+        return null;
+      case "message":
+        return factory.createBPMessageResult();
+      case "error":
+        return factory.createBPErrorResult();
+      case "escalation":
+        return factory.createBPEscalationResult();
+      case "cancel":
+        return factory.createBPCancelResult();
+      case "compensation":
+        return factory.createBPCompensationResult();
+      case "link":
+        return factory.createBPLinkResult();
+      case "signal":
+        return factory.createBPSignalResult();
+      case "multiple":
+        return factory.createBPMultipleResult();
+      case "terminate":
+        return factory.createBPTerminateResult();
+      default:
+        throw new VpValidationException(
+            "Unsupported bpmn.eventTrigger for BPEndEvent: " + eventTrigger);
+    }
+  }
+
+  private static void applyTriggerInterrupting(
+      IModelElement trigger, boolean interrupting, boolean setCancelActivityToo) {
+    if (trigger instanceof IBPMessageTrigger) {
+      IBPMessageTrigger t = (IBPMessageTrigger) trigger;
+      t.setInterrupting(interrupting);
+      if (setCancelActivityToo) {
+        t.setCancelActivity(interrupting);
+      }
+      return;
+    }
+    if (trigger instanceof IBPTimerTrigger) {
+      IBPTimerTrigger t = (IBPTimerTrigger) trigger;
+      t.setInterrupting(interrupting);
+      if (setCancelActivityToo) {
+        t.setCancelActivity(interrupting);
+      }
+      return;
+    }
+    if (trigger instanceof IBPEscalationTrigger) {
+      IBPEscalationTrigger t = (IBPEscalationTrigger) trigger;
+      t.setInterrupting(interrupting);
+      if (setCancelActivityToo) {
+        t.setCancelActivity(interrupting);
+      }
+      return;
+    }
+    if (trigger instanceof IBPRuleTrigger) {
+      IBPRuleTrigger t = (IBPRuleTrigger) trigger;
+      t.setInterrupting(interrupting);
+      if (setCancelActivityToo) {
+        t.setCancelActivity(interrupting);
+      }
+      return;
+    }
+    if (trigger instanceof IBPSignalTrigger) {
+      IBPSignalTrigger t = (IBPSignalTrigger) trigger;
+      t.setInterrupting(interrupting);
+      if (setCancelActivityToo) {
+        t.setCancelActivity(interrupting);
+      }
+      return;
+    }
+    if (trigger instanceof IBPParallelMultipleTrigger) {
+      ((IBPParallelMultipleTrigger) trigger).setInterrupting(interrupting);
+      return;
+    }
+    if (trigger instanceof IBPMultipleTrigger) {
+      ((IBPMultipleTrigger) trigger).setInterrupting(interrupting);
+      return;
+    }
+    throw new VpValidationException("Current event trigger does not support interrupting flag");
+  }
+
+  private static void applyTriggerThrowing(IModelElement trigger, boolean throwing) {
+    if (trigger instanceof IBPMessageTrigger) {
+      ((IBPMessageTrigger) trigger)
+          .setTriggerType(
+              throwing
+                  ? IBPMessageTrigger.TRIGGER_TYPE_THROWING
+                  : IBPMessageTrigger.TRIGGER_TYPE_CATCHING);
+      return;
+    }
+    if (trigger instanceof IBPEscalationTrigger) {
+      ((IBPEscalationTrigger) trigger)
+          .setTriggerType(
+              throwing
+                  ? IBPEscalationTrigger.TRIGGER_TYPE_THROWING
+                  : IBPEscalationTrigger.TRIGGER_TYPE_CATCHING);
+      return;
+    }
+    if (trigger instanceof IBPCompensationTrigger) {
+      ((IBPCompensationTrigger) trigger)
+          .setTriggerType(
+              throwing
+                  ? IBPCompensationTrigger.TRIGGER_TYPE_THROWING
+                  : IBPCompensationTrigger.TRIGGER_TYPE_CATCHING);
+      return;
+    }
+    if (trigger instanceof IBPLinkTrigger) {
+      ((IBPLinkTrigger) trigger)
+          .setTriggerType(
+              throwing
+                  ? IBPLinkTrigger.TRIGGER_TYPE_THROWING
+                  : IBPLinkTrigger.TRIGGER_TYPE_CATCHING);
+      return;
+    }
+    if (trigger instanceof IBPSignalTrigger) {
+      ((IBPSignalTrigger) trigger)
+          .setTriggerType(
+              throwing
+                  ? IBPSignalTrigger.TRIGGER_TYPE_THROWING
+                  : IBPSignalTrigger.TRIGGER_TYPE_CATCHING);
+      return;
+    }
+    if (trigger instanceof IBPMultipleTrigger) {
+      ((IBPMultipleTrigger) trigger)
+          .setTriggerType(
+              throwing
+                  ? IBPMultipleTrigger.TRIGGER_TYPE_THROWING
+                  : IBPMultipleTrigger.TRIGGER_TYPE_CATCHING);
+      return;
+    }
+    throw new VpValidationException("Current event trigger does not support throwing flag");
+  }
+
+  private static IModelElement instantiateGatewayType(
+      ModelElementFactory factory, String gatewayType) {
+    switch (gatewayType) {
+      case "none":
+        return null;
+      case "exclusive":
+        return factory.createBPGatewayDataBasedXOR();
+      case "parallel":
+        return factory.createBPGatewayAND();
+      case "inclusive":
+        return factory.createBPGatewayOR();
+      case "event_based":
+        return factory.createBPGatewayEventBasedXOR();
+      case "complex":
+        return factory.createBPGatewayComplex();
+      default:
+        throw new VpValidationException("Unsupported bpmn.gatewayType: " + gatewayType);
+    }
+  }
+
+  private static int mapGatewayDirection(String direction) {
+    switch (direction) {
+      case "unspecified":
+        return IBPGateway.GATEWAY_DIRECTION_UNSPECIFIED;
+      case "converging":
+        return IBPGateway.GATEWAY_DIRECTION_CONVERGING;
+      case "diverging":
+        return IBPGateway.GATEWAY_DIRECTION_DIVERGING;
+      case "mixed":
+        return IBPGateway.GATEWAY_DIRECTION_MIXED;
+      default:
+        throw new VpValidationException("Unsupported bpmn.gatewayDirection: " + direction);
     }
   }
 
@@ -3149,6 +3831,151 @@ public final class VpWriteApiGateway implements VpWriteGateway {
       public IBPAdHocSubProcess createBPAdHocSubProcess() {
         return delegate.createBPAdHocSubProcess();
       }
+
+      @Override
+      public IBPStartEvent createBPStartEvent() {
+        return delegate.createBPStartEvent();
+      }
+
+      @Override
+      public IBPIntermediateEvent createBPIntermediateEvent() {
+        return delegate.createBPIntermediateEvent();
+      }
+
+      @Override
+      public IBPEndEvent createBPEndEvent() {
+        return delegate.createBPEndEvent();
+      }
+
+      @Override
+      public IBPGateway createBPGateway() {
+        return delegate.createBPGateway();
+      }
+
+      @Override
+      public IBPMessageTrigger createBPMessageTrigger() {
+        return delegate.createBPMessageTrigger();
+      }
+
+      @Override
+      public IBPTimerTrigger createBPTimerTrigger() {
+        return delegate.createBPTimerTrigger();
+      }
+
+      @Override
+      public IBPErrorTrigger createBPErrorTrigger() {
+        return delegate.createBPErrorTrigger();
+      }
+
+      @Override
+      public IBPEscalationTrigger createBPEscalationTrigger() {
+        return delegate.createBPEscalationTrigger();
+      }
+
+      @Override
+      public IBPCancelTrigger createBPCancelTrigger() {
+        return delegate.createBPCancelTrigger();
+      }
+
+      @Override
+      public IBPCompensationTrigger createBPCompensationTrigger() {
+        return delegate.createBPCompensationTrigger();
+      }
+
+      @Override
+      public IBPRuleTrigger createBPRuleTrigger() {
+        return delegate.createBPRuleTrigger();
+      }
+
+      @Override
+      public IBPLinkTrigger createBPLinkTrigger() {
+        return delegate.createBPLinkTrigger();
+      }
+
+      @Override
+      public IBPSignalTrigger createBPSignalTrigger() {
+        return delegate.createBPSignalTrigger();
+      }
+
+      @Override
+      public IBPMultipleTrigger createBPMultipleTrigger() {
+        return delegate.createBPMultipleTrigger();
+      }
+
+      @Override
+      public IBPParallelMultipleTrigger createBPParallelMultipleTrigger() {
+        return delegate.createBPParallelMultipleTrigger();
+      }
+
+      @Override
+      public IBPMessageResult createBPMessageResult() {
+        return delegate.createBPMessageResult();
+      }
+
+      @Override
+      public IBPErrorResult createBPErrorResult() {
+        return delegate.createBPErrorResult();
+      }
+
+      @Override
+      public IBPEscalationResult createBPEscalationResult() {
+        return delegate.createBPEscalationResult();
+      }
+
+      @Override
+      public IBPCancelResult createBPCancelResult() {
+        return delegate.createBPCancelResult();
+      }
+
+      @Override
+      public IBPCompensationResult createBPCompensationResult() {
+        return delegate.createBPCompensationResult();
+      }
+
+      @Override
+      public IBPLinkResult createBPLinkResult() {
+        return delegate.createBPLinkResult();
+      }
+
+      @Override
+      public IBPSignalResult createBPSignalResult() {
+        return delegate.createBPSignalResult();
+      }
+
+      @Override
+      public IBPMultipleResult createBPMultipleResult() {
+        return delegate.createBPMultipleResult();
+      }
+
+      @Override
+      public IBPTerminateResult createBPTerminateResult() {
+        return delegate.createBPTerminateResult();
+      }
+
+      @Override
+      public IBPGatewayDataBasedXOR createBPGatewayDataBasedXOR() {
+        return delegate.createBPGatewayDataBasedXOR();
+      }
+
+      @Override
+      public IBPGatewayAND createBPGatewayAND() {
+        return delegate.createBPGatewayAND();
+      }
+
+      @Override
+      public IBPGatewayOR createBPGatewayOR() {
+        return delegate.createBPGatewayOR();
+      }
+
+      @Override
+      public IBPGatewayEventBasedXOR createBPGatewayEventBasedXOR() {
+        return delegate.createBPGatewayEventBasedXOR();
+      }
+
+      @Override
+      public IBPGatewayComplex createBPGatewayComplex() {
+        return delegate.createBPGatewayComplex();
+      }
     };
   }
 
@@ -3279,6 +4106,122 @@ public final class VpWriteApiGateway implements VpWriteGateway {
 
     default IBPAdHocSubProcess createBPAdHocSubProcess() {
       throw new UnsupportedOperationException("createBPAdHocSubProcess");
+    }
+
+    default IBPStartEvent createBPStartEvent() {
+      throw new UnsupportedOperationException("createBPStartEvent");
+    }
+
+    default IBPIntermediateEvent createBPIntermediateEvent() {
+      throw new UnsupportedOperationException("createBPIntermediateEvent");
+    }
+
+    default IBPEndEvent createBPEndEvent() {
+      throw new UnsupportedOperationException("createBPEndEvent");
+    }
+
+    default IBPGateway createBPGateway() {
+      throw new UnsupportedOperationException("createBPGateway");
+    }
+
+    default IBPMessageTrigger createBPMessageTrigger() {
+      throw new UnsupportedOperationException("createBPMessageTrigger");
+    }
+
+    default IBPTimerTrigger createBPTimerTrigger() {
+      throw new UnsupportedOperationException("createBPTimerTrigger");
+    }
+
+    default IBPErrorTrigger createBPErrorTrigger() {
+      throw new UnsupportedOperationException("createBPErrorTrigger");
+    }
+
+    default IBPEscalationTrigger createBPEscalationTrigger() {
+      throw new UnsupportedOperationException("createBPEscalationTrigger");
+    }
+
+    default IBPCancelTrigger createBPCancelTrigger() {
+      throw new UnsupportedOperationException("createBPCancelTrigger");
+    }
+
+    default IBPCompensationTrigger createBPCompensationTrigger() {
+      throw new UnsupportedOperationException("createBPCompensationTrigger");
+    }
+
+    default IBPRuleTrigger createBPRuleTrigger() {
+      throw new UnsupportedOperationException("createBPRuleTrigger");
+    }
+
+    default IBPLinkTrigger createBPLinkTrigger() {
+      throw new UnsupportedOperationException("createBPLinkTrigger");
+    }
+
+    default IBPSignalTrigger createBPSignalTrigger() {
+      throw new UnsupportedOperationException("createBPSignalTrigger");
+    }
+
+    default IBPMultipleTrigger createBPMultipleTrigger() {
+      throw new UnsupportedOperationException("createBPMultipleTrigger");
+    }
+
+    default IBPParallelMultipleTrigger createBPParallelMultipleTrigger() {
+      throw new UnsupportedOperationException("createBPParallelMultipleTrigger");
+    }
+
+    default IBPMessageResult createBPMessageResult() {
+      throw new UnsupportedOperationException("createBPMessageResult");
+    }
+
+    default IBPErrorResult createBPErrorResult() {
+      throw new UnsupportedOperationException("createBPErrorResult");
+    }
+
+    default IBPEscalationResult createBPEscalationResult() {
+      throw new UnsupportedOperationException("createBPEscalationResult");
+    }
+
+    default IBPCancelResult createBPCancelResult() {
+      throw new UnsupportedOperationException("createBPCancelResult");
+    }
+
+    default IBPCompensationResult createBPCompensationResult() {
+      throw new UnsupportedOperationException("createBPCompensationResult");
+    }
+
+    default IBPLinkResult createBPLinkResult() {
+      throw new UnsupportedOperationException("createBPLinkResult");
+    }
+
+    default IBPSignalResult createBPSignalResult() {
+      throw new UnsupportedOperationException("createBPSignalResult");
+    }
+
+    default IBPMultipleResult createBPMultipleResult() {
+      throw new UnsupportedOperationException("createBPMultipleResult");
+    }
+
+    default IBPTerminateResult createBPTerminateResult() {
+      throw new UnsupportedOperationException("createBPTerminateResult");
+    }
+
+    default IBPGatewayDataBasedXOR createBPGatewayDataBasedXOR() {
+      throw new UnsupportedOperationException("createBPGatewayDataBasedXOR");
+    }
+
+    default IBPGatewayAND createBPGatewayAND() {
+      throw new UnsupportedOperationException("createBPGatewayAND");
+    }
+
+    default IBPGatewayOR createBPGatewayOR() {
+      throw new UnsupportedOperationException("createBPGatewayOR");
+    }
+
+    default IBPGatewayEventBasedXOR createBPGatewayEventBasedXOR() {
+      throw new UnsupportedOperationException("createBPGatewayEventBasedXOR");
+    }
+
+    default IBPGatewayComplex createBPGatewayComplex() {
+      throw new UnsupportedOperationException("createBPGatewayComplex");
     }
   }
 

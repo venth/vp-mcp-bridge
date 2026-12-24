@@ -62,6 +62,16 @@ final class BpmnWriteDtosTest {
     assertEquals("BPTask", CreateElementRequest.normalizeModelType("BPTask"));
     assertEquals("BPSubProcess", CreateElementRequest.normalizeModelType("SubProcess"));
     assertEquals("BPSubProcess", CreateElementRequest.normalizeModelType("BPSubProcess"));
+    assertEquals("BPStartEvent", CreateElementRequest.normalizeModelType("StartEvent"));
+    assertEquals("BPStartEvent", CreateElementRequest.normalizeModelType("BPStartEvent"));
+    assertEquals(
+        "BPIntermediateEvent", CreateElementRequest.normalizeModelType("IntermediateEvent"));
+    assertEquals(
+        "BPIntermediateEvent", CreateElementRequest.normalizeModelType("BPIntermediateEvent"));
+    assertEquals("BPEndEvent", CreateElementRequest.normalizeModelType("EndEvent"));
+    assertEquals("BPEndEvent", CreateElementRequest.normalizeModelType("BPEndEvent"));
+    assertEquals("BPGateway", CreateElementRequest.normalizeModelType("Gateway"));
+    assertEquals("BPGateway", CreateElementRequest.normalizeModelType("BPGateway"));
     assertEquals("NOTE", CreateElementRequest.normalizeModelType("Note"));
     assertEquals("Class", CreateElementRequest.normalizeModelType("Class"));
     assertNull(CreateElementRequest.normalizeModelType(null));
@@ -102,5 +112,121 @@ final class BpmnWriteDtosTest {
     assertTrue(blackBoxOnly.hasAnyMutation());
     assertNull(blackBoxOnly.getCollapsed());
     assertEquals(Boolean.FALSE, blackBoxOnly.getBlackBox());
+  }
+
+  @Test
+  void bpmnElementSpecValidatesEventsAndGatewaysEnumsAndHelpers() {
+    for (String trigger :
+        List.of(
+            "none",
+            "message",
+            "timer",
+            "error",
+            "escalation",
+            "compensation",
+            "conditional",
+            "signal",
+            "multiple",
+            "parallel_multiple")) {
+      assertTrue(BpmnElementSpec.isSupportedStartEventTrigger(trigger));
+      assertTrue(BpmnElementSpec.isSupportedIntermediateEventTrigger(trigger));
+    }
+    assertFalse(BpmnElementSpec.isSupportedStartEventTrigger("terminate"));
+    assertFalse(BpmnElementSpec.isSupportedStartEventTrigger("cancel"));
+    assertFalse(BpmnElementSpec.isSupportedStartEventTrigger("link"));
+
+    assertTrue(BpmnElementSpec.isSupportedIntermediateEventTrigger("cancel"));
+    assertTrue(BpmnElementSpec.isSupportedIntermediateEventTrigger("link"));
+    assertFalse(BpmnElementSpec.isSupportedIntermediateEventTrigger("terminate"));
+
+    for (String result :
+        List.of(
+            "none",
+            "message",
+            "error",
+            "escalation",
+            "cancel",
+            "compensation",
+            "link",
+            "signal",
+            "multiple",
+            "terminate")) {
+      assertTrue(BpmnElementSpec.isSupportedEndEventTrigger(result));
+    }
+    assertFalse(BpmnElementSpec.isSupportedEndEventTrigger("timer"));
+    assertFalse(BpmnElementSpec.isSupportedEndEventTrigger("conditional"));
+    assertFalse(BpmnElementSpec.isSupportedEndEventTrigger("parallel_multiple"));
+
+    for (String t :
+        List.of(
+            "message",
+            "timer",
+            "escalation",
+            "conditional",
+            "signal",
+            "multiple",
+            "parallel_multiple")) {
+      assertTrue(BpmnElementSpec.supportsInterrupting(t));
+    }
+    assertFalse(BpmnElementSpec.supportsInterrupting("none"));
+    assertFalse(BpmnElementSpec.supportsInterrupting("error"));
+    assertFalse(BpmnElementSpec.supportsInterrupting("cancel"));
+    assertFalse(BpmnElementSpec.supportsInterrupting("compensation"));
+    assertFalse(BpmnElementSpec.supportsInterrupting("link"));
+    assertFalse(BpmnElementSpec.supportsInterrupting("terminate"));
+
+    for (String t :
+        List.of("message", "escalation", "compensation", "link", "signal", "multiple")) {
+      assertTrue(BpmnElementSpec.supportsThrowing(t));
+    }
+    assertFalse(BpmnElementSpec.supportsThrowing("none"));
+    assertFalse(BpmnElementSpec.supportsThrowing("timer"));
+    assertFalse(BpmnElementSpec.supportsThrowing("error"));
+    assertFalse(BpmnElementSpec.supportsThrowing("conditional"));
+    assertFalse(BpmnElementSpec.supportsThrowing("parallel_multiple"));
+
+    for (String gwType :
+        List.of("none", "exclusive", "parallel", "inclusive", "event_based", "complex")) {
+      assertTrue(BpmnElementSpec.isSupportedGatewayType(gwType));
+    }
+    assertFalse(BpmnElementSpec.isSupportedGatewayType("xor"));
+
+    for (String dir : List.of("unspecified", "converging", "diverging", "mixed")) {
+      assertTrue(BpmnElementSpec.isSupportedGatewayDirection(dir));
+    }
+    assertFalse(BpmnElementSpec.isSupportedGatewayDirection("both"));
+
+    BpmnElementSpec detachSpec =
+        new BpmnElementSpec(
+            null, null, null, null, null, null, null, null, null, null, "", null, null);
+    assertTrue(detachSpec.hasAnyField());
+    assertTrue(detachSpec.hasEventFields());
+    assertFalse(detachSpec.hasActivityFields());
+    assertFalse(detachSpec.hasGatewayFields());
+
+    UpdateElementRequest detachUpdate =
+        new UpdateElementRequest(
+            null, null, List.of(), List.of(), Map.of(), List.of(), null, null, null, detachSpec);
+    assertTrue(detachUpdate.hasAnyMutation());
+
+    BpmnElementSpec gwSpec =
+        new BpmnElementSpec(
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            "exclusive",
+            "diverging");
+    assertTrue(gwSpec.hasAnyField());
+    assertTrue(gwSpec.hasGatewayFields());
+    assertFalse(gwSpec.hasEventFields());
+    assertFalse(gwSpec.hasActivityFields());
   }
 }

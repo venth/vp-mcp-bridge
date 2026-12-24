@@ -138,4 +138,77 @@ class BpmnWriteHttpTest {
         .isInstanceOf(VpValidationException.class)
         .hasMessageContaining("blackBox");
   }
+
+  @Test
+  void parsesBpmnEventsAndGatewaysCreateAndUpdatePayloads() {
+    AtomicReference<CreateElementRequest> capturedCreate = new AtomicReference<>();
+    AtomicReference<UpdateElementRequest> capturedUpdate = new AtomicReference<>();
+
+    VpWriteGateway gateway =
+        (VpWriteGateway)
+            Proxy.newProxyInstance(
+                VpWriteGateway.class.getClassLoader(),
+                new Class<?>[] {VpWriteGateway.class},
+                (proxy, method, args) -> {
+                  switch (method.getName()) {
+                    case "createElement":
+                      capturedCreate.set((CreateElementRequest) args[0]);
+                      return new ElementDetailsDto(
+                          "m_ev", "Timeout", "BPIntermediateEvent", "", List.of(), List.of(), "");
+                    case "updateElement":
+                      capturedUpdate.set((UpdateElementRequest) args[1]);
+                      return new ElementDetailsDto(
+                          "m_ev", "Timeout", "BPIntermediateEvent", "", List.of(), List.of(), "");
+                    default:
+                      throw new UnsupportedOperationException(method.getName());
+                  }
+                });
+
+    WriteRequestHandler handler = new WriteRequestHandler(gateway);
+
+    WriteRequestHandler.WriteResponse createResp =
+        handler.handleCreateElement(
+            "{\"modelType\":\"IntermediateEvent\",\"name\":\"Timeout\","
+                + "\"bpmn\":{\"eventTrigger\":\"timer\",\"interrupting\":false,"
+                + "\"attachedToId\":\"m_task\"}}");
+    assertThat(createResp.status).isEqualTo(201);
+    assertThat(capturedCreate.get().getBpmn())
+        .isEqualTo(
+            new BpmnElementSpec(
+                null, null, null, null, null, null, null, "timer", false, null, "m_task", null,
+                null));
+
+    // Preserve explicit empty string attachedToId="" for detach and throwing=false.
+    WriteRequestHandler.WriteResponse updateResp =
+        handler.handleUpdateElement(
+            "m_ev",
+            "{\"bpmn\":{\"eventTrigger\":\"signal\",\"throwing\":false,\"attachedToId\":\"\"}}");
+    assertThat(updateResp.status).isEqualTo(200);
+    assertThat(capturedUpdate.get().getBpmn())
+        .isEqualTo(
+            new BpmnElementSpec(
+                null, null, null, null, null, null, null, "signal", null, false, "", null, null));
+
+    WriteRequestHandler.WriteResponse gwResp =
+        handler.handleUpdateElement(
+            "m_gw",
+            "{\"bpmn\":{\"gatewayType\":\"exclusive\",\"gatewayDirection\":\"diverging\"}}");
+    assertThat(gwResp.status).isEqualTo(200);
+    assertThat(capturedUpdate.get().getBpmn())
+        .isEqualTo(
+            new BpmnElementSpec(
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                "exclusive",
+                "diverging"));
+  }
 }

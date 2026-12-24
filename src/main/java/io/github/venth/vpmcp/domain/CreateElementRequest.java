@@ -81,6 +81,14 @@ public final class CreateElementRequest {
         return "BPTask";
       case "SubProcess":
         return "BPSubProcess";
+      case "StartEvent":
+        return "BPStartEvent";
+      case "IntermediateEvent":
+        return "BPIntermediateEvent";
+      case "EndEvent":
+        return "BPEndEvent";
+      case "Gateway":
+        return "BPGateway";
       default:
         return rawType;
     }

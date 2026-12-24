@@ -404,7 +404,13 @@ final class WriteRequestHandler {
         readOptionalBoolean(bpmnObj, "adHoc").orElse(null),
         readOptionalBoolean(bpmnObj, "triggeredByEvent").orElse(null),
         readOptionalBoolean(bpmnObj, "isTransaction").orElse(null),
-        readOptionalBoolean(bpmnObj, "isForCompensation").orElse(null));
+        readOptionalBoolean(bpmnObj, "isForCompensation").orElse(null),
+        readOptionalString(bpmnObj, "eventTrigger"),
+        readOptionalBoolean(bpmnObj, "interrupting").orElse(null),
+        readOptionalBoolean(bpmnObj, "throwing").orElse(null),
+        readOptionalString(bpmnObj, "attachedToId"),
+        readOptionalString(bpmnObj, "gatewayType"),
+        readOptionalString(bpmnObj, "gatewayDirection"));
   }
 
   private static AttributeSpec readOptionalAttributeSpec(JsonObject obj, String field) {
