@@ -8,6 +8,7 @@ import com.google.gson.JsonPrimitive;
 import com.google.gson.JsonSyntaxException;
 import io.github.venth.vpmcp.domain.AddDiagramNodeRequest;
 import io.github.venth.vpmcp.domain.AttributeSpec;
+import io.github.venth.vpmcp.domain.BpmnElementSpec;
 import io.github.venth.vpmcp.domain.CombinedFragmentOperandSpec;
 import io.github.venth.vpmcp.domain.CreateCombinedFragmentRequest;
 import io.github.venth.vpmcp.domain.CreateDiagramRequest;
@@ -56,6 +57,7 @@ final class WriteRequestHandler {
     AttributeSpec attribute = readOptionalAttributeSpec(json, "attribute");
     OperationSpec operation = readOptionalOperationSpec(json, "operation");
     String baseClassifierId = readOptionalString(json, "baseClassifierId");
+    BpmnElementSpec bpmn = readOptionalBpmnSpec(json, "bpmn");
 
     ElementDetailsDto created =
         writeGateway.createElement(
@@ -67,7 +69,8 @@ final class WriteRequestHandler {
                 stereotypes,
                 attribute,
                 operation,
-                baseClassifierId));
+                baseClassifierId,
+                bpmn));
     return new WriteResponse(201, "Created", created);
   }
 
@@ -85,6 +88,7 @@ final class WriteRequestHandler {
     AttributeSpec attribute = readOptionalAttributeSpec(json, "attribute");
     OperationSpec operation = readOptionalOperationSpec(json, "operation");
     String baseClassifierId = readOptionalString(json, "baseClassifierId");
+    BpmnElementSpec bpmn = readOptionalBpmnSpec(json, "bpmn");
 
     ElementDetailsDto updated =
         writeGateway.updateElement(
@@ -98,7 +102,8 @@ final class WriteRequestHandler {
                 removeTaggedValues,
                 attribute,
                 operation,
-                baseClassifierId));
+                baseClassifierId,
+                bpmn));
     return new WriteResponse(200, "OK", updated);
   }
 
@@ -112,10 +117,15 @@ final class WriteRequestHandler {
     Integer y = readOptionalInteger(json, "y");
     Integer width = readOptionalInteger(json, "width");
     Integer height = readOptionalInteger(json, "height");
+    String parentDiagramElementId = readOptionalString(json, "parentDiagramElementId");
+    Boolean collapsed = readOptionalBoolean(json, "collapsed").orElse(null);
+    Boolean blackBox = readOptionalBoolean(json, "blackBox").orElse(null);
 
     NodeDto node =
         writeGateway.addDiagramNode(
-            diagramId, new AddDiagramNodeRequest(modelElementId, x, y, width, height));
+            diagramId,
+            new AddDiagramNodeRequest(
+                modelElementId, x, y, width, height, parentDiagramElementId, collapsed, blackBox));
     return new WriteResponse(201, "Created", node);
   }
 
@@ -249,12 +259,22 @@ final class WriteRequestHandler {
       }
     }
 
+    Boolean collapsed = readOptionalBoolean(json, "collapsed").orElse(null);
+    Boolean blackBox = readOptionalBoolean(json, "blackBox").orElse(null);
+
     NodeDto updated =
         writeGateway.updateDiagramElement(
             diagramId,
             shapeId,
             new UpdateDiagramElementRequest(
-                x, y, width, height, parentChangeRequested, parentDiagramElementId));
+                x,
+                y,
+                width,
+                height,
+                parentChangeRequested,
+                parentDiagramElementId,
+                collapsed,
+                blackBox));
     return new WriteResponse(200, "OK", updated);
   }
 
@@ -366,6 +386,25 @@ final class WriteRequestHandler {
       throw new VpValidationException("Field '" + field + "' must be a boolean");
     }
     return java.util.Optional.of(element.getAsBoolean());
+  }
+
+  private static BpmnElementSpec readOptionalBpmnSpec(JsonObject obj, String field) {
+    if (!obj.has(field) || obj.get(field).isJsonNull()) {
+      return null;
+    }
+    JsonElement element = obj.get(field);
+    if (!element.isJsonObject()) {
+      throw new VpValidationException("Field '" + field + "' must be a JSON object");
+    }
+    JsonObject bpmnObj = element.getAsJsonObject();
+    return new BpmnElementSpec(
+        readOptionalString(bpmnObj, "taskType"),
+        readOptionalString(bpmnObj, "subProcessType"),
+        readOptionalString(bpmnObj, "loopType"),
+        readOptionalBoolean(bpmnObj, "adHoc").orElse(null),
+        readOptionalBoolean(bpmnObj, "triggeredByEvent").orElse(null),
+        readOptionalBoolean(bpmnObj, "isTransaction").orElse(null),
+        readOptionalBoolean(bpmnObj, "isForCompensation").orElse(null));
   }
 
   private static AttributeSpec readOptionalAttributeSpec(JsonObject obj, String field) {

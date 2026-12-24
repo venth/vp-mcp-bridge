@@ -10,6 +10,8 @@ public final class UpdateDiagramElementRequest {
   private final Integer height;
   private final boolean parentChangeRequested;
   private final String parentDiagramElementId;
+  private final Boolean collapsed;
+  private final Boolean blackBox;
 
   public UpdateDiagramElementRequest(
       Integer x,
@@ -18,6 +20,18 @@ public final class UpdateDiagramElementRequest {
       Integer height,
       boolean parentChangeRequested,
       String parentDiagramElementId) {
+    this(x, y, width, height, parentChangeRequested, parentDiagramElementId, null, null);
+  }
+
+  public UpdateDiagramElementRequest(
+      Integer x,
+      Integer y,
+      Integer width,
+      Integer height,
+      boolean parentChangeRequested,
+      String parentDiagramElementId,
+      Boolean collapsed,
+      Boolean blackBox) {
     this.x = x;
     this.y = y;
     this.width = width;
@@ -27,21 +41,24 @@ public final class UpdateDiagramElementRequest {
         parentChangeRequested && parentDiagramElementId != null && !parentDiagramElementId.isEmpty()
             ? parentDiagramElementId
             : null;
+    this.collapsed = collapsed;
+    this.blackBox = blackBox;
   }
 
   public static UpdateDiagramElementRequest boundsOnly(
       Integer x, Integer y, Integer width, Integer height) {
-    return new UpdateDiagramElementRequest(x, y, width, height, false, null);
+    return new UpdateDiagramElementRequest(x, y, width, height, false, null, null, null);
   }
 
   public static UpdateDiagramElementRequest attachToParent(
       Integer x, Integer y, Integer width, Integer height, String parentDiagramElementId) {
-    return new UpdateDiagramElementRequest(x, y, width, height, true, parentDiagramElementId);
+    return new UpdateDiagramElementRequest(
+        x, y, width, height, true, parentDiagramElementId, null, null);
   }
 
   public static UpdateDiagramElementRequest detachToRoot(
       Integer x, Integer y, Integer width, Integer height) {
-    return new UpdateDiagramElementRequest(x, y, width, height, true, null);
+    return new UpdateDiagramElementRequest(x, y, width, height, true, null, null, null);
   }
 
   public Integer getX() {
@@ -68,13 +85,27 @@ public final class UpdateDiagramElementRequest {
     return parentDiagramElementId;
   }
 
+  public Boolean getCollapsed() {
+    return collapsed;
+  }
+
+  public Boolean getBlackBox() {
+    return blackBox;
+  }
+
   public boolean isDetachToRoot() {
     return parentChangeRequested
         && (parentDiagramElementId == null || parentDiagramElementId.isEmpty());
   }
 
   public boolean hasAnyMutation() {
-    return x != null || y != null || width != null || height != null || parentChangeRequested;
+    return x != null
+        || y != null
+        || width != null
+        || height != null
+        || parentChangeRequested
+        || collapsed != null
+        || blackBox != null;
   }
 
   @Override
@@ -91,12 +122,15 @@ public final class UpdateDiagramElementRequest {
         && Objects.equals(y, that.y)
         && Objects.equals(width, that.width)
         && Objects.equals(height, that.height)
-        && Objects.equals(parentDiagramElementId, that.parentDiagramElementId);
+        && Objects.equals(parentDiagramElementId, that.parentDiagramElementId)
+        && Objects.equals(collapsed, that.collapsed)
+        && Objects.equals(blackBox, that.blackBox);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(x, y, width, height, parentChangeRequested, parentDiagramElementId);
+    return Objects.hash(
+        x, y, width, height, parentChangeRequested, parentDiagramElementId, collapsed, blackBox);
   }
 
   @Override
@@ -113,6 +147,10 @@ public final class UpdateDiagramElementRequest {
         + parentChangeRequested
         + ", parentDiagramElementId='"
         + parentDiagramElementId
-        + "'}";
+        + "', collapsed="
+        + collapsed
+        + ", blackBox="
+        + blackBox
+        + "}";
   }
 }

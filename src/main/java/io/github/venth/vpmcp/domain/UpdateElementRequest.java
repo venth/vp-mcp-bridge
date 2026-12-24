@@ -17,6 +17,7 @@ public final class UpdateElementRequest {
   private final AttributeSpec attribute;
   private final OperationSpec operation;
   private final String baseClassifierId;
+  private final BpmnElementSpec bpmn;
 
   public UpdateElementRequest(
       String name,
@@ -34,6 +35,7 @@ public final class UpdateElementRequest {
         removeTaggedValues,
         null,
         null,
+        null,
         null);
   }
 
@@ -47,6 +49,30 @@ public final class UpdateElementRequest {
       AttributeSpec attribute,
       OperationSpec operation,
       String baseClassifierId) {
+    this(
+        name,
+        documentation,
+        addStereotypes,
+        removeStereotypes,
+        setTaggedValues,
+        removeTaggedValues,
+        attribute,
+        operation,
+        baseClassifierId,
+        null);
+  }
+
+  public UpdateElementRequest(
+      String name,
+      String documentation,
+      List<String> addStereotypes,
+      List<String> removeStereotypes,
+      Map<String, String> setTaggedValues,
+      List<String> removeTaggedValues,
+      AttributeSpec attribute,
+      OperationSpec operation,
+      String baseClassifierId,
+      BpmnElementSpec bpmn) {
     this.name = name;
     this.documentation = documentation;
     this.addStereotypes = addStereotypes != null ? List.copyOf(addStereotypes) : List.of();
@@ -60,6 +86,7 @@ public final class UpdateElementRequest {
     this.attribute = attribute;
     this.operation = operation;
     this.baseClassifierId = baseClassifierId;
+    this.bpmn = bpmn;
   }
 
   public String getName() {
@@ -98,6 +125,10 @@ public final class UpdateElementRequest {
     return baseClassifierId;
   }
 
+  public BpmnElementSpec getBpmn() {
+    return bpmn;
+  }
+
   public boolean hasAnyMutation() {
     return name != null
         || documentation != null
@@ -107,7 +138,8 @@ public final class UpdateElementRequest {
         || !removeTaggedValues.isEmpty()
         || (attribute != null && attribute.hasAnyField())
         || (operation != null && operation.hasAnyField())
-        || baseClassifierId != null;
+        || baseClassifierId != null
+        || (bpmn != null && bpmn.hasAnyField());
   }
 
   @Override
@@ -127,7 +159,8 @@ public final class UpdateElementRequest {
         && removeTaggedValues.equals(that.removeTaggedValues)
         && Objects.equals(attribute, that.attribute)
         && Objects.equals(operation, that.operation)
-        && Objects.equals(baseClassifierId, that.baseClassifierId);
+        && Objects.equals(baseClassifierId, that.baseClassifierId)
+        && Objects.equals(bpmn, that.bpmn);
   }
 
   @Override
@@ -141,7 +174,8 @@ public final class UpdateElementRequest {
         removeTaggedValues,
         attribute,
         operation,
-        baseClassifierId);
+        baseClassifierId,
+        bpmn);
   }
 
   @Override
@@ -164,6 +198,8 @@ public final class UpdateElementRequest {
         + operation
         + ", baseClassifierId='"
         + baseClassifierId
-        + "'}";
+        + "', bpmn="
+        + bpmn
+        + "}";
   }
 }

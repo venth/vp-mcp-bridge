@@ -12,6 +12,8 @@ import com.vp.plugin.diagram.IShapeUIModel;
 import com.vp.plugin.diagram.LayoutOption$DirectedTree;
 import com.vp.plugin.diagram.LayoutOption$Hierarchical;
 import com.vp.plugin.diagram.LayoutOption$Orientation;
+import com.vp.plugin.diagram.shape.IBPPoolUIModel;
+import com.vp.plugin.diagram.shape.IBPSubProcessUIModel;
 import com.vp.plugin.model.IActionTypeCall;
 import com.vp.plugin.model.IActionTypeCreate;
 import com.vp.plugin.model.IActionTypeDestroy;
@@ -20,6 +22,26 @@ import com.vp.plugin.model.IActionTypeSend;
 import com.vp.plugin.model.IActor;
 import com.vp.plugin.model.IAssociation;
 import com.vp.plugin.model.IAttribute;
+import com.vp.plugin.model.IBPAdHocSubProcess;
+import com.vp.plugin.model.IBPBusinessRuleTask;
+import com.vp.plugin.model.IBPEmbeddedSubProcess;
+import com.vp.plugin.model.IBPIndependentSubProcess;
+import com.vp.plugin.model.IBPLane;
+import com.vp.plugin.model.IBPLoopMultiInstance;
+import com.vp.plugin.model.IBPLoopStandard;
+import com.vp.plugin.model.IBPMIOrderingParallel;
+import com.vp.plugin.model.IBPMIOrderingSequential;
+import com.vp.plugin.model.IBPManualTask;
+import com.vp.plugin.model.IBPPool;
+import com.vp.plugin.model.IBPReceiveTask;
+import com.vp.plugin.model.IBPReferenceSubProcess;
+import com.vp.plugin.model.IBPScriptTask;
+import com.vp.plugin.model.IBPSendTask;
+import com.vp.plugin.model.IBPServiceTask;
+import com.vp.plugin.model.IBPSubProcess;
+import com.vp.plugin.model.IBPTask;
+import com.vp.plugin.model.IBPTransaction;
+import com.vp.plugin.model.IBPUserTask;
 import com.vp.plugin.model.IClass;
 import com.vp.plugin.model.ICombinedFragment;
 import com.vp.plugin.model.IComponent;
@@ -56,6 +78,9 @@ import io.github.venth.vpmcp.domain.AddDiagramNodeRequest;
 import io.github.venth.vpmcp.domain.AttributeDetailsDto;
 import io.github.venth.vpmcp.domain.AttributeSpec;
 import io.github.venth.vpmcp.domain.BoundsDto;
+import io.github.venth.vpmcp.domain.BpmnDetailsDto;
+import io.github.venth.vpmcp.domain.BpmnElementSpec;
+import io.github.venth.vpmcp.domain.BpmnNodeSummaryDto;
 import io.github.venth.vpmcp.domain.CombinedFragmentDetailsDto;
 import io.github.venth.vpmcp.domain.CombinedFragmentOperandDto;
 import io.github.venth.vpmcp.domain.CombinedFragmentOperandSpec;
@@ -99,6 +124,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 public final class VpWriteApiGateway implements VpWriteGateway {
@@ -124,7 +150,11 @@ public final class VpWriteApiGateway implements VpWriteGateway {
           "Attribute",
           "Operation",
           "InteractionLifeLine",
-          "NOTE");
+          "NOTE",
+          "BPPool",
+          "BPLane",
+          "BPTask",
+          "BPSubProcess");
 
   private static final Set<String> ALLOWED_RELATIONSHIP_TYPES =
       Set.of("Association", "Dependency", "Generalization", "Realization", "Usage", "Message");
@@ -157,6 +187,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
   private final TextSanitizer textSanitizer;
   private final ModelLabelResolver modelLabelResolver;
   private final SemanticDetailExtractor semanticDetailExtractor;
+  private final BpmnDetailExtractor bpmnDetailExtractor;
 
   public VpWriteApiGateway() {
     this(
@@ -190,6 +221,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     this.textSanitizer = Objects.requireNonNull(textSanitizer, "textSanitizer must not be null");
     this.modelLabelResolver = new ModelLabelResolver();
     this.semanticDetailExtractor = new SemanticDetailExtractor(this.textSanitizer);
+    this.bpmnDetailExtractor = new BpmnDetailExtractor(this.textSanitizer);
   }
 
   @Override
@@ -207,6 +239,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     validateAttributeSpec(request.getAttribute());
     validateOperationSpec(request.getOperation());
     validateBaseClassifierId(request.getBaseClassifierId(), true);
+    validateBpmnSpecEnums(request.getBpmn());
 
     return edtExecutor.supply(
         () -> {
@@ -230,6 +263,9 @@ public final class VpWriteApiGateway implements VpWriteGateway {
             throw new VpValidationException(
                 "baseClassifierId is only valid for InteractionLifeLine elements, got: "
                     + sanitizePlain(element.getModelType()));
+          }
+          if (request.getBpmn() != null) {
+            validateBpmnSpecForTargetElement(request.getBpmn(), element);
           }
 
           IModelElement resolvedAttrType =
@@ -310,6 +346,9 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                       request.getBaseClassifierId(),
                       resolvedBaseClassifier);
                 }
+                if (request.getBpmn() != null) {
+                  applyBpmnSpec(element, request.getBpmn(), factory);
+                }
                 return buildElementDetails(element, true);
               });
         });
@@ -327,6 +366,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     validateAttributeSpec(request.getAttribute());
     validateOperationSpec(request.getOperation());
     validateBaseClassifierId(request.getBaseClassifierId(), false);
+    validateBpmnSpecForModelType(request.getBpmn(), normalizedType);
 
     if (request.getAttribute() != null && !"Attribute".equals(normalizedType)) {
       throw new VpValidationException(
@@ -341,10 +381,13 @@ public final class VpWriteApiGateway implements VpWriteGateway {
           "baseClassifierId is only valid when modelType is InteractionLifeLine");
     }
 
-    boolean requiresTypedParent =
+    boolean requiresUmlTypedParent =
         "Attribute".equals(normalizedType) || "Operation".equals(normalizedType);
+    boolean isBpmnLane = "BPLane".equals(normalizedType);
+    boolean isBpmnActivity =
+        "BPTask".equals(normalizedType) || "BPSubProcess".equals(normalizedType);
     String parentId = normalizeOptionalId(request.getParentId(), "parentId");
-    if (requiresTypedParent && parentId == null) {
+    if ((requiresUmlTypedParent || isBpmnLane) && parentId == null) {
       throw new VpValidationException("parentId is required for " + normalizedType);
     }
 
@@ -357,13 +400,29 @@ public final class VpWriteApiGateway implements VpWriteGateway {
             if (parent == null) {
               throw new VpNotFoundException("Parent element not found: " + parentId);
             }
-            if (requiresTypedParent) {
+            if (requiresUmlTypedParent) {
               if (!(parent instanceof IClass)
                   && !(parent instanceof IComponent)
                   && !(parent instanceof IActor)) {
                 throw new VpConflictException(
                     normalizedType
                         + " parent must be a Class, Component, or Actor, got: "
+                        + sanitizePlain(parent.getModelType()));
+              }
+            } else if (isBpmnLane) {
+              if (!(parent instanceof IBPPool) && !(parent instanceof IBPLane)) {
+                throw new VpValidationException(
+                    "BPLane parent must be a BPPool or BPLane, got: "
+                        + sanitizePlain(parent.getModelType()));
+              }
+            } else if (isBpmnActivity) {
+              if (!(parent instanceof IBPPool)
+                  && !(parent instanceof IBPLane)
+                  && !(parent instanceof IBPSubProcess)
+                  && !(parent instanceof IPackage)) {
+                throw new VpValidationException(
+                    normalizedType
+                        + " parent must be a BPPool, BPLane, BPSubProcess, or Package, got: "
                         + sanitizePlain(parent.getModelType()));
               }
             } else if (parent instanceof INoChildrenBaseModelElement) {
@@ -422,6 +481,9 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                       request.getBaseClassifierId(),
                       resolvedBaseClassifier);
                 }
+                if (request.getBpmn() != null) {
+                  applyBpmnSpec(created, request.getBpmn(), factory);
+                }
                 return buildElementDetails(created, false);
               });
         });
@@ -440,6 +502,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     if (request.getHeight() != null && request.getHeight() <= 0) {
       throw new VpValidationException("height must be positive");
     }
+    String parentDiagramElementId =
+        normalizeOptionalId(request.getParentDiagramElementId(), "parentDiagramElementId");
 
     return edtExecutor.supply(
         () -> {
@@ -454,9 +518,34 @@ public final class VpWriteApiGateway implements VpWriteGateway {
           if (modelElement == null) {
             throw new VpNotFoundException("Element not found: " + request.getModelElementId());
           }
+          if (request.getCollapsed() != null && !(modelElement instanceof IBPSubProcess)) {
+            throw new VpValidationException(
+                "collapsed is only valid for BPSubProcess shapes, got: "
+                    + sanitizePlain(modelElement.getModelType()));
+          }
+          if (request.getBlackBox() != null && !(modelElement instanceof IBPPool)) {
+            throw new VpValidationException(
+                "blackBox is only valid for BPPool shapes, got: "
+                    + sanitizePlain(modelElement.getModelType()));
+          }
+
+          IShapeUIModel parentShape = null;
+          if (parentDiagramElementId != null) {
+            IDiagramElement rawParent = findDiagramElementById(diagram, parentDiagramElementId);
+            if (rawParent == null) {
+              throw new VpNotFoundException(
+                  "Parent diagram element not found: " + parentDiagramElementId);
+            }
+            if (!(rawParent instanceof IShapeUIModel)) {
+              throw new VpValidationException(
+                  "parentDiagramElementId must reference a container shape diagram element");
+            }
+            parentShape = (IShapeUIModel) rawParent;
+          }
 
           int autoX = computeAutoPlaceX(diagram);
           int autoY = AUTO_PLACE_PADDING;
+          IShapeUIModel resolvedParentShape = parentShape;
 
           return inTransaction(
               project,
@@ -469,6 +558,24 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                           + " on diagram "
                           + diagramId);
                 }
+                if (request.getCollapsed() != null && !(shape instanceof IBPSubProcessUIModel)) {
+                  shape.deleteViewOnly();
+                  throw new VpValidationException(
+                      "collapsed is only valid for BPSubProcess shapes, got: "
+                          + sanitizePlain(shape.getShapeType()));
+                }
+                if (request.getBlackBox() != null && !(shape instanceof IBPPoolUIModel)) {
+                  shape.deleteViewOnly();
+                  throw new VpValidationException(
+                      "blackBox is only valid for BPPool shapes, got: "
+                          + sanitizePlain(shape.getShapeType()));
+                }
+                if (resolvedParentShape != null && !(shape instanceof IShapeUIModel)) {
+                  shape.deleteViewOnly();
+                  throw new VpValidationException(
+                      "Only shape diagram elements can be placed inside a container shape");
+                }
+
                 int finalX = request.getX() != null ? request.getX() : autoX;
                 int finalY = request.getY() != null ? request.getY() : autoY;
                 int finalW =
@@ -479,9 +586,27 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                     request.getHeight() != null
                         ? request.getHeight()
                         : (shape.getHeight() > 0 ? shape.getHeight() : DEFAULT_NODE_HEIGHT);
+
+                if (resolvedParentShape != null) {
+                  resolvedParentShape.addChild((IShapeUIModel) shape);
+                }
                 shape.setBounds(finalX, finalY, finalW, finalH);
 
-                return buildNodeDto(shape, modelElement, finalX, finalY, finalW, finalH);
+                if (request.getCollapsed() != null) {
+                  ((IBPSubProcessUIModel) shape).setExpanded(!request.getCollapsed());
+                }
+                if (request.getBlackBox() != null) {
+                  ((IBPPoolUIModel) shape)
+                      .setBlackBox(
+                          request.getBlackBox()
+                              ? IBPPoolUIModel.BLACK_BOX_YES
+                              : IBPPoolUIModel.BLACK_BOX_NO);
+                }
+
+                String expectedParentId =
+                    resolvedParentShape != null ? sanitizePlain(resolvedParentShape.getId()) : null;
+                return buildNodeDto(
+                    shape, modelElement, finalX, finalY, finalW, finalH, expectedParentId);
               });
         });
   }
@@ -945,6 +1070,16 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                     + sanitizePlain(element.getShapeType()));
           }
           IShapeUIModel shape = (IShapeUIModel) element;
+          if (request.getCollapsed() != null && !(shape instanceof IBPSubProcessUIModel)) {
+            throw new VpValidationException(
+                "collapsed is only valid for BPSubProcess shapes, got: "
+                    + sanitizePlain(shape.getShapeType()));
+          }
+          if (request.getBlackBox() != null && !(shape instanceof IBPPoolUIModel)) {
+            throw new VpValidationException(
+                "blackBox is only valid for BPPool shapes, got: "
+                    + sanitizePlain(shape.getShapeType()));
+          }
 
           IShapeUIModel targetParent = null;
           if (request.isParentChangeRequested() && !request.isDetachToRoot()) {
@@ -1005,6 +1140,16 @@ public final class VpWriteApiGateway implements VpWriteGateway {
 
                 if (hasBoundsUpdate && request.isParentChangeRequested()) {
                   shape.setBounds(finalX, finalY, finalW, finalH);
+                }
+                if (request.getCollapsed() != null) {
+                  ((IBPSubProcessUIModel) shape).setExpanded(!request.getCollapsed());
+                }
+                if (request.getBlackBox() != null) {
+                  ((IBPPoolUIModel) shape)
+                      .setBlackBox(
+                          request.getBlackBox()
+                              ? IBPPoolUIModel.BLACK_BOX_YES
+                              : IBPPoolUIModel.BLACK_BOX_NO);
                 }
 
                 String expectedParentId = null;
@@ -1294,7 +1439,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     if (rawType == null || rawType.isBlank()) {
       throw new VpValidationException("modelType is required");
     }
-    String normalized = "Note".equals(rawType) ? "NOTE" : rawType;
+    String normalized = CreateElementRequest.normalizeModelType(rawType);
     if (!ALLOWED_ELEMENT_TYPES.contains(normalized)) {
       throw new VpValidationException("Unsupported modelType: " + rawType);
     }
@@ -1324,6 +1469,14 @@ public final class VpWriteApiGateway implements VpWriteGateway {
         return factory.createInteractionLifeLine();
       case "NOTE":
         return factory.createNOTE();
+      case "BPPool":
+        return factory.createBPPool();
+      case "BPLane":
+        return factory.createBPLane();
+      case "BPTask":
+        return factory.createBPTask();
+      case "BPSubProcess":
+        return factory.createBPSubProcess();
       default:
         throw new VpValidationException("Unsupported modelType: " + normalizedType);
     }
@@ -1354,6 +1507,43 @@ public final class VpWriteApiGateway implements VpWriteGateway {
         ((IActor) parent).addOperation(op);
       } else {
         throw new VpConflictException("Incompatible parent for Operation");
+      }
+      return;
+    }
+    if ("BPLane".equals(normalizedType)) {
+      IBPLane lane = (IBPLane) child;
+      if (parent instanceof IBPPool) {
+        ((IBPPool) parent).addBPLane(lane);
+      } else if (parent instanceof IBPLane) {
+        ((IBPLane) parent).addBPLane(lane);
+      } else {
+        throw new VpValidationException("BPLane parent must be a BPPool or BPLane");
+      }
+      return;
+    }
+    if ("BPTask".equals(normalizedType)) {
+      IBPTask task = (IBPTask) child;
+      if (parent instanceof IBPPool) {
+        ((IBPPool) parent).addBPTask(task);
+      } else if (parent instanceof IBPLane) {
+        ((IBPLane) parent).addBPTask(task);
+      } else if (parent instanceof IBPSubProcess) {
+        ((IBPSubProcess) parent).addBPTask(task);
+      } else {
+        parent.addChild(child);
+      }
+      return;
+    }
+    if ("BPSubProcess".equals(normalizedType)) {
+      IBPSubProcess subProcess = (IBPSubProcess) child;
+      if (parent instanceof IBPPool) {
+        ((IBPPool) parent).addBPSubProcess(subProcess);
+      } else if (parent instanceof IBPLane) {
+        ((IBPLane) parent).addBPSubProcess(subProcess);
+      } else if (parent instanceof IBPSubProcess) {
+        ((IBPSubProcess) parent).addBPSubProcess(subProcess);
+      } else {
+        parent.addChild(child);
       }
       return;
     }
@@ -1612,6 +1802,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     Optional<MessageDetailsDto> messageOpt = semanticDetailExtractor.extractMessageDetails(element);
     Optional<CombinedFragmentDetailsDto> combinedFragmentOpt =
         semanticDetailExtractor.extractCombinedFragmentDetails(element);
+    Optional<BpmnDetailsDto> bpmnOpt = bpmnDetailExtractor.extractDetails(element);
 
     return new ElementDetailsDto(
         id,
@@ -1636,7 +1827,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
         attributeOpt,
         messageOpt,
         Optional.empty(),
-        combinedFragmentOpt);
+        combinedFragmentOpt,
+        bpmnOpt);
   }
 
   private NodeDto buildNodeDto(
@@ -1645,34 +1837,41 @@ public final class VpWriteApiGateway implements VpWriteGateway {
       int fallbackX,
       int fallbackY,
       int fallbackW,
-      int fallbackH) {
+      int fallbackH,
+      String expectedParentId) {
     String id = sanitizePlain(shape.getId());
     String shapeType = sanitizePlain(shape.getShapeType());
     String modelElementId = sanitizePlain(modelElement.getId());
     String modelType = sanitizePlain(modelElement.getModelType());
+    IShapeUIModel shapeUi = shape instanceof IShapeUIModel ? (IShapeUIModel) shape : null;
     ModelLabelResolver.ResolvedLabel resolved =
-        (shape instanceof IShapeUIModel)
-            ? modelLabelResolver.resolve(modelElement, (IShapeUIModel) shape)
+        shapeUi != null
+            ? modelLabelResolver.resolve(modelElement, shapeUi)
             : modelLabelResolver.resolve(modelElement);
     String name = sanitizePlain(resolved.name());
     Optional<String> classifierId = sanitizeOptionalPlain(resolved.classifierId());
 
     String parentId = "";
-    if (shape instanceof IShapeUIModel) {
-      IShapeUIModel shapeUi = (IShapeUIModel) shape;
+    if (shapeUi != null) {
       IDiagramElement parent = shapeUi.getParent();
       if (parent == null) {
         parent = shapeUi.getGroupParent();
       }
       if (parent != null) {
         parentId = sanitizePlain(parent.getId());
+      } else if (expectedParentId != null) {
+        parentId = expectedParentId;
       }
+    } else if (expectedParentId != null) {
+      parentId = expectedParentId;
     }
 
     int x = shape.getWidth() > 0 ? shape.getX() : fallbackX;
     int y = shape.getHeight() > 0 ? shape.getY() : fallbackY;
     int width = shape.getWidth() > 0 ? shape.getWidth() : fallbackW;
     int height = shape.getHeight() > 0 ? shape.getHeight() : fallbackH;
+    Optional<BpmnNodeSummaryDto> bpmnSummary =
+        bpmnDetailExtractor.extractNodeSummary(modelElement, shapeUi);
 
     return new NodeDto(
         id,
@@ -1686,7 +1885,9 @@ public final class VpWriteApiGateway implements VpWriteGateway {
         Optional.of(new BoundsDto(x, y, width, height)),
         Optional.empty(),
         Optional.empty(),
-        classifierId);
+        classifierId,
+        List.of(),
+        bpmnSummary);
   }
 
   private NodeDto buildUpdatedNodeDto(
@@ -1715,6 +1916,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
       IDiagramElement groupParent = shape.getGroupParent();
       parentId = groupParent != null ? sanitizePlain(groupParent.getId()) : "";
     }
+    Optional<BpmnNodeSummaryDto> bpmnSummary =
+        bpmnDetailExtractor.extractNodeSummary(modelElement, shape);
 
     return new NodeDto(
         id,
@@ -1728,7 +1931,9 @@ public final class VpWriteApiGateway implements VpWriteGateway {
         Optional.of(new BoundsDto(finalX, finalY, finalW, finalH)),
         Optional.empty(),
         Optional.empty(),
-        classifierId);
+        classifierId,
+        List.of(),
+        bpmnSummary);
   }
 
   private IModelElement findModelElementById(IProject project, String elementId) {
@@ -2102,9 +2307,238 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     requireValidId(baseClassifierId, "baseClassifierId");
   }
 
+  private static void validateBpmnSpecEnums(BpmnElementSpec spec) {
+    if (spec == null) {
+      return;
+    }
+    if (spec.getTaskType() != null && !BpmnElementSpec.isSupportedTaskType(spec.getTaskType())) {
+      throw new VpValidationException("Unsupported bpmn.taskType: " + spec.getTaskType());
+    }
+    if (spec.getSubProcessType() != null
+        && !BpmnElementSpec.isSupportedSubProcessType(spec.getSubProcessType())) {
+      throw new VpValidationException(
+          "Unsupported bpmn.subProcessType: " + spec.getSubProcessType());
+    }
+    if (spec.getLoopType() != null && !BpmnElementSpec.isSupportedLoopType(spec.getLoopType())) {
+      throw new VpValidationException("Unsupported bpmn.loopType: " + spec.getLoopType());
+    }
+  }
+
+  private static void validateBpmnSpecForModelType(BpmnElementSpec spec, String normalizedType) {
+    if (spec == null) {
+      return;
+    }
+    validateBpmnSpecEnums(spec);
+    if ("BPPool".equals(normalizedType)) {
+      throw new VpValidationException(
+          "bpmn payload is not supported for BPPool; Pool black_box is a diagram view property"
+              + " configured via vp_add_node_to_diagram or vp_update_diagram_element");
+    }
+    if ("BPTask".equals(normalizedType)) {
+      if (spec.hasSubProcessOnlyFields()) {
+        throw new VpValidationException(
+            "subProcessType, adHoc, triggeredByEvent, and isTransaction are only valid for"
+                + " BPSubProcess");
+      }
+      return;
+    }
+    if ("BPSubProcess".equals(normalizedType)) {
+      if (spec.hasTaskOnlyFields()) {
+        throw new VpValidationException("taskType is only valid for BPTask");
+      }
+      return;
+    }
+    throw new VpValidationException(
+        "bpmn payload is only valid for BPTask and BPSubProcess, got: " + normalizedType);
+  }
+
+  private void validateBpmnSpecForTargetElement(BpmnElementSpec spec, IModelElement element) {
+    if (element instanceof IBPPool) {
+      throw new VpValidationException(
+          "bpmn payload is not supported for BPPool; Pool black_box is a diagram view property"
+              + " configured via vp_add_node_to_diagram or vp_update_diagram_element");
+    }
+    if (element instanceof IBPTask) {
+      if (spec.hasSubProcessOnlyFields()) {
+        throw new VpValidationException(
+            "subProcessType, adHoc, triggeredByEvent, and isTransaction are only valid for"
+                + " BPSubProcess");
+      }
+      return;
+    }
+    if (element instanceof IBPSubProcess) {
+      if (spec.hasTaskOnlyFields()) {
+        throw new VpValidationException("taskType is only valid for BPTask");
+      }
+      return;
+    }
+    throw new VpValidationException(
+        "bpmn payload is only valid for BPTask and BPSubProcess, got: "
+            + sanitizePlain(element.getModelType()));
+  }
+
+  private static void applyBpmnSpec(
+      IModelElement element, BpmnElementSpec spec, ModelElementFactory factory) {
+    if (element instanceof IBPTask) {
+      applyBpmnTaskSpec((IBPTask) element, spec, factory);
+    } else if (element instanceof IBPSubProcess) {
+      applyBpmnSubProcessSpec((IBPSubProcess) element, spec, factory);
+    }
+  }
+
+  private static void applyBpmnTaskSpec(
+      IBPTask task, BpmnElementSpec spec, ModelElementFactory factory) {
+    if (spec.getTaskType() != null) {
+      IModelElement oldTaskType = task.getTaskType();
+      task.setTaskType(null);
+      if (oldTaskType != null) {
+        oldTaskType.delete();
+      }
+      IModelElement newTaskType = instantiateBpmnTaskType(factory, spec.getTaskType());
+      if (newTaskType != null) {
+        task.setTaskType(newTaskType);
+      }
+    }
+    if (spec.getLoopType() != null) {
+      applyBpmnLoopType(task.getLoopType(), task::setLoopType, spec.getLoopType(), factory);
+    }
+    if (spec.getIsForCompensation() != null) {
+      task.setCompensation(spec.getIsForCompensation());
+    }
+  }
+
+  private static void applyBpmnSubProcessSpec(
+      IBPSubProcess subProcess, BpmnElementSpec spec, ModelElementFactory factory) {
+    if (spec.getSubProcessType() != null) {
+      IModelElement oldSpType = subProcess.getSubProcessType();
+      subProcess.setSubProcessType(null);
+      if (oldSpType != null) {
+        oldSpType.delete();
+      }
+      IModelElement newSpType = instantiateBpmnSubProcessType(factory, spec.getSubProcessType());
+      if (newSpType != null) {
+        subProcess.setSubProcessType(newSpType);
+      }
+    }
+    if (spec.getLoopType() != null) {
+      applyBpmnLoopType(
+          subProcess.getLoopType(), subProcess::setLoopType, spec.getLoopType(), factory);
+    }
+    if (spec.getAdHoc() != null) {
+      IBPAdHocSubProcess oldAdHoc = subProcess.getAdHocSubProcess();
+      if (Boolean.TRUE.equals(spec.getAdHoc())) {
+        if (oldAdHoc == null) {
+          subProcess.setAdHocSubProcess(factory.createBPAdHocSubProcess());
+        }
+      } else if (oldAdHoc != null) {
+        subProcess.setAdHocSubProcess(null);
+        oldAdHoc.delete();
+      }
+    }
+    if (spec.getTriggeredByEvent() != null) {
+      subProcess.setTriggeredByEvent(spec.getTriggeredByEvent());
+    }
+    if (spec.getIsTransaction() != null) {
+      subProcess.setIsTransaction(spec.getIsTransaction());
+      if (Boolean.FALSE.equals(spec.getIsTransaction())) {
+        IBPTransaction oldTx = subProcess.getTransaction();
+        if (oldTx != null) {
+          subProcess.setTransaction(null);
+          oldTx.delete();
+        }
+      }
+    }
+    if (spec.getIsForCompensation() != null) {
+      subProcess.setCompensation(spec.getIsForCompensation());
+    }
+  }
+
+  private static void applyBpmnLoopType(
+      IModelElement oldLoop,
+      Consumer<IModelElement> loopSetter,
+      String loopType,
+      ModelElementFactory factory) {
+    loopSetter.accept(null);
+    if (oldLoop != null) {
+      if (oldLoop instanceof IBPLoopMultiInstance) {
+        IBPLoopMultiInstance oldMi = (IBPLoopMultiInstance) oldLoop;
+        IModelElement oldOrdering = oldMi.getOrdering();
+        oldMi.setOrdering(null);
+        if (oldOrdering != null) {
+          oldOrdering.delete();
+        }
+      }
+      oldLoop.delete();
+    }
+    switch (loopType) {
+      case "none":
+        break;
+      case "standard":
+        loopSetter.accept(factory.createBPLoopStandard());
+        break;
+      case "mi_parallel":
+        {
+          IBPLoopMultiInstance mi = factory.createBPLoopMultiInstance();
+          mi.setOrdering(factory.createBPMIOrderingParallel());
+          loopSetter.accept(mi);
+          break;
+        }
+      case "mi_sequential":
+        {
+          IBPLoopMultiInstance mi = factory.createBPLoopMultiInstance();
+          mi.setOrdering(factory.createBPMIOrderingSequential());
+          loopSetter.accept(mi);
+          break;
+        }
+      default:
+        throw new VpValidationException("Unsupported bpmn.loopType: " + loopType);
+    }
+  }
+
+  private static IModelElement instantiateBpmnTaskType(
+      ModelElementFactory factory, String taskType) {
+    switch (taskType) {
+      case "none":
+        return null;
+      case "service":
+        return factory.createBPServiceTask();
+      case "user":
+        return factory.createBPUserTask();
+      case "script":
+        return factory.createBPScriptTask();
+      case "manual":
+        return factory.createBPManualTask();
+      case "send":
+        return factory.createBPSendTask();
+      case "receive":
+        return factory.createBPReceiveTask();
+      case "business_rule":
+        return factory.createBPBusinessRuleTask();
+      default:
+        throw new VpValidationException("Unsupported bpmn.taskType: " + taskType);
+    }
+  }
+
+  private static IModelElement instantiateBpmnSubProcessType(
+      ModelElementFactory factory, String subProcessType) {
+    switch (subProcessType) {
+      case "none":
+        return null;
+      case "embedded":
+        return factory.createBPEmbeddedSubProcess();
+      case "independent":
+        return factory.createBPIndependentSubProcess();
+      case "reference":
+        return factory.createBPReferenceSubProcess();
+      default:
+        throw new VpValidationException("Unsupported bpmn.subProcessType: " + subProcessType);
+    }
+  }
+
   private static boolean needsFactoryForUpdate(UpdateElementRequest request) {
     return !request.getSetTaggedValues().isEmpty()
-        || (request.getOperation() != null && request.getOperation().hasParameters());
+        || (request.getOperation() != null && request.getOperation().hasParameters())
+        || (request.getBpmn() != null && request.getBpmn().hasAnyField());
   }
 
   private IModelElement resolveOptionalTypeElement(
@@ -2620,6 +3054,101 @@ public final class VpWriteApiGateway implements VpWriteGateway {
       public IActionTypeSend createActionTypeSend() {
         return delegate.createActionTypeSend();
       }
+
+      @Override
+      public IBPPool createBPPool() {
+        return delegate.createBPPool();
+      }
+
+      @Override
+      public IBPLane createBPLane() {
+        return delegate.createBPLane();
+      }
+
+      @Override
+      public IBPTask createBPTask() {
+        return delegate.createBPTask();
+      }
+
+      @Override
+      public IBPSubProcess createBPSubProcess() {
+        return delegate.createBPSubProcess();
+      }
+
+      @Override
+      public IBPServiceTask createBPServiceTask() {
+        return delegate.createBPServiceTask();
+      }
+
+      @Override
+      public IBPUserTask createBPUserTask() {
+        return delegate.createBPUserTask();
+      }
+
+      @Override
+      public IBPScriptTask createBPScriptTask() {
+        return delegate.createBPScriptTask();
+      }
+
+      @Override
+      public IBPManualTask createBPManualTask() {
+        return delegate.createBPManualTask();
+      }
+
+      @Override
+      public IBPSendTask createBPSendTask() {
+        return delegate.createBPSendTask();
+      }
+
+      @Override
+      public IBPReceiveTask createBPReceiveTask() {
+        return delegate.createBPReceiveTask();
+      }
+
+      @Override
+      public IBPBusinessRuleTask createBPBusinessRuleTask() {
+        return delegate.createBPBusinessRuleTask();
+      }
+
+      @Override
+      public IBPLoopStandard createBPLoopStandard() {
+        return delegate.createBPLoopStandard();
+      }
+
+      @Override
+      public IBPLoopMultiInstance createBPLoopMultiInstance() {
+        return delegate.createBPLoopMultiInstance();
+      }
+
+      @Override
+      public IBPMIOrderingParallel createBPMIOrderingParallel() {
+        return delegate.createBPMIOrderingParallel();
+      }
+
+      @Override
+      public IBPMIOrderingSequential createBPMIOrderingSequential() {
+        return delegate.createBPMIOrderingSequential();
+      }
+
+      @Override
+      public IBPEmbeddedSubProcess createBPEmbeddedSubProcess() {
+        return delegate.createBPEmbeddedSubProcess();
+      }
+
+      @Override
+      public IBPIndependentSubProcess createBPIndependentSubProcess() {
+        return delegate.createBPIndependentSubProcess();
+      }
+
+      @Override
+      public IBPReferenceSubProcess createBPReferenceSubProcess() {
+        return delegate.createBPReferenceSubProcess();
+      }
+
+      @Override
+      public IBPAdHocSubProcess createBPAdHocSubProcess() {
+        return delegate.createBPAdHocSubProcess();
+      }
     };
   }
 
@@ -2675,6 +3204,82 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     IActionTypeDestroy createActionTypeDestroy();
 
     IActionTypeSend createActionTypeSend();
+
+    default IBPPool createBPPool() {
+      throw new UnsupportedOperationException("createBPPool");
+    }
+
+    default IBPLane createBPLane() {
+      throw new UnsupportedOperationException("createBPLane");
+    }
+
+    default IBPTask createBPTask() {
+      throw new UnsupportedOperationException("createBPTask");
+    }
+
+    default IBPSubProcess createBPSubProcess() {
+      throw new UnsupportedOperationException("createBPSubProcess");
+    }
+
+    default IBPServiceTask createBPServiceTask() {
+      throw new UnsupportedOperationException("createBPServiceTask");
+    }
+
+    default IBPUserTask createBPUserTask() {
+      throw new UnsupportedOperationException("createBPUserTask");
+    }
+
+    default IBPScriptTask createBPScriptTask() {
+      throw new UnsupportedOperationException("createBPScriptTask");
+    }
+
+    default IBPManualTask createBPManualTask() {
+      throw new UnsupportedOperationException("createBPManualTask");
+    }
+
+    default IBPSendTask createBPSendTask() {
+      throw new UnsupportedOperationException("createBPSendTask");
+    }
+
+    default IBPReceiveTask createBPReceiveTask() {
+      throw new UnsupportedOperationException("createBPReceiveTask");
+    }
+
+    default IBPBusinessRuleTask createBPBusinessRuleTask() {
+      throw new UnsupportedOperationException("createBPBusinessRuleTask");
+    }
+
+    default IBPLoopStandard createBPLoopStandard() {
+      throw new UnsupportedOperationException("createBPLoopStandard");
+    }
+
+    default IBPLoopMultiInstance createBPLoopMultiInstance() {
+      throw new UnsupportedOperationException("createBPLoopMultiInstance");
+    }
+
+    default IBPMIOrderingParallel createBPMIOrderingParallel() {
+      throw new UnsupportedOperationException("createBPMIOrderingParallel");
+    }
+
+    default IBPMIOrderingSequential createBPMIOrderingSequential() {
+      throw new UnsupportedOperationException("createBPMIOrderingSequential");
+    }
+
+    default IBPEmbeddedSubProcess createBPEmbeddedSubProcess() {
+      throw new UnsupportedOperationException("createBPEmbeddedSubProcess");
+    }
+
+    default IBPIndependentSubProcess createBPIndependentSubProcess() {
+      throw new UnsupportedOperationException("createBPIndependentSubProcess");
+    }
+
+    default IBPReferenceSubProcess createBPReferenceSubProcess() {
+      throw new UnsupportedOperationException("createBPReferenceSubProcess");
+    }
+
+    default IBPAdHocSubProcess createBPAdHocSubProcess() {
+      throw new UnsupportedOperationException("createBPAdHocSubProcess");
+    }
   }
 
   private static final class DiagramViewImpact {

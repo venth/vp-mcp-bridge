@@ -9,14 +9,32 @@ public final class AddDiagramNodeRequest {
   private final Integer y;
   private final Integer width;
   private final Integer height;
+  private final String parentDiagramElementId;
+  private final Boolean collapsed;
+  private final Boolean blackBox;
 
   public AddDiagramNodeRequest(
       String modelElementId, Integer x, Integer y, Integer width, Integer height) {
+    this(modelElementId, x, y, width, height, null, null, null);
+  }
+
+  public AddDiagramNodeRequest(
+      String modelElementId,
+      Integer x,
+      Integer y,
+      Integer width,
+      Integer height,
+      String parentDiagramElementId,
+      Boolean collapsed,
+      Boolean blackBox) {
     this.modelElementId = modelElementId;
     this.x = x;
     this.y = y;
     this.width = width;
     this.height = height;
+    this.parentDiagramElementId = parentDiagramElementId;
+    this.collapsed = collapsed;
+    this.blackBox = blackBox;
   }
 
   public String getModelElementId() {
@@ -39,6 +57,18 @@ public final class AddDiagramNodeRequest {
     return height;
   }
 
+  public String getParentDiagramElementId() {
+    return parentDiagramElementId;
+  }
+
+  public Boolean getCollapsed() {
+    return collapsed;
+  }
+
+  public Boolean getBlackBox() {
+    return blackBox;
+  }
+
   @Override
   public boolean equals(Object o) {
     if (this == o) {
@@ -52,12 +82,16 @@ public final class AddDiagramNodeRequest {
         && Objects.equals(x, that.x)
         && Objects.equals(y, that.y)
         && Objects.equals(width, that.width)
-        && Objects.equals(height, that.height);
+        && Objects.equals(height, that.height)
+        && Objects.equals(parentDiagramElementId, that.parentDiagramElementId)
+        && Objects.equals(collapsed, that.collapsed)
+        && Objects.equals(blackBox, that.blackBox);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(modelElementId, x, y, width, height);
+    return Objects.hash(
+        modelElementId, x, y, width, height, parentDiagramElementId, collapsed, blackBox);
   }
 
   @Override
@@ -72,6 +106,12 @@ public final class AddDiagramNodeRequest {
         + width
         + ", height="
         + height
+        + ", parentDiagramElementId='"
+        + parentDiagramElementId
+        + "', collapsed="
+        + collapsed
+        + ", blackBox="
+        + blackBox
         + "}";
   }
 }

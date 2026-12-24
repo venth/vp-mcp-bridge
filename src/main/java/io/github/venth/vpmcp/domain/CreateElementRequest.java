@@ -13,6 +13,7 @@ public final class CreateElementRequest {
   private final AttributeSpec attribute;
   private final OperationSpec operation;
   private final String baseClassifierId;
+  private final BpmnElementSpec bpmn;
 
   public CreateElementRequest(
       String modelType,
@@ -20,7 +21,7 @@ public final class CreateElementRequest {
       String parentId,
       String documentation,
       List<String> stereotypes) {
-    this(modelType, name, parentId, documentation, stereotypes, null, null, null);
+    this(modelType, name, parentId, documentation, stereotypes, null, null, null, null);
   }
 
   public CreateElementRequest(
@@ -32,6 +33,28 @@ public final class CreateElementRequest {
       AttributeSpec attribute,
       OperationSpec operation,
       String baseClassifierId) {
+    this(
+        modelType,
+        name,
+        parentId,
+        documentation,
+        stereotypes,
+        attribute,
+        operation,
+        baseClassifierId,
+        null);
+  }
+
+  public CreateElementRequest(
+      String modelType,
+      String name,
+      String parentId,
+      String documentation,
+      List<String> stereotypes,
+      AttributeSpec attribute,
+      OperationSpec operation,
+      String baseClassifierId,
+      BpmnElementSpec bpmn) {
     this.modelType = modelType;
     this.name = name;
     this.parentId = parentId;
@@ -40,6 +63,27 @@ public final class CreateElementRequest {
     this.attribute = attribute;
     this.operation = operation;
     this.baseClassifierId = baseClassifierId;
+    this.bpmn = bpmn;
+  }
+
+  public static String normalizeModelType(String rawType) {
+    if (rawType == null) {
+      return null;
+    }
+    switch (rawType) {
+      case "Note":
+        return "NOTE";
+      case "Pool":
+        return "BPPool";
+      case "Lane":
+        return "BPLane";
+      case "Task":
+        return "BPTask";
+      case "SubProcess":
+        return "BPSubProcess";
+      default:
+        return rawType;
+    }
   }
 
   public String getModelType() {
@@ -74,6 +118,10 @@ public final class CreateElementRequest {
     return baseClassifierId;
   }
 
+  public BpmnElementSpec getBpmn() {
+    return bpmn;
+  }
+
   @Override
   public boolean equals(Object o) {
     if (this == o) {
@@ -90,7 +138,8 @@ public final class CreateElementRequest {
         && stereotypes.equals(that.stereotypes)
         && Objects.equals(attribute, that.attribute)
         && Objects.equals(operation, that.operation)
-        && Objects.equals(baseClassifierId, that.baseClassifierId);
+        && Objects.equals(baseClassifierId, that.baseClassifierId)
+        && Objects.equals(bpmn, that.bpmn);
   }
 
   @Override
@@ -103,7 +152,8 @@ public final class CreateElementRequest {
         stereotypes,
         attribute,
         operation,
-        baseClassifierId);
+        baseClassifierId,
+        bpmn);
   }
 
   @Override
@@ -124,6 +174,8 @@ public final class CreateElementRequest {
         + operation
         + ", baseClassifierId='"
         + baseClassifierId
-        + "'}";
+        + "', bpmn="
+        + bpmn
+        + "}";
   }
 }

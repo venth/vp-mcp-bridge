@@ -1,0 +1,106 @@
+package io.github.venth.vpmcp.domain;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+final class BpmnWriteDtosTest {
+
+  @Test
+  void bpmnElementSpecValidatesEnumsAndFieldHelpers() {
+    for (String taskType :
+        List.of(
+            "none", "service", "user", "script", "manual", "send", "receive", "business_rule")) {
+      assertTrue(BpmnElementSpec.isSupportedTaskType(taskType));
+    }
+    assertFalse(BpmnElementSpec.isSupportedTaskType("unknown"));
+    assertFalse(BpmnElementSpec.isSupportedTaskType(null));
+
+    for (String spType : List.of("none", "embedded", "independent", "reference")) {
+      assertTrue(BpmnElementSpec.isSupportedSubProcessType(spType));
+    }
+    assertFalse(BpmnElementSpec.isSupportedSubProcessType("ad_hoc"));
+    assertFalse(BpmnElementSpec.isSupportedSubProcessType(null));
+
+    for (String loopType : List.of("none", "standard", "mi_parallel", "mi_sequential")) {
+      assertTrue(BpmnElementSpec.isSupportedLoopType(loopType));
+    }
+    assertFalse(BpmnElementSpec.isSupportedLoopType("parallel"));
+    assertFalse(BpmnElementSpec.isSupportedLoopType(null));
+
+    BpmnElementSpec empty = new BpmnElementSpec(null, null, null, null, null, null, null);
+    assertFalse(empty.hasAnyField());
+    assertFalse(empty.hasTaskOnlyFields());
+    assertFalse(empty.hasSubProcessOnlyFields());
+
+    BpmnElementSpec taskSpec =
+        new BpmnElementSpec("service", null, "mi_parallel", null, null, null, Boolean.TRUE);
+    assertTrue(taskSpec.hasAnyField());
+    assertTrue(taskSpec.hasTaskOnlyFields());
+    assertFalse(taskSpec.hasSubProcessOnlyFields());
+
+    BpmnElementSpec spSpec =
+        new BpmnElementSpec(
+            null, "embedded", "standard", Boolean.TRUE, Boolean.FALSE, Boolean.TRUE, Boolean.FALSE);
+    assertTrue(spSpec.hasAnyField());
+    assertFalse(spSpec.hasTaskOnlyFields());
+    assertTrue(spSpec.hasSubProcessOnlyFields());
+  }
+
+  @Test
+  void createElementRequestNormalizesBpmnAliases() {
+    assertEquals("BPPool", CreateElementRequest.normalizeModelType("Pool"));
+    assertEquals("BPPool", CreateElementRequest.normalizeModelType("BPPool"));
+    assertEquals("BPLane", CreateElementRequest.normalizeModelType("Lane"));
+    assertEquals("BPLane", CreateElementRequest.normalizeModelType("BPLane"));
+    assertEquals("BPTask", CreateElementRequest.normalizeModelType("Task"));
+    assertEquals("BPTask", CreateElementRequest.normalizeModelType("BPTask"));
+    assertEquals("BPSubProcess", CreateElementRequest.normalizeModelType("SubProcess"));
+    assertEquals("BPSubProcess", CreateElementRequest.normalizeModelType("BPSubProcess"));
+    assertEquals("NOTE", CreateElementRequest.normalizeModelType("Note"));
+    assertEquals("Class", CreateElementRequest.normalizeModelType("Class"));
+    assertNull(CreateElementRequest.normalizeModelType(null));
+  }
+
+  @Test
+  void updateElementRequestDetectsBpmnMutation() {
+    BpmnElementSpec empty = new BpmnElementSpec(null, null, null, null, null, null, null);
+    UpdateElementRequest noMutation =
+        new UpdateElementRequest(
+            null, null, List.of(), List.of(), Map.of(), List.of(), null, null, null, empty);
+    assertFalse(noMutation.hasAnyMutation());
+
+    BpmnElementSpec clearTaskType = new BpmnElementSpec("none", null, null, null, null, null, null);
+    UpdateElementRequest withBpmn =
+        new UpdateElementRequest(
+            null, null, List.of(), List.of(), Map.of(), List.of(), null, null, null, clearTaskType);
+    assertTrue(withBpmn.hasAnyMutation());
+    assertEquals(clearTaskType, withBpmn.getBpmn());
+  }
+
+  @Test
+  void addAndUpdateDiagramNodeRequestsPreserveViewStatesAndContainer() {
+    AddDiagramNodeRequest addReq =
+        new AddDiagramNodeRequest("elem-1", 10, 20, 200, 120, "shape-lane", Boolean.TRUE, null);
+    assertEquals("shape-lane", addReq.getParentDiagramElementId());
+    assertEquals(Boolean.TRUE, addReq.getCollapsed());
+    assertNull(addReq.getBlackBox());
+
+    UpdateDiagramElementRequest collapsedOnly =
+        new UpdateDiagramElementRequest(null, null, null, null, false, null, Boolean.TRUE, null);
+    assertTrue(collapsedOnly.hasAnyMutation());
+    assertEquals(Boolean.TRUE, collapsedOnly.getCollapsed());
+    assertNull(collapsedOnly.getBlackBox());
+
+    UpdateDiagramElementRequest blackBoxOnly =
+        new UpdateDiagramElementRequest(null, null, null, null, false, null, null, Boolean.FALSE);
+    assertTrue(blackBoxOnly.hasAnyMutation());
+    assertNull(blackBoxOnly.getCollapsed());
+    assertEquals(Boolean.FALSE, blackBoxOnly.getBlackBox());
+  }
+}
