@@ -110,11 +110,13 @@ Prioritized roadmap based on verified Visual Paradigm 18.1 `openapi.jar` capabil
 1. **Remaining Rich UML:** Activity, State Machine, Component, and Deployment diagrams (completing core UML & BPMN 2.0 modeling coverage).
 2. **Requirements & Test Cases:** `IRequirement`, `IRequirementDerive`, and `ITestCase` (extending end-to-end traceability).
 3. **Built-In Deterministic UML & BPMN 2.0 Linter / Validator with Explanations:** Offline notation validation inside the Visual Paradigm plugin (detecting structural/notation errors and explaining *why* they are invalid, without risky auto-rewrites) exposed both directly in Visual Paradigm UI and as a read-only MCP tool (`vp_validate_diagram`) so AI reviews can focus on higher-level business/architectural semantics.
-4. **Physical ERD:** `IDBTable`, `IDBColumn`, `IDBForeignKey`, `IDBIndex`.
-5. **ArchiMate (3.x / 4):** Dedicated element and relationship interfaces (selecting target version per diagram).
-6. **VP Decision Tables (`IDTB*` / `IDM*`) & Business Rules (Spike-First):** Note that `openapi.jar` exposes Visual Paradigm's proprietary Decision Table Builder (`IDTB*`) and Decision Model (`IDM*`) rather than OMG-DMN, requiring a runtime spike before freezing a contract.
-7. **Windows Native Tooling:** PowerShell equivalents for helper scripts (`scripts/*.ps1`) and Windows Visual Paradigm installation auto-detection in the E2E harness.
-8. **Model Diffing:** Read-only comparison between two project snapshots to summarize structural changes in pull requests or design reviews.
+4. **Packaging & Distribution (Homebrew Tap + CLI Installer):** Publish pre-built Go MCP server binaries and the Visual Paradigm plugin bundle via GitHub Releases and a dedicated Homebrew Tap (`brew install venth/tap/vp-mcp-bridge`), paired with a built-in `vp-mcp-bridge install-plugin` (and `doctor`) CLI subcommand to deploy the plugin into the local Visual Paradigm plugins directory without manual script setup.
+5. **Model Diffing:** Read-only comparison between two project snapshots to summarize structural changes in pull requests or design reviews.
+
+6. **Physical ERD:** `IDBTable`, `IDBColumn`, `IDBForeignKey`, `IDBIndex`.
+7. **ArchiMate (3.x / 4):** Dedicated element and relationship interfaces (selecting target version per diagram).
+8. **VP Decision Tables (`IDTB*` / `IDM*`) & Business Rules (Spike-First):** Note that `openapi.jar` exposes Visual Paradigm's proprietary Decision Table Builder (`IDTB*`) and Decision Model (`IDM*`) rather than OMG-DMN, requiring a runtime spike before freezing a contract.
+9. **Windows Native Tooling:** PowerShell equivalents for helper scripts (`scripts/*.ps1`) and Windows Visual Paradigm installation auto-detection in the E2E harness.
 
 ---
 
