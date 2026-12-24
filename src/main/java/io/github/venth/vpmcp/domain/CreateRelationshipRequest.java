@@ -2,8 +2,12 @@ package io.github.venth.vpmcp.domain;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 public final class CreateRelationshipRequest {
+
+  public static final Set<String> SUPPORTED_MESSAGE_KINDS =
+      Set.of("synch", "asynch", "reply", "create", "destroy", "send");
 
   private final String relationshipType;
   private final String fromId;
@@ -14,6 +18,9 @@ public final class CreateRelationshipRequest {
   private final String diagramId;
   private final String fromShapeId;
   private final String toShapeId;
+  private final String messageKind;
+  private final String operationId;
+  private final String guard;
 
   public CreateRelationshipRequest(
       String relationshipType,
@@ -25,6 +32,34 @@ public final class CreateRelationshipRequest {
       String diagramId,
       String fromShapeId,
       String toShapeId) {
+    this(
+        relationshipType,
+        fromId,
+        toId,
+        name,
+        documentation,
+        stereotypes,
+        diagramId,
+        fromShapeId,
+        toShapeId,
+        null,
+        null,
+        null);
+  }
+
+  public CreateRelationshipRequest(
+      String relationshipType,
+      String fromId,
+      String toId,
+      String name,
+      String documentation,
+      List<String> stereotypes,
+      String diagramId,
+      String fromShapeId,
+      String toShapeId,
+      String messageKind,
+      String operationId,
+      String guard) {
     this.relationshipType = relationshipType;
     this.fromId = fromId;
     this.toId = toId;
@@ -34,6 +69,13 @@ public final class CreateRelationshipRequest {
     this.diagramId = diagramId;
     this.fromShapeId = fromShapeId;
     this.toShapeId = toShapeId;
+    this.messageKind = messageKind;
+    this.operationId = operationId;
+    this.guard = guard;
+  }
+
+  public static boolean isSupportedMessageKind(String messageKind) {
+    return messageKind != null && SUPPORTED_MESSAGE_KINDS.contains(messageKind);
   }
 
   public String getRelationshipType() {
@@ -72,6 +114,18 @@ public final class CreateRelationshipRequest {
     return toShapeId;
   }
 
+  public String getMessageKind() {
+    return messageKind;
+  }
+
+  public String getOperationId() {
+    return operationId;
+  }
+
+  public String getGuard() {
+    return guard;
+  }
+
   @Override
   public boolean equals(Object o) {
     if (this == o) {
@@ -89,7 +143,10 @@ public final class CreateRelationshipRequest {
         && stereotypes.equals(that.stereotypes)
         && Objects.equals(diagramId, that.diagramId)
         && Objects.equals(fromShapeId, that.fromShapeId)
-        && Objects.equals(toShapeId, that.toShapeId);
+        && Objects.equals(toShapeId, that.toShapeId)
+        && Objects.equals(messageKind, that.messageKind)
+        && Objects.equals(operationId, that.operationId)
+        && Objects.equals(guard, that.guard);
   }
 
   @Override
@@ -103,7 +160,10 @@ public final class CreateRelationshipRequest {
         stereotypes,
         diagramId,
         fromShapeId,
-        toShapeId);
+        toShapeId,
+        messageKind,
+        operationId,
+        guard);
   }
 
   @Override
@@ -126,6 +186,12 @@ public final class CreateRelationshipRequest {
         + fromShapeId
         + "', toShapeId='"
         + toShapeId
+        + "', messageKind='"
+        + messageKind
+        + "', operationId='"
+        + operationId
+        + "', guard='"
+        + guard
         + "'}";
   }
 }

@@ -7,9 +7,13 @@ import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import com.google.gson.JsonSyntaxException;
 import io.github.venth.vpmcp.domain.AddDiagramNodeRequest;
+import io.github.venth.vpmcp.domain.AttributeSpec;
+import io.github.venth.vpmcp.domain.CombinedFragmentOperandSpec;
+import io.github.venth.vpmcp.domain.CreateCombinedFragmentRequest;
 import io.github.venth.vpmcp.domain.CreateDiagramRequest;
 import io.github.venth.vpmcp.domain.CreateElementRequest;
 import io.github.venth.vpmcp.domain.CreateRelationshipRequest;
+import io.github.venth.vpmcp.domain.CreatedCombinedFragmentDto;
 import io.github.venth.vpmcp.domain.CreatedRelationshipDto;
 import io.github.venth.vpmcp.domain.DiagramElementRemovalDto;
 import io.github.venth.vpmcp.domain.DiagramLayoutResultDto;
@@ -20,6 +24,8 @@ import io.github.venth.vpmcp.domain.IdValidator;
 import io.github.venth.vpmcp.domain.LayoutDiagramRequest;
 import io.github.venth.vpmcp.domain.LinkSubdiagramRequest;
 import io.github.venth.vpmcp.domain.NodeDto;
+import io.github.venth.vpmcp.domain.OperationSpec;
+import io.github.venth.vpmcp.domain.ParameterSpec;
 import io.github.venth.vpmcp.domain.SubdiagramLinkDto;
 import io.github.venth.vpmcp.domain.UpdateDiagramElementRequest;
 import io.github.venth.vpmcp.domain.UpdateElementRequest;
@@ -47,10 +53,21 @@ final class WriteRequestHandler {
     String parentId = readOptionalString(json, "parentId");
     String documentation = readOptionalString(json, "documentation");
     List<String> stereotypes = readOptionalStringList(json, "stereotypes");
+    AttributeSpec attribute = readOptionalAttributeSpec(json, "attribute");
+    OperationSpec operation = readOptionalOperationSpec(json, "operation");
+    String baseClassifierId = readOptionalString(json, "baseClassifierId");
 
     ElementDetailsDto created =
         writeGateway.createElement(
-            new CreateElementRequest(modelType, name, parentId, documentation, stereotypes));
+            new CreateElementRequest(
+                modelType,
+                name,
+                parentId,
+                documentation,
+                stereotypes,
+                attribute,
+                operation,
+                baseClassifierId));
     return new WriteResponse(201, "Created", created);
   }
 
@@ -65,6 +82,9 @@ final class WriteRequestHandler {
     List<String> removeStereotypes = readOptionalStringList(json, "removeStereotypes");
     Map<String, String> setTaggedValues = readOptionalStringMap(json, "setTaggedValues");
     List<String> removeTaggedValues = readOptionalStringList(json, "removeTaggedValues");
+    AttributeSpec attribute = readOptionalAttributeSpec(json, "attribute");
+    OperationSpec operation = readOptionalOperationSpec(json, "operation");
+    String baseClassifierId = readOptionalString(json, "baseClassifierId");
 
     ElementDetailsDto updated =
         writeGateway.updateElement(
@@ -75,7 +95,10 @@ final class WriteRequestHandler {
                 addStereotypes,
                 removeStereotypes,
                 setTaggedValues,
-                removeTaggedValues));
+                removeTaggedValues,
+                attribute,
+                operation,
+                baseClassifierId));
     return new WriteResponse(200, "OK", updated);
   }
 
@@ -107,6 +130,9 @@ final class WriteRequestHandler {
     String diagramId = readOptionalString(json, "diagramId");
     String fromShapeId = readOptionalString(json, "fromShapeId");
     String toShapeId = readOptionalString(json, "toShapeId");
+    String messageKind = readOptionalString(json, "messageKind");
+    String operationId = readOptionalString(json, "operationId");
+    String guard = readOptionalString(json, "guard");
 
     CreatedRelationshipDto created =
         writeGateway.createRelationship(
@@ -119,7 +145,39 @@ final class WriteRequestHandler {
                 stereotypes,
                 diagramId,
                 fromShapeId,
-                toShapeId));
+                toShapeId,
+                messageKind,
+                operationId,
+                guard));
+    return new WriteResponse(201, "Created", created);
+  }
+
+  WriteResponse handleCreateCombinedFragment(String body) {
+    JsonObject json = parseJsonObject(body);
+    String diagramId = readOptionalString(json, "diagramId");
+    String name = readOptionalString(json, "name");
+    String operator = readOptionalString(json, "operator");
+    List<CombinedFragmentOperandSpec> operands = readOptionalOperands(json, "operands");
+    Integer x = readOptionalInteger(json, "x");
+    Integer y = readOptionalInteger(json, "y");
+    Integer width = readOptionalInteger(json, "width");
+    Integer height = readOptionalInteger(json, "height");
+    List<String> coveredLifelineIds = readOptionalStringList(json, "coveredLifelineIds");
+    String documentation = readOptionalString(json, "documentation");
+
+    CreatedCombinedFragmentDto created =
+        writeGateway.createCombinedFragment(
+            new CreateCombinedFragmentRequest(
+                diagramId,
+                name,
+                operator,
+                operands,
+                x,
+                y,
+                width,
+                height,
+                coveredLifelineIds,
+                documentation));
     return new WriteResponse(201, "Created", created);
   }
 
@@ -297,6 +355,101 @@ final class WriteRequestHandler {
       result.put(entry.getKey(), val.getAsString());
     }
     return result;
+  }
+
+  private static java.util.Optional<Boolean> readOptionalBoolean(JsonObject obj, String field) {
+    if (!obj.has(field) || obj.get(field).isJsonNull()) {
+      return java.util.Optional.empty();
+    }
+    JsonElement element = obj.get(field);
+    if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isBoolean()) {
+      throw new VpValidationException("Field '" + field + "' must be a boolean");
+    }
+    return java.util.Optional.of(element.getAsBoolean());
+  }
+
+  private static AttributeSpec readOptionalAttributeSpec(JsonObject obj, String field) {
+    if (!obj.has(field) || obj.get(field).isJsonNull()) {
+      return null;
+    }
+    JsonElement element = obj.get(field);
+    if (!element.isJsonObject()) {
+      throw new VpValidationException("Field '" + field + "' must be a JSON object");
+    }
+    JsonObject attrObj = element.getAsJsonObject();
+    return new AttributeSpec(
+        readOptionalString(attrObj, "visibility"),
+        readOptionalString(attrObj, "type"),
+        readOptionalString(attrObj, "typeId"),
+        readOptionalString(attrObj, "multiplicity"),
+        readOptionalString(attrObj, "initialValue"),
+        readOptionalBoolean(attrObj, "isStatic").orElse(null));
+  }
+
+  private static OperationSpec readOptionalOperationSpec(JsonObject obj, String field) {
+    if (!obj.has(field) || obj.get(field).isJsonNull()) {
+      return null;
+    }
+    JsonElement element = obj.get(field);
+    if (!element.isJsonObject()) {
+      throw new VpValidationException("Field '" + field + "' must be a JSON object");
+    }
+    JsonObject opObj = element.getAsJsonObject();
+    List<ParameterSpec> parameters = null;
+    if (opObj.has("parameters") && !opObj.get("parameters").isJsonNull()) {
+      JsonElement paramsElem = opObj.get("parameters");
+      if (!paramsElem.isJsonArray()) {
+        throw new VpValidationException("Field 'operation.parameters' must be an array");
+      }
+      JsonArray array = paramsElem.getAsJsonArray();
+      List<ParameterSpec> parsed = new ArrayList<>(array.size());
+      for (JsonElement item : array) {
+        if (item == null || !item.isJsonObject()) {
+          throw new VpValidationException(
+              "Field 'operation.parameters' must contain only JSON objects");
+        }
+        JsonObject paramObj = item.getAsJsonObject();
+        parsed.add(
+            new ParameterSpec(
+                readOptionalString(paramObj, "name"),
+                readOptionalString(paramObj, "type"),
+                readOptionalString(paramObj, "typeId"),
+                readOptionalString(paramObj, "direction"),
+                readOptionalString(paramObj, "multiplicity"),
+                readOptionalString(paramObj, "defaultValue")));
+      }
+      parameters = List.copyOf(parsed);
+    }
+    return new OperationSpec(
+        readOptionalString(opObj, "visibility"),
+        readOptionalString(opObj, "returnType"),
+        readOptionalString(opObj, "returnTypeId"),
+        readOptionalBoolean(opObj, "isStatic").orElse(null),
+        readOptionalBoolean(opObj, "isAbstract").orElse(null),
+        parameters);
+  }
+
+  private static List<CombinedFragmentOperandSpec> readOptionalOperands(
+      JsonObject obj, String field) {
+    if (!obj.has(field) || obj.get(field).isJsonNull()) {
+      return List.of();
+    }
+    JsonElement element = obj.get(field);
+    if (!element.isJsonArray()) {
+      throw new VpValidationException("Field '" + field + "' must be an array");
+    }
+    JsonArray array = element.getAsJsonArray();
+    List<CombinedFragmentOperandSpec> result = new ArrayList<>(array.size());
+    for (JsonElement item : array) {
+      if (item == null || !item.isJsonObject()) {
+        throw new VpValidationException("Field '" + field + "' must contain only JSON objects");
+      }
+      JsonObject opObj = item.getAsJsonObject();
+      result.add(
+          new CombinedFragmentOperandSpec(
+              readOptionalString(opObj, "name"), readOptionalString(opObj, "guard")));
+    }
+    return List.copyOf(result);
   }
 
   static final class WriteResponse {

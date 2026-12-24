@@ -17,22 +17,31 @@ import com.vp.plugin.diagram.LayoutOption$DirectedTree;
 import com.vp.plugin.diagram.LayoutOption$Hierarchical;
 import com.vp.plugin.diagram.LayoutOption$Orientation;
 import com.vp.plugin.diagram.LayoutOption$ShapePlacement;
+import com.vp.plugin.model.IActionTypeCall;
+import com.vp.plugin.model.IActionTypeCreate;
+import com.vp.plugin.model.IActionTypeDestroy;
+import com.vp.plugin.model.IActionTypeReturn;
+import com.vp.plugin.model.IActionTypeSend;
 import com.vp.plugin.model.IActor;
 import com.vp.plugin.model.IAssociation;
 import com.vp.plugin.model.IAttribute;
 import com.vp.plugin.model.IClass;
+import com.vp.plugin.model.ICombinedFragment;
 import com.vp.plugin.model.IComponent;
 import com.vp.plugin.model.IDependency;
 import com.vp.plugin.model.IEndRelationship;
 import com.vp.plugin.model.IFrame;
 import com.vp.plugin.model.IGeneralization;
+import com.vp.plugin.model.IInteractionConstraint;
 import com.vp.plugin.model.IInteractionLifeLine;
+import com.vp.plugin.model.IInteractionOperand;
 import com.vp.plugin.model.IInterface;
 import com.vp.plugin.model.IMessage;
 import com.vp.plugin.model.IModelElement;
 import com.vp.plugin.model.INOTE;
 import com.vp.plugin.model.IOperation;
 import com.vp.plugin.model.IPackage;
+import com.vp.plugin.model.IParameter;
 import com.vp.plugin.model.IProject;
 import com.vp.plugin.model.IProjectTransaction;
 import com.vp.plugin.model.IRealization;
@@ -1863,6 +1872,51 @@ class VpWriteApiGatewayTest {
     @Override
     public ITaggedValueContainer createTaggedValueContainer() {
       return new FakeTaggedValueContainer().proxy;
+    }
+
+    @Override
+    public IParameter createParameter() {
+      return make("Parameter", IParameter.class);
+    }
+
+    @Override
+    public ICombinedFragment createCombinedFragment() {
+      return make("CombinedFragment", ICombinedFragment.class);
+    }
+
+    @Override
+    public IInteractionOperand createInteractionOperand() {
+      return make("InteractionOperand", IInteractionOperand.class);
+    }
+
+    @Override
+    public IInteractionConstraint createInteractionConstraint() {
+      return make("InteractionConstraint", IInteractionConstraint.class);
+    }
+
+    @Override
+    public IActionTypeCall createActionTypeCall() {
+      return make("ActionTypeCall", IActionTypeCall.class);
+    }
+
+    @Override
+    public IActionTypeReturn createActionTypeReturn() {
+      return make("ActionTypeReturn", IActionTypeReturn.class);
+    }
+
+    @Override
+    public IActionTypeCreate createActionTypeCreate() {
+      return make("ActionTypeCreate", IActionTypeCreate.class);
+    }
+
+    @Override
+    public IActionTypeDestroy createActionTypeDestroy() {
+      return make("ActionTypeDestroy", IActionTypeDestroy.class);
+    }
+
+    @Override
+    public IActionTypeSend createActionTypeSend() {
+      return make("ActionTypeSend", IActionTypeSend.class);
     }
   }
 }

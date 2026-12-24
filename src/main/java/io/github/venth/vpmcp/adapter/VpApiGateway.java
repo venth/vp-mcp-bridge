@@ -24,6 +24,7 @@ import com.vp.plugin.model.ISimpleRelationship;
 import com.vp.plugin.model.IStereotype;
 import io.github.venth.vpmcp.domain.AttributeDetailsDto;
 import io.github.venth.vpmcp.domain.BoundsDto;
+import io.github.venth.vpmcp.domain.CombinedFragmentDetailsDto;
 import io.github.venth.vpmcp.domain.DiagramGraph;
 import io.github.venth.vpmcp.domain.DiagramImageExportDto;
 import io.github.venth.vpmcp.domain.DiagramRefDto;
@@ -328,6 +329,8 @@ public final class VpApiGateway implements VpGateway {
 
           Optional<UseCaseDetailsDto> useCaseOpt =
               includeScenarios ? useCaseFlowExtractor.extract(element) : Optional.empty();
+          Optional<CombinedFragmentDetailsDto> combinedFragmentOpt =
+              semanticDetailExtractor.extractCombinedFragmentDetails(element);
 
           return Optional.of(
               new ElementDetailsDto(
@@ -352,7 +355,8 @@ public final class VpApiGateway implements VpGateway {
                   operationOpt,
                   attributeOpt,
                   messageOpt,
-                  useCaseOpt));
+                  useCaseOpt,
+                  combinedFragmentOpt));
         });
   }
 

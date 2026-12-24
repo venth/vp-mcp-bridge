@@ -14,6 +14,9 @@ public final class UpdateElementRequest {
   private final List<String> removeStereotypes;
   private final Map<String, String> setTaggedValues;
   private final List<String> removeTaggedValues;
+  private final AttributeSpec attribute;
+  private final OperationSpec operation;
+  private final String baseClassifierId;
 
   public UpdateElementRequest(
       String name,
@@ -22,6 +25,28 @@ public final class UpdateElementRequest {
       List<String> removeStereotypes,
       Map<String, String> setTaggedValues,
       List<String> removeTaggedValues) {
+    this(
+        name,
+        documentation,
+        addStereotypes,
+        removeStereotypes,
+        setTaggedValues,
+        removeTaggedValues,
+        null,
+        null,
+        null);
+  }
+
+  public UpdateElementRequest(
+      String name,
+      String documentation,
+      List<String> addStereotypes,
+      List<String> removeStereotypes,
+      Map<String, String> setTaggedValues,
+      List<String> removeTaggedValues,
+      AttributeSpec attribute,
+      OperationSpec operation,
+      String baseClassifierId) {
     this.name = name;
     this.documentation = documentation;
     this.addStereotypes = addStereotypes != null ? List.copyOf(addStereotypes) : List.of();
@@ -32,6 +57,9 @@ public final class UpdateElementRequest {
             : Map.of();
     this.removeTaggedValues =
         removeTaggedValues != null ? List.copyOf(removeTaggedValues) : List.of();
+    this.attribute = attribute;
+    this.operation = operation;
+    this.baseClassifierId = baseClassifierId;
   }
 
   public String getName() {
@@ -58,13 +86,28 @@ public final class UpdateElementRequest {
     return removeTaggedValues;
   }
 
+  public AttributeSpec getAttribute() {
+    return attribute;
+  }
+
+  public OperationSpec getOperation() {
+    return operation;
+  }
+
+  public String getBaseClassifierId() {
+    return baseClassifierId;
+  }
+
   public boolean hasAnyMutation() {
     return name != null
         || documentation != null
         || !addStereotypes.isEmpty()
         || !removeStereotypes.isEmpty()
         || !setTaggedValues.isEmpty()
-        || !removeTaggedValues.isEmpty();
+        || !removeTaggedValues.isEmpty()
+        || (attribute != null && attribute.hasAnyField())
+        || (operation != null && operation.hasAnyField())
+        || baseClassifierId != null;
   }
 
   @Override
@@ -81,7 +124,10 @@ public final class UpdateElementRequest {
         && addStereotypes.equals(that.addStereotypes)
         && removeStereotypes.equals(that.removeStereotypes)
         && setTaggedValues.equals(that.setTaggedValues)
-        && removeTaggedValues.equals(that.removeTaggedValues);
+        && removeTaggedValues.equals(that.removeTaggedValues)
+        && Objects.equals(attribute, that.attribute)
+        && Objects.equals(operation, that.operation)
+        && Objects.equals(baseClassifierId, that.baseClassifierId);
   }
 
   @Override
@@ -92,7 +138,10 @@ public final class UpdateElementRequest {
         addStereotypes,
         removeStereotypes,
         setTaggedValues,
-        removeTaggedValues);
+        removeTaggedValues,
+        attribute,
+        operation,
+        baseClassifierId);
   }
 
   @Override
@@ -109,6 +158,12 @@ public final class UpdateElementRequest {
         + setTaggedValues
         + ", removeTaggedValues="
         + removeTaggedValues
-        + "}";
+        + ", attribute="
+        + attribute
+        + ", operation="
+        + operation
+        + ", baseClassifierId='"
+        + baseClassifierId
+        + "'}";
   }
 }

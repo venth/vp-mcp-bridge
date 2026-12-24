@@ -7,20 +7,31 @@ import com.vp.plugin.diagram.IConnectorUIModel;
 import com.vp.plugin.diagram.IDiagramElement;
 import com.vp.plugin.diagram.IDiagramTypeConstants;
 import com.vp.plugin.diagram.IDiagramUIModel;
+import com.vp.plugin.diagram.IInteractionDiagramUIModel;
 import com.vp.plugin.diagram.IShapeUIModel;
 import com.vp.plugin.diagram.LayoutOption$DirectedTree;
 import com.vp.plugin.diagram.LayoutOption$Hierarchical;
 import com.vp.plugin.diagram.LayoutOption$Orientation;
+import com.vp.plugin.model.IActionTypeCall;
+import com.vp.plugin.model.IActionTypeCreate;
+import com.vp.plugin.model.IActionTypeDestroy;
+import com.vp.plugin.model.IActionTypeReturn;
+import com.vp.plugin.model.IActionTypeSend;
 import com.vp.plugin.model.IActor;
 import com.vp.plugin.model.IAssociation;
 import com.vp.plugin.model.IAttribute;
 import com.vp.plugin.model.IClass;
+import com.vp.plugin.model.ICombinedFragment;
 import com.vp.plugin.model.IComponent;
+import com.vp.plugin.model.IDataType;
 import com.vp.plugin.model.IDependency;
 import com.vp.plugin.model.IEndRelationship;
 import com.vp.plugin.model.IFrame;
 import com.vp.plugin.model.IGeneralization;
+import com.vp.plugin.model.IInteractionActor;
+import com.vp.plugin.model.IInteractionConstraint;
 import com.vp.plugin.model.IInteractionLifeLine;
+import com.vp.plugin.model.IInteractionOperand;
 import com.vp.plugin.model.IInterface;
 import com.vp.plugin.model.IMessage;
 import com.vp.plugin.model.IModelElement;
@@ -29,6 +40,7 @@ import com.vp.plugin.model.INoChildrenBaseModelElement;
 import com.vp.plugin.model.INoChildrenNoRelationshipBaseModelElement;
 import com.vp.plugin.model.IOperation;
 import com.vp.plugin.model.IPackage;
+import com.vp.plugin.model.IParameter;
 import com.vp.plugin.model.IProject;
 import com.vp.plugin.model.IProjectTransaction;
 import com.vp.plugin.model.IRealization;
@@ -42,10 +54,16 @@ import com.vp.plugin.model.IUseCase;
 import com.vp.plugin.model.factory.IModelElementFactory;
 import io.github.venth.vpmcp.domain.AddDiagramNodeRequest;
 import io.github.venth.vpmcp.domain.AttributeDetailsDto;
+import io.github.venth.vpmcp.domain.AttributeSpec;
 import io.github.venth.vpmcp.domain.BoundsDto;
+import io.github.venth.vpmcp.domain.CombinedFragmentDetailsDto;
+import io.github.venth.vpmcp.domain.CombinedFragmentOperandDto;
+import io.github.venth.vpmcp.domain.CombinedFragmentOperandSpec;
+import io.github.venth.vpmcp.domain.CreateCombinedFragmentRequest;
 import io.github.venth.vpmcp.domain.CreateDiagramRequest;
 import io.github.venth.vpmcp.domain.CreateElementRequest;
 import io.github.venth.vpmcp.domain.CreateRelationshipRequest;
+import io.github.venth.vpmcp.domain.CreatedCombinedFragmentDto;
 import io.github.venth.vpmcp.domain.CreatedRelationshipDto;
 import io.github.venth.vpmcp.domain.DiagramElementRemovalDto;
 import io.github.venth.vpmcp.domain.DiagramLayoutResultDto;
@@ -58,6 +76,8 @@ import io.github.venth.vpmcp.domain.LinkSubdiagramRequest;
 import io.github.venth.vpmcp.domain.MessageDetailsDto;
 import io.github.venth.vpmcp.domain.NodeDto;
 import io.github.venth.vpmcp.domain.OperationDetailsDto;
+import io.github.venth.vpmcp.domain.OperationSpec;
+import io.github.venth.vpmcp.domain.ParameterSpec;
 import io.github.venth.vpmcp.domain.SubdiagramLinkDto;
 import io.github.venth.vpmcp.domain.TaggedValueDto;
 import io.github.venth.vpmcp.domain.UpdateDiagramElementRequest;
@@ -88,6 +108,10 @@ public final class VpWriteApiGateway implements VpWriteGateway {
   private static final int AUTO_PLACE_PADDING = 40;
   private static final int DEFAULT_NODE_WIDTH = 140;
   private static final int DEFAULT_NODE_HEIGHT = 60;
+  private static final int DEFAULT_COMBINED_FRAGMENT_Y = 120;
+  private static final int DEFAULT_COMBINED_FRAGMENT_WIDTH = 360;
+  private static final int COMBINED_FRAGMENT_HEADER_HEIGHT = 28;
+  private static final int DEFAULT_OPERAND_HEIGHT = 70;
 
   private static final Set<String> ALLOWED_ELEMENT_TYPES =
       Set.of(
@@ -180,14 +204,46 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     validateNonBlankList(request.getRemoveStereotypes(), "removeStereotypes");
     validateTaggedValues(request.getSetTaggedValues());
     validateNonBlankList(request.getRemoveTaggedValues(), "removeTaggedValues");
+    validateAttributeSpec(request.getAttribute());
+    validateOperationSpec(request.getOperation());
+    validateBaseClassifierId(request.getBaseClassifierId(), true);
 
     return edtExecutor.supply(
         () -> {
           IProject project = requireActiveProject();
-          IModelElement element = project.getModelElementById(elementId);
+          IModelElement element = findModelElementById(project, elementId);
           if (element == null) {
             throw new VpNotFoundException("Element not found: " + elementId);
           }
+
+          if (request.getAttribute() != null && !(element instanceof IAttribute)) {
+            throw new VpValidationException(
+                "attribute payload is only valid for Attribute elements, got: "
+                    + sanitizePlain(element.getModelType()));
+          }
+          if (request.getOperation() != null && !(element instanceof IOperation)) {
+            throw new VpValidationException(
+                "operation payload is only valid for Operation elements, got: "
+                    + sanitizePlain(element.getModelType()));
+          }
+          if (request.getBaseClassifierId() != null && !(element instanceof IInteractionLifeLine)) {
+            throw new VpValidationException(
+                "baseClassifierId is only valid for InteractionLifeLine elements, got: "
+                    + sanitizePlain(element.getModelType()));
+          }
+
+          IModelElement resolvedAttrType =
+              resolveOptionalTypeElement(project, request.getAttribute(), "attribute.typeId");
+          IModelElement resolvedOpReturnType =
+              resolveOptionalReturnTypeElement(
+                  project, request.getOperation(), "operation.returnTypeId");
+          List<IModelElement> resolvedParamTypes =
+              resolveParameterTypeElements(project, request.getOperation());
+          IModelElement resolvedBaseClassifier =
+              resolveOptionalBaseClassifier(project, request.getBaseClassifierId());
+
+          ModelElementFactory factory =
+              needsFactoryForUpdate(request) ? requireModelElementFactory() : null;
 
           return inTransaction(
               project,
@@ -212,7 +268,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                 if (!request.getSetTaggedValues().isEmpty()) {
                   ITaggedValueContainer container = element.getTaggedValues();
                   if (container == null) {
-                    container = requireModelElementFactory().createTaggedValueContainer();
+                    container = factory.createTaggedValueContainer();
                     element.setTaggedValues(container);
                   }
                   for (Map.Entry<String, String> entry : request.getSetTaggedValues().entrySet()) {
@@ -236,6 +292,24 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                     }
                   }
                 }
+                if (request.getAttribute() != null) {
+                  applyAttributeSpec(
+                      (IAttribute) element, request.getAttribute(), resolvedAttrType);
+                }
+                if (request.getOperation() != null) {
+                  applyOperationSpec(
+                      (IOperation) element,
+                      request.getOperation(),
+                      resolvedOpReturnType,
+                      resolvedParamTypes,
+                      factory);
+                }
+                if (request.getBaseClassifierId() != null) {
+                  applyBaseClassifier(
+                      (IInteractionLifeLine) element,
+                      request.getBaseClassifierId(),
+                      resolvedBaseClassifier);
+                }
                 return buildElementDetails(element, true);
               });
         });
@@ -250,6 +324,22 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     validateOptionalName(request.getName());
     validateOptionalDocumentation(request.getDocumentation());
     validateNonBlankList(request.getStereotypes(), "stereotypes");
+    validateAttributeSpec(request.getAttribute());
+    validateOperationSpec(request.getOperation());
+    validateBaseClassifierId(request.getBaseClassifierId(), false);
+
+    if (request.getAttribute() != null && !"Attribute".equals(normalizedType)) {
+      throw new VpValidationException(
+          "attribute payload is only valid when modelType is Attribute");
+    }
+    if (request.getOperation() != null && !"Operation".equals(normalizedType)) {
+      throw new VpValidationException(
+          "operation payload is only valid when modelType is Operation");
+    }
+    if (request.getBaseClassifierId() != null && !"InteractionLifeLine".equals(normalizedType)) {
+      throw new VpValidationException(
+          "baseClassifierId is only valid when modelType is InteractionLifeLine");
+    }
 
     boolean requiresTypedParent =
         "Attribute".equals(normalizedType) || "Operation".equals(normalizedType);
@@ -263,7 +353,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
           IProject project = requireActiveProject();
           IModelElement parent = null;
           if (parentId != null) {
-            parent = project.getModelElementById(parentId);
+            parent = findModelElementById(project, parentId);
             if (parent == null) {
               throw new VpNotFoundException("Parent element not found: " + parentId);
             }
@@ -282,6 +372,16 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                       + sanitizePlain(parent.getModelType()));
             }
           }
+
+          IModelElement resolvedAttrType =
+              resolveOptionalTypeElement(project, request.getAttribute(), "attribute.typeId");
+          IModelElement resolvedOpReturnType =
+              resolveOptionalReturnTypeElement(
+                  project, request.getOperation(), "operation.returnTypeId");
+          List<IModelElement> resolvedParamTypes =
+              resolveParameterTypeElements(project, request.getOperation());
+          IModelElement resolvedBaseClassifier =
+              resolveOptionalBaseClassifier(project, request.getBaseClassifierId());
 
           ModelElementFactory factory = requireModelElementFactory();
           IModelElement resolvedParent = parent;
@@ -303,6 +403,24 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                 }
                 if (resolvedParent != null) {
                   attachToParent(resolvedParent, created, normalizedType);
+                }
+                if (request.getAttribute() != null) {
+                  applyAttributeSpec(
+                      (IAttribute) created, request.getAttribute(), resolvedAttrType);
+                }
+                if (request.getOperation() != null) {
+                  applyOperationSpec(
+                      (IOperation) created,
+                      request.getOperation(),
+                      resolvedOpReturnType,
+                      resolvedParamTypes,
+                      factory);
+                }
+                if (request.getBaseClassifierId() != null) {
+                  applyBaseClassifier(
+                      (IInteractionLifeLine) created,
+                      request.getBaseClassifierId(),
+                      resolvedBaseClassifier);
                 }
                 return buildElementDetails(created, false);
               });
@@ -332,7 +450,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
           if (diagram == null) {
             throw new VpNotFoundException("Diagram not found: " + diagramId);
           }
-          IModelElement modelElement = project.getModelElementById(request.getModelElementId());
+          IModelElement modelElement = findModelElementById(project, request.getModelElementId());
           if (modelElement == null) {
             throw new VpNotFoundException("Element not found: " + request.getModelElementId());
           }
@@ -390,14 +508,35 @@ public final class VpWriteApiGateway implements VpWriteGateway {
       throw new VpValidationException("fromShapeId and toShapeId require diagramId");
     }
 
+    String messageKind = request.getMessageKind();
+    String operationId = request.getOperationId();
+    String guard = request.getGuard();
+    boolean hasMessageOptions = messageKind != null || operationId != null || guard != null;
+    if (hasMessageOptions && !"Message".equals(relType)) {
+      throw new VpValidationException(
+          "messageKind, operationId, and guard are only valid when relationshipType is Message");
+    }
+    if (messageKind != null && !CreateRelationshipRequest.isSupportedMessageKind(messageKind)) {
+      throw new VpValidationException("Unsupported messageKind: " + messageKind);
+    }
+    String effectiveMessageKind = messageKind != null ? messageKind : "synch";
+    if (operationId != null) {
+      requireValidId(operationId, "operationId");
+      if (!"synch".equals(effectiveMessageKind) && !"asynch".equals(effectiveMessageKind)) {
+        throw new VpValidationException(
+            "operationId is only supported for 'synch' and 'asynch' messageKind, got: "
+                + effectiveMessageKind);
+      }
+    }
+
     return edtExecutor.supply(
         () -> {
           IProject project = requireActiveProject();
-          IModelElement fromElement = project.getModelElementById(request.getFromId());
+          IModelElement fromElement = findModelElementById(project, request.getFromId());
           if (fromElement == null) {
             throw new VpNotFoundException("Source element not found: " + request.getFromId());
           }
-          IModelElement toElement = project.getModelElementById(request.getToId());
+          IModelElement toElement = findModelElementById(project, request.getToId());
           if (toElement == null) {
             throw new VpNotFoundException("Target element not found: " + request.getToId());
           }
@@ -410,6 +549,20 @@ public final class VpWriteApiGateway implements VpWriteGateway {
             throw new VpConflictException(
                 "Target element cannot participate in relationships: "
                     + sanitizePlain(toElement.getModelType()));
+          }
+
+          IOperation resolvedOperation = null;
+          if (operationId != null) {
+            IModelElement opCandidate = findModelElementById(project, operationId);
+            if (opCandidate == null) {
+              throw new VpNotFoundException("Operation not found: " + operationId);
+            }
+            if (!(opCandidate instanceof IOperation)) {
+              throw new VpValidationException(
+                  "operationId must reference an Operation, got: "
+                      + sanitizePlain(opCandidate.getModelType()));
+            }
+            resolvedOperation = (IOperation) opCandidate;
           }
 
           IDiagramUIModel diagram = null;
@@ -432,6 +585,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
           IDiagramElement resolvedFromShape = fromShape;
           IDiagramElement resolvedToShape = toShape;
           DiagramManager resolvedDiagramManager = diagramManager;
+          IOperation finalOperation = resolvedOperation;
 
           return inTransaction(
               project,
@@ -451,6 +605,10 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                     rel.addStereotype(stereotype);
                   }
                 }
+                if (hasMessageOptions && rel instanceof IMessage) {
+                  applyMessageOptions(
+                      (IMessage) rel, effectiveMessageKind, finalOperation, guard, factory);
+                }
 
                 String connectorId = null;
                 if (resolvedDiagram != null) {
@@ -464,6 +622,11 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                   connectorId = sanitizePlain(connector.getId());
                 }
 
+                Optional<MessageDetailsDto> messageDetails =
+                    "Message".equals(relType)
+                        ? semanticDetailExtractor.extractMessageDetails(rel)
+                        : Optional.empty();
+
                 return new CreatedRelationshipDto(
                     sanitizePlain(rel.getId()),
                     sanitizePlain(rel.getModelType()),
@@ -473,7 +636,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                     extractStereotypes(rel),
                     extractElementDocumentation(rel),
                     diagramId,
-                    connectorId);
+                    connectorId,
+                    messageDetails);
               });
         });
   }
@@ -617,7 +781,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     return edtExecutor.supply(
         () -> {
           IProject project = requireActiveProject();
-          IModelElement element = project.getModelElementById(elementId);
+          IModelElement element = findModelElementById(project, elementId);
           if (element == null) {
             throw new VpNotFoundException("Element not found: " + elementId);
           }
@@ -913,6 +1077,179 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                 int elementCount = elements != null ? elements.length : 0;
                 return new DiagramLayoutResultDto(
                     sanitizePlain(diagram.getId()), layoutType, orientation, elementCount);
+              });
+        });
+  }
+
+  @Override
+  public CreatedCombinedFragmentDto createCombinedFragment(CreateCombinedFragmentRequest request) {
+    if (request == null) {
+      throw new VpValidationException("Create combined fragment request must not be null");
+    }
+    requireValidId(request.getDiagramId(), "diagramId");
+    validateOptionalName(request.getName());
+    validateOptionalDocumentation(request.getDocumentation());
+    if (!CreateCombinedFragmentRequest.isSupportedOperator(request.getOperator())) {
+      throw new VpValidationException("Unsupported operator: " + request.getOperator());
+    }
+    List<CombinedFragmentOperandSpec> operandSpecs = request.getOperands();
+    if (operandSpecs.isEmpty()) {
+      throw new VpValidationException("operands must contain at least one operand");
+    }
+    for (CombinedFragmentOperandSpec operandSpec : operandSpecs) {
+      if (operandSpec == null) {
+        throw new VpValidationException("operands must not contain null entries");
+      }
+      if (operandSpec.getName() != null && operandSpec.getName().length() > MAX_NAME_LENGTH) {
+        throw new VpValidationException(
+            "operand name must not exceed " + MAX_NAME_LENGTH + " characters");
+      }
+    }
+    if (request.getWidth() != null && request.getWidth() <= 0) {
+      throw new VpValidationException("width must be positive");
+    }
+    if (request.getHeight() != null && request.getHeight() <= 0) {
+      throw new VpValidationException("height must be positive");
+    }
+    for (String lifelineId : request.getCoveredLifelineIds()) {
+      requireValidId(lifelineId, "coveredLifelineIds");
+    }
+
+    return edtExecutor.supply(
+        () -> {
+          IProject project = requireActiveProject();
+          DiagramManager diagramManager = requireDiagramManager();
+          IDiagramUIModel diagram = project.getDiagramById(request.getDiagramId());
+          if (diagram == null) {
+            throw new VpNotFoundException("Diagram not found: " + request.getDiagramId());
+          }
+          if (!(diagram instanceof IInteractionDiagramUIModel)
+              && !IDiagramTypeConstants.DIAGRAM_TYPE_INTERACTION_DIAGRAM.equals(
+                  diagram.getType())) {
+            throw new VpValidationException(
+                "CombinedFragment can only be placed on an InteractionDiagram, got: "
+                    + sanitizePlain(diagram.getType()));
+          }
+
+          List<IModelElement> coveredLifelines = new ArrayList<>();
+          for (String lifelineId : request.getCoveredLifelineIds()) {
+            IModelElement lifeline = findModelElementById(project, lifelineId);
+            if (lifeline == null) {
+              throw new VpNotFoundException("Covered lifeline not found: " + lifelineId);
+            }
+            if (!(lifeline instanceof IInteractionLifeLine)
+                && !(lifeline instanceof IInteractionActor)) {
+              throw new VpValidationException(
+                  "coveredLifelineIds must reference InteractionLifeLine or InteractionActor, got: "
+                      + sanitizePlain(lifeline.getModelType()));
+            }
+            coveredLifelines.add(lifeline);
+          }
+
+          ModelElementFactory factory = requireModelElementFactory();
+          int finalX = request.getX() != null ? request.getX() : AUTO_PLACE_PADDING;
+          int finalY = request.getY() != null ? request.getY() : DEFAULT_COMBINED_FRAGMENT_Y;
+          int finalW =
+              request.getWidth() != null ? request.getWidth() : DEFAULT_COMBINED_FRAGMENT_WIDTH;
+          int defaultHeight =
+              Math.max(
+                  120,
+                  COMBINED_FRAGMENT_HEADER_HEIGHT + operandSpecs.size() * DEFAULT_OPERAND_HEIGHT);
+          int finalH = request.getHeight() != null ? request.getHeight() : defaultHeight;
+
+          return inTransaction(
+              project,
+              () -> {
+                ICombinedFragment fragment = factory.createCombinedFragment();
+                if (request.getName() != null) {
+                  fragment.setName(request.getName());
+                }
+                if (request.getDocumentation() != null) {
+                  fragment.setDocumentation(request.getDocumentation());
+                  fragment.setHTMLDocumentation("");
+                }
+                fragment.setInteractionOperator(mapInteractionOperator(request.getOperator()));
+
+                clearDefaultOperands(fragment);
+
+                List<IInteractionOperand> createdOperands = new ArrayList<>(operandSpecs.size());
+                for (CombinedFragmentOperandSpec operandSpec : operandSpecs) {
+                  IInteractionOperand operand = factory.createInteractionOperand();
+                  if (operandSpec.getName() != null) {
+                    operand.setName(operandSpec.getName());
+                  }
+                  if (operandSpec.getGuard() != null && !operandSpec.getGuard().isEmpty()) {
+                    IInteractionConstraint guardConstraint = factory.createInteractionConstraint();
+                    guardConstraint.setConstraint(operandSpec.getGuard());
+                    operand.setGuard(guardConstraint);
+                  }
+                  fragment.addOperand(operand);
+                  createdOperands.add(operand);
+                }
+
+                List<String> coveredIds = new ArrayList<>(coveredLifelines.size());
+                for (IModelElement lifeline : coveredLifelines) {
+                  fragment.addCoveredLifeLine(lifeline);
+                  coveredIds.add(sanitizePlain(lifeline.getId()));
+                }
+
+                if (diagram instanceof IInteractionDiagramUIModel) {
+                  IFrame rootFrame = ((IInteractionDiagramUIModel) diagram).getRootFrame(true);
+                  if (rootFrame != null) {
+                    rootFrame.addCombinedFragment(fragment);
+                  }
+                }
+
+                IDiagramElement fragmentShape =
+                    diagramManager.createDiagramElement(diagram, fragment);
+                if (fragmentShape == null) {
+                  throw new VpConflictException(
+                      "Unable to place CombinedFragment on diagram " + request.getDiagramId());
+                }
+                fragmentShape.setBounds(finalX, finalY, finalW, finalH);
+
+                int operandAreaHeight = Math.max(finalH - COMBINED_FRAGMENT_HEADER_HEIGHT, 1);
+                int perOperandHeight = Math.max(operandAreaHeight / createdOperands.size(), 1);
+                int currentY = finalY + COMBINED_FRAGMENT_HEADER_HEIGHT;
+                for (int i = 0; i < createdOperands.size(); i++) {
+                  IInteractionOperand operand = createdOperands.get(i);
+                  int opHeight =
+                      (i == createdOperands.size() - 1)
+                          ? Math.max((finalY + finalH) - currentY, 1)
+                          : perOperandHeight;
+                  ensureOperandShape(
+                      diagramManager,
+                      diagram,
+                      fragmentShape,
+                      operand,
+                      finalX,
+                      currentY,
+                      finalW,
+                      opHeight);
+                  currentY += opHeight;
+                }
+
+                List<CombinedFragmentOperandDto> operandDtos =
+                    new ArrayList<>(createdOperands.size());
+                for (IInteractionOperand operand : createdOperands) {
+                  IInteractionConstraint guardConstraint = operand.getGuard();
+                  Optional<String> guard =
+                      guardConstraint != null
+                          ? sanitizeOptionalPlain(guardConstraint.getConstraint())
+                          : Optional.empty();
+                  operandDtos.add(
+                      new CombinedFragmentOperandDto(
+                          sanitizePlain(operand.getId()), sanitizePlain(operand.getName()), guard));
+                }
+
+                return new CreatedCombinedFragmentDto(
+                    sanitizePlain(diagram.getId()),
+                    sanitizePlain(fragment.getId()),
+                    sanitizePlain(fragmentShape.getId()),
+                    sanitizePlain(fragment.getName()),
+                    sanitizePlain(fragment.getInteractionOperator()),
+                    operandDtos,
+                    coveredIds);
               });
         });
   }
@@ -1273,6 +1610,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     Optional<AttributeDetailsDto> attributeOpt =
         semanticDetailExtractor.extractAttributeDetails(element);
     Optional<MessageDetailsDto> messageOpt = semanticDetailExtractor.extractMessageDetails(element);
+    Optional<CombinedFragmentDetailsDto> combinedFragmentOpt =
+        semanticDetailExtractor.extractCombinedFragmentDetails(element);
 
     return new ElementDetailsDto(
         id,
@@ -1296,7 +1635,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
         operationOpt,
         attributeOpt,
         messageOpt,
-        Optional.empty());
+        Optional.empty(),
+        combinedFragmentOpt);
   }
 
   private NodeDto buildNodeDto(
@@ -1693,6 +2033,459 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     }
   }
 
+  private static void validateAttributeSpec(AttributeSpec spec) {
+    if (spec == null) {
+      return;
+    }
+    if (spec.getVisibility() != null
+        && !AttributeSpec.isSupportedVisibility(spec.getVisibility())) {
+      throw new VpValidationException("Unsupported attribute visibility: " + spec.getVisibility());
+    }
+    if (spec.getType() != null && spec.getTypeId() != null) {
+      throw new VpValidationException("attribute.type and attribute.typeId are mutually exclusive");
+    }
+    if (spec.getTypeId() != null) {
+      requireValidId(spec.getTypeId(), "attribute.typeId");
+    }
+  }
+
+  private static void validateOperationSpec(OperationSpec spec) {
+    if (spec == null) {
+      return;
+    }
+    if (spec.getVisibility() != null
+        && !AttributeSpec.isSupportedVisibility(spec.getVisibility())) {
+      throw new VpValidationException("Unsupported operation visibility: " + spec.getVisibility());
+    }
+    if (spec.getReturnType() != null && spec.getReturnTypeId() != null) {
+      throw new VpValidationException(
+          "operation.returnType and operation.returnTypeId are mutually exclusive");
+    }
+    if (spec.getReturnTypeId() != null) {
+      requireValidId(spec.getReturnTypeId(), "operation.returnTypeId");
+    }
+    if (spec.hasParameters()) {
+      for (ParameterSpec param : spec.getParameters()) {
+        if (param == null) {
+          throw new VpValidationException("operation.parameters must not contain null entries");
+        }
+        if (param.getName() == null || param.getName().isBlank()) {
+          throw new VpValidationException("operation.parameters[].name is required");
+        }
+        validateOptionalName(param.getName());
+        if (param.getType() != null && param.getTypeId() != null) {
+          throw new VpValidationException(
+              "operation.parameters[].type and typeId are mutually exclusive");
+        }
+        if (param.getTypeId() != null) {
+          requireValidId(param.getTypeId(), "operation.parameters[].typeId");
+        }
+        if (param.getDirection() != null
+            && !ParameterSpec.isSupportedDirection(param.getDirection())) {
+          throw new VpValidationException(
+              "Unsupported parameter direction: " + param.getDirection());
+        }
+      }
+    }
+  }
+
+  private static void validateBaseClassifierId(String baseClassifierId, boolean allowEmptyDetach) {
+    if (baseClassifierId == null) {
+      return;
+    }
+    if (baseClassifierId.isEmpty()) {
+      if (!allowEmptyDetach) {
+        throw new VpValidationException("baseClassifierId must not be empty");
+      }
+      return;
+    }
+    requireValidId(baseClassifierId, "baseClassifierId");
+  }
+
+  private static boolean needsFactoryForUpdate(UpdateElementRequest request) {
+    return !request.getSetTaggedValues().isEmpty()
+        || (request.getOperation() != null && request.getOperation().hasParameters());
+  }
+
+  private IModelElement resolveOptionalTypeElement(
+      IProject project, AttributeSpec spec, String fieldName) {
+    if (spec == null || spec.getTypeId() == null) {
+      return null;
+    }
+    return resolveTypeElement(project, spec.getTypeId(), fieldName);
+  }
+
+  private IModelElement resolveOptionalReturnTypeElement(
+      IProject project, OperationSpec spec, String fieldName) {
+    if (spec == null || spec.getReturnTypeId() == null) {
+      return null;
+    }
+    return resolveTypeElement(project, spec.getReturnTypeId(), fieldName);
+  }
+
+  private List<IModelElement> resolveParameterTypeElements(IProject project, OperationSpec spec) {
+    if (spec == null || !spec.hasParameters()) {
+      return List.of();
+    }
+    List<IModelElement> resolved = new ArrayList<>(spec.getParameters().size());
+    for (ParameterSpec param : spec.getParameters()) {
+      if (param.getTypeId() != null) {
+        resolved.add(
+            resolveTypeElement(project, param.getTypeId(), "operation.parameters[].typeId"));
+      } else {
+        resolved.add(null);
+      }
+    }
+    return resolved;
+  }
+
+  private IModelElement resolveTypeElement(IProject project, String typeId, String fieldName) {
+    IModelElement target = findModelElementById(project, typeId);
+    if (target == null) {
+      throw new VpNotFoundException("Type element not found for " + fieldName + ": " + typeId);
+    }
+    if (!isSupportedTypeElement(target)) {
+      throw new VpValidationException(
+          fieldName
+              + " must reference a Class, Interface, Component, Actor, or DataType, got: "
+              + sanitizePlain(target.getModelType()));
+    }
+    return target;
+  }
+
+  private IModelElement resolveOptionalBaseClassifier(IProject project, String baseClassifierId) {
+    if (baseClassifierId == null || baseClassifierId.isEmpty()) {
+      return null;
+    }
+    IModelElement target = findModelElementById(project, baseClassifierId);
+    if (target == null) {
+      throw new VpNotFoundException("Base classifier not found: " + baseClassifierId);
+    }
+    if (!(target instanceof IClass)
+        && !(target instanceof IInterface)
+        && !(target instanceof IComponent)
+        && !(target instanceof IActor)) {
+      throw new VpValidationException(
+          "baseClassifierId must reference a Class, Interface, Component, or Actor, got: "
+              + sanitizePlain(target.getModelType()));
+    }
+    return target;
+  }
+
+  private static boolean isSupportedTypeElement(IModelElement target) {
+    return target instanceof IClass
+        || target instanceof IInterface
+        || target instanceof IComponent
+        || target instanceof IActor
+        || target instanceof IDataType;
+  }
+
+  private static void applyAttributeSpec(
+      IAttribute attr, AttributeSpec spec, IModelElement resolvedTypeElement) {
+    if (spec.getVisibility() != null) {
+      attr.setVisibility(mapAttributeVisibility(spec.getVisibility()));
+    }
+    if (spec.getType() != null) {
+      if (spec.getType().isEmpty()) {
+        attr.setType((IModelElement) null);
+        attr.setType("");
+      } else {
+        attr.setType(spec.getType());
+      }
+    } else if (resolvedTypeElement != null) {
+      attr.setType(resolvedTypeElement);
+    }
+    if (spec.getMultiplicity() != null) {
+      if (spec.getMultiplicity().isEmpty()) {
+        attr.setMultiplicity(IAttribute.MULTIPLICITY_UNSPECIFIED);
+      } else {
+        attr.setMultiplicity(spec.getMultiplicity());
+      }
+    }
+    if (spec.getInitialValue() != null) {
+      attr.setInitialValue(spec.getInitialValue());
+    }
+    if (spec.getIsStatic() != null) {
+      attr.setScope(spec.getIsStatic() ? IAttribute.SCOPE_CLASSIFIER : IAttribute.SCOPE_INSTANCE);
+    }
+  }
+
+  private static void applyOperationSpec(
+      IOperation op,
+      OperationSpec spec,
+      IModelElement resolvedReturnType,
+      List<IModelElement> resolvedParamTypes,
+      ModelElementFactory factory) {
+    if (spec.getVisibility() != null) {
+      op.setVisibility(mapOperationVisibility(spec.getVisibility()));
+    }
+    if (spec.getReturnType() != null) {
+      if (spec.getReturnType().isEmpty()) {
+        op.setReturnType((IModelElement) null);
+        op.setReturnType("");
+      } else {
+        op.setReturnType(spec.getReturnType());
+      }
+    } else if (resolvedReturnType != null) {
+      op.setReturnType(resolvedReturnType);
+    }
+    if (spec.getIsStatic() != null) {
+      op.setStatic(spec.getIsStatic());
+      op.setScope(spec.getIsStatic() ? IOperation.SCOPE_CLASSIFIER : IOperation.SCOPE_INSTANCE);
+    }
+    if (spec.getIsAbstract() != null) {
+      op.setAbstract(spec.getIsAbstract());
+    }
+    if (spec.hasParameters()) {
+      IParameter[] existing = op.toParameterArray();
+      if (existing != null) {
+        for (IParameter oldParam : existing) {
+          if (oldParam != null) {
+            op.removeParameter(oldParam);
+            oldParam.delete();
+          }
+        }
+      }
+      List<ParameterSpec> params = spec.getParameters();
+      for (int i = 0; i < params.size(); i++) {
+        ParameterSpec paramSpec = params.get(i);
+        IModelElement paramTypeElem =
+            i < resolvedParamTypes.size() ? resolvedParamTypes.get(i) : null;
+        IParameter param = factory.createParameter();
+        param.setName(paramSpec.getName());
+        if (paramSpec.getType() != null) {
+          param.setType(paramSpec.getType());
+        } else if (paramTypeElem != null) {
+          param.setType(paramTypeElem);
+        }
+        if (paramSpec.getDirection() != null) {
+          param.setDirection(mapParameterDirection(paramSpec.getDirection()));
+        }
+        if (paramSpec.getMultiplicity() != null) {
+          if (paramSpec.getMultiplicity().isEmpty()) {
+            param.setMultiplicity(IParameter.MULTIPLICITY_UNSPECIFIED);
+          } else {
+            param.setMultiplicity(paramSpec.getMultiplicity());
+          }
+        }
+        if (paramSpec.getDefaultValue() != null) {
+          param.setDefaultValue(paramSpec.getDefaultValue());
+        }
+        op.addParameter(param);
+      }
+    }
+  }
+
+  private static void applyBaseClassifier(
+      IInteractionLifeLine lifeline,
+      String baseClassifierId,
+      IModelElement resolvedBaseClassifier) {
+    if (baseClassifierId.isEmpty()) {
+      lifeline.setBaseClassifier((IModelElement) null);
+      lifeline.setBaseClassifier("");
+    } else if (resolvedBaseClassifier != null) {
+      lifeline.setBaseClassifier(resolvedBaseClassifier);
+    }
+  }
+
+  private static void applyMessageOptions(
+      IMessage message,
+      String messageKind,
+      IOperation operation,
+      String guard,
+      ModelElementFactory factory) {
+    switch (messageKind) {
+      case "synch":
+        {
+          IActionTypeCall action = factory.createActionTypeCall();
+          action.setAsynchronous(false);
+          if (operation != null) {
+            action.setOperation(operation);
+          }
+          if (guard != null) {
+            action.setRecurrenceCondition(guard);
+          }
+          message.setAsynchronous(false);
+          message.setActionType(action);
+          break;
+        }
+      case "asynch":
+        {
+          IActionTypeCall action = factory.createActionTypeCall();
+          action.setAsynchronous(true);
+          if (operation != null) {
+            action.setOperation(operation);
+          }
+          if (guard != null) {
+            action.setRecurrenceCondition(guard);
+          }
+          message.setAsynchronous(true);
+          message.setActionType(action);
+          break;
+        }
+      case "reply":
+        {
+          IActionTypeReturn action = factory.createActionTypeReturn();
+          action.setAsynchronous(false);
+          if (guard != null) {
+            action.setRecurrenceCondition(guard);
+          }
+          message.setAsynchronous(false);
+          message.setActionType(action);
+          break;
+        }
+      case "create":
+        {
+          IActionTypeCreate action = factory.createActionTypeCreate();
+          action.setAsynchronous(false);
+          if (guard != null) {
+            action.setRecurrenceCondition(guard);
+          }
+          message.setType(IMessage.TYPE_CREATE_MESSAGE);
+          message.setAsynchronous(false);
+          message.setActionType(action);
+          break;
+        }
+      case "destroy":
+        {
+          IActionTypeDestroy action = factory.createActionTypeDestroy();
+          action.setAsynchronous(false);
+          if (guard != null) {
+            action.setRecurrenceCondition(guard);
+          }
+          message.setAsynchronous(false);
+          message.setActionType(action);
+          break;
+        }
+      case "send":
+        {
+          IActionTypeSend action = factory.createActionTypeSend();
+          action.setAsynchronous(false);
+          if (guard != null) {
+            action.setRecurrenceCondition(guard);
+          }
+          message.setAsynchronous(false);
+          message.setActionType(action);
+          break;
+        }
+      default:
+        throw new VpValidationException("Unsupported messageKind: " + messageKind);
+    }
+  }
+
+  private static void clearDefaultOperands(ICombinedFragment fragment) {
+    IInteractionOperand[] existing = fragment.toOperandArray();
+    if (existing == null || existing.length == 0) {
+      existing = fragment.toInteractionOperandArray();
+    }
+    if (existing != null) {
+      for (IInteractionOperand operand : existing) {
+        if (operand != null) {
+          fragment.removeOperand(operand);
+          operand.delete();
+        }
+      }
+    }
+  }
+
+  private static void ensureOperandShape(
+      DiagramManager diagramManager,
+      IDiagramUIModel diagram,
+      IDiagramElement fragmentShape,
+      IInteractionOperand operand,
+      int x,
+      int y,
+      int width,
+      int height) {
+    IDiagramElement[] existing = operand.getDiagramElements();
+    if (existing != null && existing.length > 0) {
+      return;
+    }
+    IDiagramElement operandShape = diagramManager.createDiagramElement(diagram, operand);
+    if (operandShape != null) {
+      operandShape.setBounds(x, y, width, height);
+      if (fragmentShape != null && operandShape instanceof IShapeUIModel) {
+        fragmentShape.addChild((IShapeUIModel) operandShape);
+      }
+    }
+  }
+
+  private static String mapAttributeVisibility(String visibility) {
+    switch (visibility) {
+      case "public":
+        return IAttribute.VISIBILITY_PUBLIC;
+      case "private":
+        return IAttribute.VISIBILITY_PRIVATE;
+      case "protected":
+        return IAttribute.VISIBILITY_PROTECTED;
+      case "package":
+        return IAttribute.VISIBILITY_PACKAGE;
+      default:
+        throw new VpValidationException("Unsupported attribute visibility: " + visibility);
+    }
+  }
+
+  private static String mapOperationVisibility(String visibility) {
+    switch (visibility) {
+      case "public":
+        return IOperation.VISIBILITY_PUBLIC;
+      case "private":
+        return IOperation.VISIBILITY_PRIVATE;
+      case "protected":
+        return IOperation.VISIBILITY_PROTECTED;
+      case "package":
+        return IOperation.VISIBILITY_PACKAGE;
+      default:
+        throw new VpValidationException("Unsupported operation visibility: " + visibility);
+    }
+  }
+
+  private static String mapParameterDirection(String direction) {
+    switch (direction) {
+      case "in":
+        return IParameter.DIRECTION_IN;
+      case "out":
+        return IParameter.DIRECTION_OUT;
+      case "inout":
+        return IParameter.DIRECTION_INOUT;
+      case "return":
+        return IParameter.DIRECTION_RETURN;
+      default:
+        throw new VpValidationException("Unsupported parameter direction: " + direction);
+    }
+  }
+
+  private static String mapInteractionOperator(String operator) {
+    switch (operator) {
+      case "alt":
+        return ICombinedFragment.INTERACTION_OPERATOR_ALT;
+      case "opt":
+        return ICombinedFragment.INTERACTION_OPERATOR_OPT;
+      case "loop":
+        return ICombinedFragment.INTERACTION_OPERATOR_LOOP;
+      case "par":
+        return ICombinedFragment.INTERACTION_OPERATOR_PAR;
+      case "break":
+        return ICombinedFragment.INTERACTION_OPERATOR_BREAK;
+      case "critical":
+        return ICombinedFragment.INTERACTION_OPERATOR_CRITICAL;
+      case "neg":
+        return ICombinedFragment.INTERACTION_OPERATOR_NEG;
+      case "assert":
+        return ICombinedFragment.INTERACTION_OPERATOR_ASSERT;
+      case "ignore":
+        return ICombinedFragment.INTERACTION_OPERATOR_IGNORE;
+      case "consider":
+        return ICombinedFragment.INTERACTION_OPERATOR_CONSIDER;
+      case "strict":
+        return ICombinedFragment.INTERACTION_OPERATOR_STRICT;
+      case "seq":
+        return ICombinedFragment.INTERACTION_OPERATOR_SEQ;
+      default:
+        throw new VpValidationException("Unsupported operator: " + operator);
+    }
+  }
+
   private static ModelElementFactory wrapVpFactory(IModelElementFactory delegate) {
     if (delegate == null) {
       return null;
@@ -1782,6 +2575,51 @@ public final class VpWriteApiGateway implements VpWriteGateway {
       public ITaggedValueContainer createTaggedValueContainer() {
         return delegate.createTaggedValueContainer();
       }
+
+      @Override
+      public IParameter createParameter() {
+        return delegate.createParameter();
+      }
+
+      @Override
+      public ICombinedFragment createCombinedFragment() {
+        return delegate.createCombinedFragment();
+      }
+
+      @Override
+      public IInteractionOperand createInteractionOperand() {
+        return delegate.createInteractionOperand();
+      }
+
+      @Override
+      public IInteractionConstraint createInteractionConstraint() {
+        return delegate.createInteractionConstraint();
+      }
+
+      @Override
+      public IActionTypeCall createActionTypeCall() {
+        return delegate.createActionTypeCall();
+      }
+
+      @Override
+      public IActionTypeReturn createActionTypeReturn() {
+        return delegate.createActionTypeReturn();
+      }
+
+      @Override
+      public IActionTypeCreate createActionTypeCreate() {
+        return delegate.createActionTypeCreate();
+      }
+
+      @Override
+      public IActionTypeDestroy createActionTypeDestroy() {
+        return delegate.createActionTypeDestroy();
+      }
+
+      @Override
+      public IActionTypeSend createActionTypeSend() {
+        return delegate.createActionTypeSend();
+      }
     };
   }
 
@@ -1819,6 +2657,24 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     IMessage createMessage();
 
     ITaggedValueContainer createTaggedValueContainer();
+
+    IParameter createParameter();
+
+    ICombinedFragment createCombinedFragment();
+
+    IInteractionOperand createInteractionOperand();
+
+    IInteractionConstraint createInteractionConstraint();
+
+    IActionTypeCall createActionTypeCall();
+
+    IActionTypeReturn createActionTypeReturn();
+
+    IActionTypeCreate createActionTypeCreate();
+
+    IActionTypeDestroy createActionTypeDestroy();
+
+    IActionTypeSend createActionTypeSend();
   }
 
   private static final class DiagramViewImpact {

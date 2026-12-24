@@ -28,6 +28,7 @@ public final class ElementDetailsDto {
   private final AttributeDetailsDto attribute;
   private final MessageDetailsDto message;
   private final UseCaseDetailsDto useCase;
+  private final CombinedFragmentDetailsDto combinedFragment;
 
   public ElementDetailsDto(
       String id,
@@ -168,6 +169,56 @@ public final class ElementDetailsDto {
       Optional<AttributeDetailsDto> attribute,
       Optional<MessageDetailsDto> message,
       Optional<UseCaseDetailsDto> useCase) {
+    this(
+        id,
+        name,
+        modelType,
+        parentId,
+        childIds,
+        stereotypes,
+        documentation,
+        children,
+        childrenTruncated,
+        classifierId,
+        relationships,
+        relationshipsTruncated,
+        diagrams,
+        diagramsTruncated,
+        subDiagrams,
+        subDiagramsTruncated,
+        taggedValues,
+        taggedValuesTruncated,
+        operation,
+        attribute,
+        message,
+        useCase,
+        Optional.empty());
+  }
+
+  public ElementDetailsDto(
+      String id,
+      String name,
+      String modelType,
+      String parentId,
+      List<String> childIds,
+      List<String> stereotypes,
+      String documentation,
+      Optional<List<ElementChildSummary>> children,
+      boolean childrenTruncated,
+      Optional<String> classifierId,
+      Optional<List<ModelRelationshipDto>> relationships,
+      boolean relationshipsTruncated,
+      Optional<List<DiagramRefDto>> diagrams,
+      boolean diagramsTruncated,
+      Optional<List<DiagramRefDto>> subDiagrams,
+      boolean subDiagramsTruncated,
+      Optional<List<TaggedValueDto>> taggedValues,
+      boolean taggedValuesTruncated,
+      Optional<OperationDetailsDto> operation,
+      Optional<AttributeDetailsDto> attribute,
+      Optional<MessageDetailsDto> message,
+      Optional<UseCaseDetailsDto> useCase,
+      Optional<CombinedFragmentDetailsDto> combinedFragment) {
     this.id = Objects.requireNonNull(id, "id must not be null");
     this.name = Objects.requireNonNull(name, "name must not be null");
     this.modelType = Objects.requireNonNull(modelType, "modelType must not be null");
@@ -212,6 +263,8 @@ public final class ElementDetailsDto {
     this.attribute = Objects.requireNonNull(attribute, "attribute must not be null").orElse(null);
     this.message = Objects.requireNonNull(message, "message must not be null").orElse(null);
     this.useCase = Objects.requireNonNull(useCase, "useCase must not be null").orElse(null);
+    this.combinedFragment =
+        Objects.requireNonNull(combinedFragment, "combinedFragment must not be null").orElse(null);
   }
 
   public String getId() {
@@ -302,6 +355,10 @@ public final class ElementDetailsDto {
     return Optional.ofNullable(useCase);
   }
 
+  public Optional<CombinedFragmentDetailsDto> getCombinedFragment() {
+    return Optional.ofNullable(combinedFragment);
+  }
+
   @Override
   public boolean equals(Object o) {
     if (this == o) {
@@ -332,7 +389,8 @@ public final class ElementDetailsDto {
         && Objects.equals(operation, that.operation)
         && Objects.equals(attribute, that.attribute)
         && Objects.equals(message, that.message)
-        && Objects.equals(useCase, that.useCase);
+        && Objects.equals(useCase, that.useCase)
+        && Objects.equals(combinedFragment, that.combinedFragment);
   }
 
   @Override
@@ -359,7 +417,8 @@ public final class ElementDetailsDto {
         operation,
         attribute,
         message,
-        useCase);
+        useCase,
+        combinedFragment);
   }
 
   @Override
@@ -408,6 +467,8 @@ public final class ElementDetailsDto {
         + Optional.ofNullable(message)
         + ", useCase="
         + Optional.ofNullable(useCase)
+        + ", combinedFragment="
+        + Optional.ofNullable(combinedFragment)
         + "}";
   }
 }

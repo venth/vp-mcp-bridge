@@ -8,6 +8,9 @@ import com.vp.plugin.model.IActionTypeSend;
 import com.vp.plugin.model.IActionTypeTerminate;
 import com.vp.plugin.model.IActionTypeUninterpreted;
 import com.vp.plugin.model.IAttribute;
+import com.vp.plugin.model.ICombinedFragment;
+import com.vp.plugin.model.IInteractionConstraint;
+import com.vp.plugin.model.IInteractionOperand;
 import com.vp.plugin.model.IMessage;
 import com.vp.plugin.model.IModelElement;
 import com.vp.plugin.model.IOperation;
@@ -16,6 +19,8 @@ import com.vp.plugin.model.IStereotype;
 import com.vp.plugin.model.ITaggedValue;
 import com.vp.plugin.model.ITaggedValueContainer;
 import io.github.venth.vpmcp.domain.AttributeDetailsDto;
+import io.github.venth.vpmcp.domain.CombinedFragmentDetailsDto;
+import io.github.venth.vpmcp.domain.CombinedFragmentOperandDto;
 import io.github.venth.vpmcp.domain.MessageDetailsDto;
 import io.github.venth.vpmcp.domain.OperationDetailsDto;
 import io.github.venth.vpmcp.domain.ParameterDto;
@@ -215,6 +220,52 @@ public final class SemanticDetailExtractor {
     return Optional.of(
         new MessageDetailsDto(
             Optional.of(messageKind), sequenceNumber, guard, operationId, operationName));
+  }
+
+  public Optional<CombinedFragmentDetailsDto> extractCombinedFragmentDetails(
+      IModelElement element) {
+    if (!(element instanceof ICombinedFragment)) {
+      return Optional.empty();
+    }
+    ICombinedFragment fragment = (ICombinedFragment) element;
+    Optional<String> operator = sanitizeOptionalPlain(fragment.getInteractionOperator());
+
+    IInteractionOperand[] rawOperands = fragment.toOperandArray();
+    if (rawOperands == null || rawOperands.length == 0) {
+      rawOperands = fragment.toInteractionOperandArray();
+    }
+    List<CombinedFragmentOperandDto> operands = new ArrayList<>();
+    if (rawOperands != null) {
+      for (IInteractionOperand operand : rawOperands) {
+        if (operand == null) {
+          continue;
+        }
+        String operandId = sanitizePlain(operand.getId());
+        String operandName = sanitizePlain(operand.getName());
+        IInteractionConstraint guardConstraint = operand.getGuard();
+        Optional<String> guard =
+            guardConstraint != null
+                ? sanitizeOptionalPlain(guardConstraint.getConstraint())
+                : Optional.empty();
+        operands.add(new CombinedFragmentOperandDto(operandId, operandName, guard));
+      }
+    }
+
+    IModelElement[] rawCovered = fragment.toCoveredLifeLineArray();
+    List<String> coveredLifelineIds = new ArrayList<>();
+    if (rawCovered != null) {
+      for (IModelElement covered : rawCovered) {
+        if (covered == null) {
+          continue;
+        }
+        String coveredId = sanitizePlain(covered.getId());
+        if (!coveredId.isEmpty()) {
+          coveredLifelineIds.add(coveredId);
+        }
+      }
+    }
+
+    return Optional.of(new CombinedFragmentDetailsDto(operator, operands, coveredLifelineIds));
   }
 
   private List<ParameterDto> extractParameters(IParameter[] rawParameters) {

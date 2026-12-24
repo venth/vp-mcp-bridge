@@ -1,9 +1,11 @@
 package io.github.venth.vpmcp.ports;
 
 import io.github.venth.vpmcp.domain.AddDiagramNodeRequest;
+import io.github.venth.vpmcp.domain.CreateCombinedFragmentRequest;
 import io.github.venth.vpmcp.domain.CreateDiagramRequest;
 import io.github.venth.vpmcp.domain.CreateElementRequest;
 import io.github.venth.vpmcp.domain.CreateRelationshipRequest;
+import io.github.venth.vpmcp.domain.CreatedCombinedFragmentDto;
 import io.github.venth.vpmcp.domain.CreatedRelationshipDto;
 import io.github.venth.vpmcp.domain.DiagramElementRemovalDto;
 import io.github.venth.vpmcp.domain.DiagramLayoutResultDto;
@@ -45,6 +47,10 @@ public interface VpWriteGateway {
   }
 
   default DiagramLayoutResultDto layoutDiagram(String diagramId, LayoutDiagramRequest request) {
+    throw new UnsupportedOperationException("Not yet implemented");
+  }
+
+  default CreatedCombinedFragmentDto createCombinedFragment(CreateCombinedFragmentRequest request) {
     throw new UnsupportedOperationException("Not yet implemented");
   }
 }

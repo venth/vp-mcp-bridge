@@ -561,6 +561,17 @@ public final class LoopbackHttpServer implements AutoCloseable {
         return;
       }
 
+      if (writeHandler != null && "/combined-fragments".equals(request.rawPath)) {
+        if (!requireMethod(socket, in, out, request.method, "POST", "/combined-fragments")) {
+          return;
+        }
+        String body = readRequestBody(in, request);
+        WriteRequestHandler.WriteResponse res = writeHandler.handleCreateCombinedFragment(body);
+        writeJsonResponse(
+            socket, in, out, res.status, res.reasonPhrase, res.payload, Collections.emptyMap());
+        return;
+      }
+
       if ("/elements/search".equals(request.rawPath)) {
         if (!requireGet(socket, in, out, request.method, "/elements/search")) {
           return;

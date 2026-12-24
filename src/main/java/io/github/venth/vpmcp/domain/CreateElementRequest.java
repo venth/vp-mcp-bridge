@@ -10,6 +10,9 @@ public final class CreateElementRequest {
   private final String parentId;
   private final String documentation;
   private final List<String> stereotypes;
+  private final AttributeSpec attribute;
+  private final OperationSpec operation;
+  private final String baseClassifierId;
 
   public CreateElementRequest(
       String modelType,
@@ -17,11 +20,26 @@ public final class CreateElementRequest {
       String parentId,
       String documentation,
       List<String> stereotypes) {
+    this(modelType, name, parentId, documentation, stereotypes, null, null, null);
+  }
+
+  public CreateElementRequest(
+      String modelType,
+      String name,
+      String parentId,
+      String documentation,
+      List<String> stereotypes,
+      AttributeSpec attribute,
+      OperationSpec operation,
+      String baseClassifierId) {
     this.modelType = modelType;
     this.name = name;
     this.parentId = parentId;
     this.documentation = documentation;
     this.stereotypes = stereotypes != null ? List.copyOf(stereotypes) : List.of();
+    this.attribute = attribute;
+    this.operation = operation;
+    this.baseClassifierId = baseClassifierId;
   }
 
   public String getModelType() {
@@ -44,6 +62,18 @@ public final class CreateElementRequest {
     return stereotypes;
   }
 
+  public AttributeSpec getAttribute() {
+    return attribute;
+  }
+
+  public OperationSpec getOperation() {
+    return operation;
+  }
+
+  public String getBaseClassifierId() {
+    return baseClassifierId;
+  }
+
   @Override
   public boolean equals(Object o) {
     if (this == o) {
@@ -57,12 +87,23 @@ public final class CreateElementRequest {
         && Objects.equals(name, that.name)
         && Objects.equals(parentId, that.parentId)
         && Objects.equals(documentation, that.documentation)
-        && stereotypes.equals(that.stereotypes);
+        && stereotypes.equals(that.stereotypes)
+        && Objects.equals(attribute, that.attribute)
+        && Objects.equals(operation, that.operation)
+        && Objects.equals(baseClassifierId, that.baseClassifierId);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(modelType, name, parentId, documentation, stereotypes);
+    return Objects.hash(
+        modelType,
+        name,
+        parentId,
+        documentation,
+        stereotypes,
+        attribute,
+        operation,
+        baseClassifierId);
   }
 
   @Override
@@ -77,6 +118,12 @@ public final class CreateElementRequest {
         + documentation
         + "', stereotypes="
         + stereotypes
-        + "}";
+        + ", attribute="
+        + attribute
+        + ", operation="
+        + operation
+        + ", baseClassifierId='"
+        + baseClassifierId
+        + "'}";
   }
 }
