@@ -42,6 +42,7 @@ import io.github.venth.vpmcp.domain.OperationDetailsDto;
 import io.github.venth.vpmcp.domain.TaggedValueDto;
 import io.github.venth.vpmcp.domain.UseCaseDetailsDto;
 import io.github.venth.vpmcp.ports.VpGateway;
+import io.github.venth.vpmcp.ports.VpPayloadTooLargeException;
 import io.github.venth.vpmcp.ports.VpValidationException;
 import io.github.venth.vpmcp.sanitizer.TextSanitizer;
 import java.awt.Point;
@@ -72,6 +73,7 @@ public final class VpApiGateway implements VpGateway {
   static final int MAX_RELATIONSHIPS = 50;
   static final int MAX_DIAGRAMS = 50;
   static final int MAX_SUB_DIAGRAMS = 50;
+  static final long MAX_EXPORT_IMAGE_BYTES = 10L * 1024L * 1024L;
 
   private final EdtExecutor edtExecutor;
   private final Supplier<ProjectManager> projectManagerSupplier;
@@ -82,6 +84,7 @@ public final class VpApiGateway implements VpGateway {
   private final SemanticDetailExtractor semanticDetailExtractor;
   private final RepositorySearchService repositorySearchService;
   private final UseCaseFlowExtractor useCaseFlowExtractor;
+  private final long maxExportImageBytes;
 
   public VpApiGateway() {
     this(
@@ -122,6 +125,25 @@ public final class VpApiGateway implements VpGateway {
       Supplier<DiagramManager> diagramManagerSupplier,
       Supplier<ModelConvertionManager> modelConvertionManagerSupplier,
       TextSanitizer textSanitizer) {
+    this(
+        edtExecutor,
+        projectManagerSupplier,
+        diagramManagerSupplier,
+        modelConvertionManagerSupplier,
+        textSanitizer,
+        MAX_EXPORT_IMAGE_BYTES);
+  }
+
+  VpApiGateway(
+      EdtExecutor edtExecutor,
+      Supplier<ProjectManager> projectManagerSupplier,
+      Supplier<DiagramManager> diagramManagerSupplier,
+      Supplier<ModelConvertionManager> modelConvertionManagerSupplier,
+      TextSanitizer textSanitizer,
+      long maxExportImageBytes) {
+    if (maxExportImageBytes <= 0L) {
+      throw new IllegalArgumentException("maxExportImageBytes must be positive");
+    }
     this.edtExecutor = Objects.requireNonNull(edtExecutor, "edtExecutor must not be null");
     this.projectManagerSupplier =
         Objects.requireNonNull(projectManagerSupplier, "projectManagerSupplier must not be null");
@@ -136,6 +158,7 @@ public final class VpApiGateway implements VpGateway {
     this.repositorySearchService =
         new RepositorySearchService(this.textSanitizer, this.modelLabelResolver);
     this.useCaseFlowExtractor = new UseCaseFlowExtractor(this.textSanitizer);
+    this.maxExportImageBytes = maxExportImageBytes;
   }
 
   @Override
@@ -391,11 +414,20 @@ public final class VpApiGateway implements VpGateway {
           try {
             tempFile = Files.createTempFile("vp-mcp-export-", "." + format);
             modelConvertionManager.exportDiagramAsImage(diagram, tempFile.toFile(), option);
-            byte[] bytes = Files.readAllBytes(tempFile);
-            if (bytes.length == 0) {
+            long fileSize = Files.size(tempFile);
+            if (fileSize == 0L) {
               throw new IllegalStateException(
                   "Visual Paradigm produced an empty image export for diagram " + diagramId);
             }
+            if (fileSize > maxExportImageBytes) {
+              throw new VpPayloadTooLargeException(
+                  "Exported diagram image exceeds maximum allowed size of "
+                      + maxExportImageBytes
+                      + " bytes (got "
+                      + fileSize
+                      + " bytes)");
+            }
+            byte[] bytes = Files.readAllBytes(tempFile);
             Integer width = null;
             Integer height = null;
             ExportDiagramAsImageResult result = option.getResult();

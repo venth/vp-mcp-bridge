@@ -30,6 +30,7 @@ import io.github.venth.vpmcp.domain.UseCaseScenarioDto;
 import io.github.venth.vpmcp.domain.UseCaseStepDto;
 import io.github.venth.vpmcp.ports.VpGateway;
 import io.github.venth.vpmcp.ports.VpGatewayTimeoutException;
+import io.github.venth.vpmcp.ports.VpPayloadTooLargeException;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -970,6 +971,9 @@ class LoopbackHttpServerTest {
               String diagramId, ExportDiagramImageRequest request) {
             capturedDiagramId.set(diagramId);
             capturedReq.set(request);
+            if ("diag-too-large".equals(diagramId)) {
+              throw new VpPayloadTooLargeException("Exported image exceeds 10 MiB limit");
+            }
             if (!"diag-1".equals(diagramId)) {
               return Optional.empty();
             }
@@ -1012,6 +1016,15 @@ class LoopbackHttpServerTest {
             HttpRequest.newBuilder(uri("/diagrams/missing/export")).GET().build(),
             HttpResponse.BodyHandlers.ofString());
     assertThat(notFoundResp.statusCode()).isEqualTo(404);
+
+    HttpResponse<String> tooLargeResp =
+        httpClient.send(
+            HttpRequest.newBuilder(uri("/diagrams/diag-too-large/export")).GET().build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertThat(tooLargeResp.statusCode()).isEqualTo(413);
+    JsonObject tooLargeJson = JsonParser.parseString(tooLargeResp.body()).getAsJsonObject();
+    assertThat(tooLargeJson.get("error").getAsString()).isEqualTo("Payload Too Large");
+    assertThat(tooLargeJson.get("message").getAsString()).contains("10 MiB");
 
     HttpResponse<String> badScaleResp =
         httpClient.send(

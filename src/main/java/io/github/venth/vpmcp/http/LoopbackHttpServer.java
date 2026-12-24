@@ -14,6 +14,7 @@ import io.github.venth.vpmcp.ports.VpConflictException;
 import io.github.venth.vpmcp.ports.VpGateway;
 import io.github.venth.vpmcp.ports.VpGatewayTimeoutException;
 import io.github.venth.vpmcp.ports.VpNotFoundException;
+import io.github.venth.vpmcp.ports.VpPayloadTooLargeException;
 import io.github.venth.vpmcp.ports.VpValidationException;
 import io.github.venth.vpmcp.ports.VpWriteGateway;
 import java.io.BufferedInputStream;
@@ -675,6 +676,9 @@ public final class LoopbackHttpServer implements AutoCloseable {
       writeErrorResponse(socket, in, out, 404, "Not Found", e.getMessage(), Collections.emptyMap());
     } catch (VpConflictException e) {
       writeErrorResponse(socket, in, out, 409, "Conflict", e.getMessage(), Collections.emptyMap());
+    } catch (VpPayloadTooLargeException e) {
+      writeErrorResponse(
+          socket, in, out, 413, "Payload Too Large", e.getMessage(), Collections.emptyMap());
     } catch (VpGatewayTimeoutException e) {
       writeErrorResponse(
           socket,

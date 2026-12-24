@@ -53,6 +53,7 @@ import io.github.venth.vpmcp.domain.NodeDto;
 import io.github.venth.vpmcp.domain.OperationDetailsDto;
 import io.github.venth.vpmcp.domain.UseCaseDetailsDto;
 import io.github.venth.vpmcp.http.LoopbackHttpServer;
+import io.github.venth.vpmcp.ports.VpPayloadTooLargeException;
 import io.github.venth.vpmcp.ports.VpValidationException;
 import io.github.venth.vpmcp.sanitizer.TextSanitizer;
 import java.awt.Point;
@@ -1956,6 +1957,46 @@ class VpApiGatewayTest {
             () -> emptyMcm,
             new TextSanitizer());
     assertThat(noProjectGateway.exportDiagramImage("diag-empty", null)).isEmpty();
+  }
+
+  @Test
+  void shouldRejectOversizedExportImageAndCleanUpTempFile() {
+    IDiagramUIModel diagram =
+        new DiagramStubBuilder().id("diag-big").name("Big").type("ClassDiagram").build();
+    IProject project =
+        new ProjectStubBuilder().onGetDiagram(id -> "diag-big".equals(id) ? diagram : null).build();
+
+    AtomicReference<File> oversizedTempFile = new AtomicReference<>();
+    ModelConvertionManager oversizedMcm =
+        (ModelConvertionManager)
+            Proxy.newProxyInstance(
+                ModelConvertionManager.class.getClassLoader(),
+                new Class<?>[] {ModelConvertionManager.class},
+                (proxy, method, args) -> {
+                  if ("exportDiagramAsImage".equals(method.getName()) && args.length == 3) {
+                    File outFile = (File) args[1];
+                    oversizedTempFile.set(outFile);
+                    java.nio.file.Files.write(outFile.toPath(), new byte[128]);
+                  }
+                  return null;
+                });
+
+    VpApiGateway gateway =
+        new VpApiGateway(
+            new EdtExecutor(),
+            () -> stubProjectManager(project),
+            () -> null,
+            () -> oversizedMcm,
+            new TextSanitizer(),
+            64L);
+
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () -> gateway.exportDiagramImage("diag-big", new ExportDiagramImageRequest("png", 1.0)))
+        .isInstanceOf(VpPayloadTooLargeException.class)
+        .hasMessageContaining("64 bytes")
+        .hasMessageContaining("128 bytes");
+    assertThat(oversizedTempFile.get()).isNotNull();
+    assertThat(oversizedTempFile.get().exists()).isFalse();
   }
 
   private static ExportDiagramAsImageResult stubExportResult(

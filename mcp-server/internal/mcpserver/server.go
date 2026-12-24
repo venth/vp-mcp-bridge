@@ -143,8 +143,8 @@ type UpdateDiagramElementInput struct {
 // LayoutDiagramInput defines the parameters for the vp_layout_diagram tool.
 type LayoutDiagramInput struct {
 	DiagramID   string `json:"diagram_id" jsonschema:"ID of the diagram to automatically arrange."`
-	LayoutType  string `json:"layout_type,omitempty" jsonschema:"Optional layout algorithm (e.g. hierarchical, orthogonal, organic, tree, circular, balloon, compact, directedTree). Uses the bridge default when omitted."`
-	Orientation string `json:"orientation,omitempty" jsonschema:"Optional layout orientation (e.g. topToBottom, bottomToTop, leftToRight, rightToLeft). Uses the bridge default when omitted."`
+	LayoutType  string `json:"layout_type,omitempty" jsonschema:"Optional layout algorithm (auto, hierarchical, orthogonal, organic, circular, tree, compact, balloon_tree, compact_tree, directed_tree, hv_tree, smart_organic). Uses auto when omitted."`
+	Orientation string `json:"orientation,omitempty" jsonschema:"Optional layout orientation (top_to_bottom, bottom_to_top, left_to_right, right_to_left; supported by hierarchical and directed_tree). Uses the bridge default when omitted."`
 }
 
 // New constructs an MCP server wired to the given Visual Paradigm HTTP bridge client.
