@@ -26,6 +26,12 @@ Structure non-trivial work into specialized roles with explicit Read/Write bound
 
 **Strict scope isolation:** Never modify or delete files outside the approved scope. If a file outside scope appears questionable or redundant, report it to the user instead of editing or deleting it silently.
 
+**Model Selection & Quota Hygiene (when supported by the runtime):**
+- When spawning sub-agents with selectable models, match model tier to task complexity instead of defaulting everything to the heaviest reasoning model:
+  - **Fast / lightweight tier:** `Explorer / Planner` (index lookups, reading code/quirks), `Inspector / Verifier` (running Quality Gates, diff and hygiene audits), and mechanical boilerplate (Go MCP schema wiring, straightforward DTO/mapper code).
+  - **Reasoning / flagship tier:** `Test Engineer / Implementer` work involving non-trivial domain logic, VP 18.1 Open API quirks, architectural design, or a second fix attempt before tripping the Circuit Breaker.
+- Regardless of model tier, minimize token burn: query `.vp-api-index/api-flat.txt` with targeted `rg` patterns instead of loading large files, batch independent read-only tool calls in parallel, and avoid re-reading unchanged files across turns.
+
 ## Circuit Breaker & Three-Tier Escalation Protocol
 
 - **Circuit Breaker:** Allow at most **2 automated fix iterations** for the same error or failing test. After 2 failed attempts, stop immediately and escalate to the user with concrete facts from logs/`openapi.jar`, hypotheses already ruled out, and actionable options.
