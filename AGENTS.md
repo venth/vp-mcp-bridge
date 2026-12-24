@@ -1,18 +1,20 @@
 # Agent Instructions — vp-mcp-bridge
 
-## Plan-First Gate
+## Plan-First & Delta-Only Gate
 
-Before editing code for any non-trivial task — multi-file changes, new MCP tools, HTTP/JSON contract changes, or `ROADMAP.md` items — you MUST:
+Before modifying files, always complete read-only discovery (and `.vp-api-index/` verification for any `com.vp.*` usage). Whether you pause for human approval depends on how the task was specified:
 
-1. Check `docs/vp-18-quirks.md` and `.vp-api-index/` (see [Working with Visual Paradigm Open API](#working-with-visual-paradigm-open-api)).
-2. Present a concise plan covering:
-   - a single cohesive slice of work,
-   - the JSON/HTTP contract and Visual Paradigm Open API calls involved,
-   - the exact file list and disjoint write scopes,
-   - the test plan (unit and headless E2E where applicable).
-3. Wait for explicit user approval before modifying files.
+1. **Orchestration Prompt with Frozen Contract (Auto-Proceed by Default):**
+   - When the user supplies a structured orchestration prompt containing an explicit contract, scope, and branch name:
+     - **Auto-Proceed (No Pause):** If Wave 0 confirms that the VP 18.1 Open API signatures, MCP/HTTP contract, and existing test assumptions align with the prompt—or require only minor internal adjustments that do not change public MCP schemas or scope—**do not stop for approval**. Create the feature branch and execute Waves 1–3 autonomously.
+     - **Delta-Only Pause (Exceptions Only):** Stop and ask for approval **only** if Wave 0 discovers a genuine Tier 3 deviation: a missing or incompatible VP 18.1 API capability, a required public MCP schema change (adding, removing, or renaming tools/fields/enums), an unexpected conflict with existing fixtures/tests, or an ambiguous/destructive operation.
+     - **Keep Escalations Short:** When pausing on a deviation, **do not** repeat the full plan, file ownership tables, or test checklists already in the prompt. Report only a concise **Delta Summary** (max 5 bullet points): what diverged, the verified fact from `.vp-api-index/` or logs, and one concrete recommended option.
 
-**Exception:** Small, unambiguous fixes or an explicit user instruction to skip the planning step.
+2. **Ad-Hoc / Unspecified Multi-File Tasks:**
+   - When no orchestration prompt or frozen contract was provided, pause after read-only discovery with a brief summary (goal, key risks, verification plan — max 10 lines) and wait for approval before editing files.
+
+3. **Review Checkpoint:**
+   - Because all changes stay isolated on a local feature branch (never `main`, never `git push`) and must pass all Quality Gates (Maven, Go, `ArchitectureBoundaryTest`, headless E2E), the primary review point for auto-proceed runs is the concise `Architect Handoff` report after all gates are green.
 
 ## Multi-Agent Orchestration & Scope Isolation
 
