@@ -1,0 +1,86 @@
+# Continuous Integration for vp-mcp-bridge
+#
+# Note: The Java Visual Paradigm plugin build (`./mvnw verify`) is intentionally
+# not executed on public GitHub Actions runners because compilation requires the
+# proprietary `openapi.jar` from a local Visual Paradigm Desktop installation,
+# which cannot be redistributed in CI. Run Java builds, Spotless, SpotBugs, and
+# headless E2E tests locally against your Visual Paradigm installation.
+
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    name: Go MCP Server
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mcp-server
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: mcp-server/go.mod
+          cache-dependency-path: mcp-server/go.sum
+
+      - name: Check formatting (gofmt)
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "The following Go files are not formatted with gofmt:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: Run go vet
+        run: go vet ./...
+
+      - name: Run unit tests with race detector
+        run: go test -race -count=1 ./...
+
+      - name: Build vp-mcp binary
+        run: |
+          go build ./cmd/vp-mcp
+          rm -f vp-mcp
+
+      - name: Check E2E test compilation (without Visual Paradigm)
+        run: |
+          go vet -tags=e2e ./e2e/...
+          go test -tags=e2e -c ./e2e/...
+          rm -f e2e.test
+
+  scripts-and-hygiene:
+    name: Scripts & Repository Hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check shell script syntax (bash -n)
+        run: bash -n scripts/*.sh
+
+      - name: Lint shell scripts (shellcheck)
+        run: |
+          if command -v shellcheck >/dev/null 2>&1; then
+            shellcheck -x -S error scripts/*.sh
+          else
+            echo "shellcheck is not available on this runner; skipping."
+          fi
+
+      - name: Verify proprietary and local-only files are not tracked in Git
+        run: |
+          tracked="$(git ls-files -- .vp-api-index .env.local)"
+          if [ -n "$tracked" ]; then
+            echo "ERROR: Local or proprietary files must not be tracked in Git:"
+            echo "$tracked"
+            exit 1
+          fi

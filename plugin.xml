@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plugin
+    id="io.github.venth.vpmcp"
+    name="VP MCP Bridge"
+    description="Local loopback REST and MCP bridge for Visual Paradigm Desktop"
+    provider="io.github.venth"
+    version="0.1.0"
+    class="io.github.venth.vpmcp.adapter.VpBridgePlugin">
+
+    <runtime>
+        <library path="vp-mcp-bridge.jar" relativePath="true"/>
+    </runtime>
+</plugin>

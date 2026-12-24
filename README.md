@@ -1,0 +1,253 @@
+# vp-mcp-bridge
+
+A local loopback bridge and [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server for **Visual Paradigm Desktop** (tested with Visual Paradigm 18.1).
+
+`vp-mcp-bridge` consists of two components:
+
+1. **Java Plugin (`vp-mcp-bridge.jar`)** — Runs inside Visual Paradigm Desktop, exposes a loopback-only (`127.0.0.1:19876`) JSON HTTP API, and marshals all Visual Paradigm Open API calls onto the Swing Event Dispatch Thread (EDT).
+2. **Go MCP Server (`bin/vp-mcp`)** — A stdio MCP server that translates MCP tool calls into HTTP requests to the local Visual Paradigm plugin.
+
+## Architecture Overview
+
+```text
+MCP Client (IDE / CLI)
+   │  stdio (MCP)
+   ▼
+bin/vp-mcp (Go MCP Server)
+   │  HTTP over 127.0.0.1:19876 (loopback only, rejects Origin header)
+   ▼
+vp-mcp-bridge.jar (Visual Paradigm Java Plugin)
+   │  Swing EDT (EdtExecutor)
+   ▼
+Visual Paradigm Open API (active project repository & diagrams)
+```
+
+## MCP Tools
+
+### Read-Only Tools
+
+| Tool | Description |
+| --- | --- |
+| `vp_health` | Check whether Visual Paradigm Desktop and the `vp-mcp-bridge` plugin are reachable and which project is currently open. |
+| `vp_list_diagrams` | List all diagrams (`id`, `name`, `type`) in the active Visual Paradigm project. |
+| `vp_get_active_diagram` | Read the semantic graph (`nodes`, containers via `parentId`, `edges`) of the currently open/active diagram. Supports optional `include_bounds` and `include_docs` flags (both `false` by default). |
+| `vp_get_diagram` | Read the semantic graph of a specific diagram by `diagram_id`. For `InteractionDiagram`, edges are sorted chronologically from top to bottom. Supports optional `include_bounds` and `include_docs`. |
+| `vp_get_element` | Read full details of a model element by `element_id` (name, `modelType`, `parentId`, `childIds`, stereotypes, cleaned documentation, semantic operation/attribute/message details, and by default resolved children, model relationships, where-used diagrams, sub-diagrams, tagged values, and use case scenarios/flows). |
+| `vp_search_elements` | Search model elements across the entire project repository without opening diagrams. Supports `q` (name substring), `model_type`, `stereotype`, `limit` (`1–200`, default `50`), and `offset` pagination. |
+
+### Write Tools
+
+Write tools mutate the currently open Visual Paradigm project inside a Visual Paradigm project transaction on the Swing EDT.
+
+| Tool | Description |
+| --- | --- |
+| `vp_update_element` | Update an existing model element's `name`, `documentation` (pass `""` to clear), stereotypes (`add_stereotypes`, `remove_stereotypes`), or tagged values (`set_tagged_values`, `remove_tagged_values`). |
+| `vp_create_element` | Create a new model element (`Package`, `Class`, `Interface`, `Actor`, `UseCase`, `Component`, `Attribute`, `Operation`, `InteractionLifeLine`, `NOTE`) with optional `name`, `parent_id`, `documentation`, and `stereotypes`. |
+| `vp_add_node_to_diagram` | Place an existing model element as a visual shape/node on a diagram (`diagram_id`, `model_element_id`), with optional `x`, `y`, `width`, `height` bounds (auto-placed when omitted). |
+| `vp_create_relationship` | Create a model relationship (`Association`, `Dependency`, `Generalization`, `Realization`, `Usage`, `Message`) between `from_id` and `to_id`, optionally drawing a visual connector on `diagram_id` (with optional `from_shape_id` / `to_shape_id` disambiguation). |
+| `vp_remove_diagram_element` | Remove a visual shape or connector (`shape_id`) from a specific diagram (`diagram_id`) without deleting the underlying model element from the repository. |
+| `vp_delete_element` | Permanently delete a model element, its child elements, and all of its diagram views from the project repository. **Requires `confirm=true`.** When `confirm` is omitted or `false`, the call is rejected with an impact summary reporting the number of child elements and diagram views that would be affected. |
+
+> **Note on Undo / Transactions:** Each write operation executes inside `IProject.startProjectTransaction()` / `endTransaction()` on the Swing EDT. Visual Paradigm 18.1's Open API does not expose a programmatic rollback or custom Undo label API, so save and back up your `.vpp` project before running bulk mutations.
+
+## Read-Only Mode
+
+To prevent any model or diagram modifications, start `vp-mcp` in read-only mode using either the CLI flag or environment variable:
+
+- **CLI flag:** `./bin/vp-mcp --read-only`
+- **Environment variable:** `VP_MCP_READ_ONLY=true` (or `VP_MCP_READ_ONLY=1`)
+
+In read-only mode, **write tools are not registered with the MCP server at all**—only the read-only tools appear in `tools/list` and can be invoked.
+
+## MCP Client Configuration
+
+Configure your MCP client (e.g., Claude Desktop, Cursor, Antigravity, or another stdio-compatible client) to launch `bin/vp-mcp`:
+
+### Standard Mode (Read & Write)
+
+```json
+{
+  "mcpServers": {
+    "vp-mcp": {
+      "command": "/path/to/vp-mcp",
+      "env": {
+        "VP_BRIDGE_URL": "http://127.0.0.1:19876"
+      }
+    }
+  }
+}
+```
+
+### Read-Only Mode
+
+```json
+{
+  "mcpServers": {
+    "vp-mcp": {
+      "command": "/path/to/vp-mcp",
+      "args": ["--read-only"],
+      "env": {
+        "VP_BRIDGE_URL": "http://127.0.0.1:19876"
+      }
+    }
+  }
+}
+```
+
+## Configuration & Environment Variables
+
+### Local Developer Environment (`.env.local`)
+
+All helper scripts under `scripts/` load optional overrides from a gitignored `.env.local` file in the repository root. On both **macOS** and **Linux**, standard Visual Paradigm installation paths are auto-detected if `.env.local` is not present.
+
+To customize paths for a non-standard installation, copy `.env.local.example` to `.env.local`:
+
+```bash
+cp .env.local.example .env.local
+```
+
+| Variable | Description |
+| --- | --- |
+| `VP_HOME` | Path to your Visual Paradigm installation (e.g., `/Applications/Visual Paradigm.app` on macOS or `/opt/Visual_Paradigm_18.1` on Linux). |
+| `VP_OPENAPI_JAR` | Explicit path to Visual Paradigm's `openapi.jar` (derived from `VP_HOME` by default). |
+| `VP_JAVA_BIN` | Explicit path to Visual Paradigm's bundled JRE 11 `java` binary (derived from `VP_HOME` by default). |
+| `VP_PLUGINS_DIR` | Target directory where `deploy-plugin.sh` installs the plugin (auto-detected per OS by default). |
+| `VP_E2E_BASE_URL` | Base URL for live E2E tests (default: `http://127.0.0.1:19876`). |
+| `VP_E2E_PROJECT` | Default `.vpp` project path for headless E2E tests (defaults to `test-fixtures/sample.vpp`). |
+
+### Runtime Environment Variables
+
+| Variable | Component | Default | Description |
+| --- | --- | --- | --- |
+| `VP_BRIDGE_URL` | Go MCP server | `http://127.0.0.1:19876` | Base URL of the local Visual Paradigm plugin HTTP server. |
+| `VP_MCP_READ_ONLY` | Go MCP server | `false` | Set to `true` or `1` to disable all write tools (can be overridden by `--read-only`). |
+| `VP_MCP_PORT` / `VP_BRIDGE_PORT` | Java plugin | `19876` | Loopback port for the plugin HTTP server (or JVM property `-Dvp.bridge.port=...`). |
+
+## Prerequisites
+
+- **JDK 17+** (Maven Wrapper `./mvnw` is included; plugin compiles for Java 11 bytecode compatibility)
+- **Go 1.24+**
+- **Visual Paradigm Desktop 18.1** (for `openapi.jar` at compile time and runtime plugin execution)
+
+## Building
+
+### 1. Build and Verify the Java Plugin
+
+Provide the path to your local Visual Paradigm `openapi.jar` via `-Dvp.openapi.jar` (or set `VP_OPENAPI_JAR` / `VP_HOME`):
+
+```bash
+./mvnw -B -q -Dvp.openapi.jar=/path/to/openapi.jar spotless:apply verify
+```
+
+On macOS with the default installation path (`/Applications/Visual Paradigm.app/Contents/Resources/app/bundled/openapi.jar`), `-Dvp.openapi.jar` can be omitted:
+
+```bash
+./mvnw -B -q spotless:apply verify
+```
+
+This builds the shaded plugin JAR at `target/vp-mcp-bridge.jar` and runs unit tests, Spotless formatting checks, SpotBugs static analysis, and architecture boundary tests.
+
+### 2. Deploy the Plugin to Visual Paradigm
+
+```bash
+./scripts/deploy-plugin.sh
+```
+
+Restart Visual Paradigm Desktop after deploying, then verify the plugin is listening:
+
+```bash
+curl -s http://127.0.0.1:19876/health
+```
+
+### 3. Build the Go MCP Server
+
+```bash
+cd mcp-server
+go build -o ../bin/vp-mcp ./cmd/vp-mcp
+```
+
+### 4. Local VP Open API Index & Quirks (Developers)
+
+To inspect Visual Paradigm Open API signatures locally without repeatedly running `javap`, generate the gitignored `.vp-api-index/` from your local `openapi.jar`:
+
+```bash
+./scripts/build-vp-api-index.sh
+```
+
+Verified Visual Paradigm 18.1 Open API quirks, headless CLI workarounds, and adapter notes are documented in [docs/vp-18-quirks.md](docs/vp-18-quirks.md).
+
+## End-to-End (E2E) Tests
+
+The E2E suite exercises the real `bin/vp-mcp` stdio server against Visual Paradigm Desktop via `./scripts/run-e2e.sh`.
+
+### Live Mode (Read-Only E2E)
+
+Runs against a currently running Visual Paradigm GUI instance with a project open (write E2E tests are skipped by default):
+
+```bash
+./scripts/run-e2e.sh --live
+```
+
+### Live Mode with Write E2E Tests
+
+Runs both read-only and write lifecycle E2E tests against the running Visual Paradigm GUI instance (creates uniquely named temporary elements/shapes and cleans them up):
+
+```bash
+./scripts/run-e2e.sh --live --allow-write
+```
+
+### Headless Mode (Isolated Copy of a `.vpp` Project)
+
+Runs Visual Paradigm in headless CLI mode against a temporary copy of a `.vpp` project (the original `.vpp` file is never modified; write tests run automatically on the isolated copy).
+
+With no path argument, headless mode automatically uses the bundled Apache 2.0 test fixture (`test-fixtures/sample.vpp`):
+
+```bash
+./scripts/run-e2e.sh --headless
+```
+
+You can also pass a custom `.vpp` project path:
+
+```bash
+./scripts/run-e2e.sh --headless /path/to/project.vpp
+```
+
+Pass `--vp-app /path/to/Visual Paradigm` if Visual Paradigm is installed in a non-default location, or `--url http://127.0.0.1:<port>` in live mode when using a custom port.
+
+### Public Test Fixture (`test-fixtures/sample.vpp`)
+
+The repository includes a self-contained, Apache 2.0–licensed sample project at `test-fixtures/sample.vpp` modeling an **Order Processing** domain with Class, Sequence (`InteractionDiagram`), and Use Case diagrams.
+
+To regenerate `test-fixtures/sample.vpp` cleanly from scratch (after deploying the plugin):
+
+```bash
+./scripts/generate-sample-fixture.sh
+```
+
+## Continuous Integration (GitHub Actions)
+
+The GitHub Actions workflow in [.github/workflows/ci.yml](.github/workflows/ci.yml) runs on every push and pull request with two jobs:
+
+- **Go MCP Server (`go`):** checks `gofmt`, runs `go vet ./...`, runs unit tests with the race detector (`go test -race -count=1 ./...`), builds the `vp-mcp` binary, and verifies E2E test compilation (`go vet -tags=e2e ./e2e/...` and `go test -tags=e2e -c ./e2e/...`).
+- **Scripts & Repository Hygiene (`scripts-and-hygiene`):** checks shell script syntax (`bash -n scripts/*.sh`), runs `shellcheck -x -S error scripts/*.sh` when available, and verifies that local/proprietary files (`.vp-api-index`, `.env.local`) are not tracked in Git.
+
+> **Why the Java plugin build runs locally:** Compiling the Java plugin requires Visual Paradigm's proprietary `openapi.jar`, which cannot be redistributed on public CI runners. Run `./mvnw -B -q spotless:apply verify` and `./scripts/run-e2e.sh --headless` locally against your Visual Paradigm Desktop installation before opening a pull request.
+
+## Documentation & Community
+
+- [Security Policy](SECURITY.md) — Security model, safe usage guidelines, and vulnerability reporting.
+- [Contributing Guide](CONTRIBUTING.md) — Development setup, architecture conventions, and PR checklist.
+- [Visual Paradigm 18.1 Open API Quirks](docs/vp-18-quirks.md) — Verified Open API behaviors and workarounds.
+- [Notice](NOTICE) — Attribution and trademark disclaimer.
+- [License](LICENSE) — Apache License, Version 2.0.
+
+## Roadmap
+
+Planned capabilities for `v0.2.0` (diagram authoring, visual export, BPMN 2.0) and `v0.3.0` (batch mutations, model auditing, MCP resources and prompts) are tracked in [ROADMAP.md](ROADMAP.md).
+
+
+## License & Disclaimer
+
+Licensed under the [Apache License, Version 2.0](LICENSE). See [NOTICE](NOTICE) for additional attribution and trademark information.
+
+This is an independent community project and is not affiliated with, sponsored by, or endorsed by Visual Paradigm International Ltd.

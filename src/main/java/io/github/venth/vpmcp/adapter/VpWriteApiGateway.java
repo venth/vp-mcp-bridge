@@ -1,0 +1,1318 @@
+package io.github.venth.vpmcp.adapter;
+
+import com.vp.plugin.ApplicationManager;
+import com.vp.plugin.DiagramManager;
+import com.vp.plugin.ProjectManager;
+import com.vp.plugin.diagram.IConnectorUIModel;
+import com.vp.plugin.diagram.IDiagramElement;
+import com.vp.plugin.diagram.IDiagramUIModel;
+import com.vp.plugin.diagram.IShapeUIModel;
+import com.vp.plugin.model.IActor;
+import com.vp.plugin.model.IAssociation;
+import com.vp.plugin.model.IAttribute;
+import com.vp.plugin.model.IClass;
+import com.vp.plugin.model.IComponent;
+import com.vp.plugin.model.IDependency;
+import com.vp.plugin.model.IEndRelationship;
+import com.vp.plugin.model.IFrame;
+import com.vp.plugin.model.IGeneralization;
+import com.vp.plugin.model.IInteractionLifeLine;
+import com.vp.plugin.model.IInterface;
+import com.vp.plugin.model.IMessage;
+import com.vp.plugin.model.IModelElement;
+import com.vp.plugin.model.INOTE;
+import com.vp.plugin.model.INoChildrenBaseModelElement;
+import com.vp.plugin.model.INoChildrenNoRelationshipBaseModelElement;
+import com.vp.plugin.model.IOperation;
+import com.vp.plugin.model.IPackage;
+import com.vp.plugin.model.IProject;
+import com.vp.plugin.model.IProjectTransaction;
+import com.vp.plugin.model.IRealization;
+import com.vp.plugin.model.IRelationship;
+import com.vp.plugin.model.IRelationshipEnd;
+import com.vp.plugin.model.IStereotype;
+import com.vp.plugin.model.ITaggedValue;
+import com.vp.plugin.model.ITaggedValueContainer;
+import com.vp.plugin.model.IUsage;
+import com.vp.plugin.model.IUseCase;
+import com.vp.plugin.model.factory.IModelElementFactory;
+import io.github.venth.vpmcp.domain.AddDiagramNodeRequest;
+import io.github.venth.vpmcp.domain.AttributeDetailsDto;
+import io.github.venth.vpmcp.domain.BoundsDto;
+import io.github.venth.vpmcp.domain.CreateElementRequest;
+import io.github.venth.vpmcp.domain.CreateRelationshipRequest;
+import io.github.venth.vpmcp.domain.CreatedRelationshipDto;
+import io.github.venth.vpmcp.domain.DiagramElementRemovalDto;
+import io.github.venth.vpmcp.domain.ElementDeletionDto;
+import io.github.venth.vpmcp.domain.ElementDetailsDto;
+import io.github.venth.vpmcp.domain.IdValidator;
+import io.github.venth.vpmcp.domain.MessageDetailsDto;
+import io.github.venth.vpmcp.domain.NodeDto;
+import io.github.venth.vpmcp.domain.OperationDetailsDto;
+import io.github.venth.vpmcp.domain.TaggedValueDto;
+import io.github.venth.vpmcp.domain.UpdateElementRequest;
+import io.github.venth.vpmcp.ports.VpConflictException;
+import io.github.venth.vpmcp.ports.VpNotFoundException;
+import io.github.venth.vpmcp.ports.VpValidationException;
+import io.github.venth.vpmcp.ports.VpWriteGateway;
+import io.github.venth.vpmcp.sanitizer.TextSanitizer;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Deque;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Supplier;
+
+public final class VpWriteApiGateway implements VpWriteGateway {
+
+  private static final int MAX_NAME_LENGTH = 255;
+  private static final int MAX_DOCUMENTATION_LENGTH = 65_536;
+  private static final int AUTO_PLACE_PADDING = 40;
+  private static final int DEFAULT_NODE_WIDTH = 140;
+  private static final int DEFAULT_NODE_HEIGHT = 60;
+
+  private static final Set<String> ALLOWED_ELEMENT_TYPES =
+      Set.of(
+          "Package",
+          "Class",
+          "Interface",
+          "Actor",
+          "UseCase",
+          "Component",
+          "Attribute",
+          "Operation",
+          "InteractionLifeLine",
+          "NOTE");
+
+  private static final Set<String> ALLOWED_RELATIONSHIP_TYPES =
+      Set.of("Association", "Dependency", "Generalization", "Realization", "Usage", "Message");
+
+  private final EdtExecutor edtExecutor;
+  private final Supplier<ProjectManager> projectManagerSupplier;
+  private final Supplier<DiagramManager> diagramManagerSupplier;
+  private final Supplier<ModelElementFactory> modelElementFactorySupplier;
+  private final TextSanitizer textSanitizer;
+  private final ModelLabelResolver modelLabelResolver;
+  private final SemanticDetailExtractor semanticDetailExtractor;
+
+  public VpWriteApiGateway() {
+    this(
+        new EdtExecutor(),
+        () -> {
+          ApplicationManager appManager = ApplicationManager.instance();
+          return appManager != null ? appManager.getProjectManager() : null;
+        },
+        () -> {
+          ApplicationManager appManager = ApplicationManager.instance();
+          return appManager != null ? appManager.getDiagramManager() : null;
+        },
+        () -> wrapVpFactory(IModelElementFactory.instance()),
+        new TextSanitizer());
+  }
+
+  VpWriteApiGateway(
+      EdtExecutor edtExecutor,
+      Supplier<ProjectManager> projectManagerSupplier,
+      Supplier<DiagramManager> diagramManagerSupplier,
+      Supplier<ModelElementFactory> modelElementFactorySupplier,
+      TextSanitizer textSanitizer) {
+    this.edtExecutor = Objects.requireNonNull(edtExecutor, "edtExecutor must not be null");
+    this.projectManagerSupplier =
+        Objects.requireNonNull(projectManagerSupplier, "projectManagerSupplier must not be null");
+    this.diagramManagerSupplier =
+        Objects.requireNonNull(diagramManagerSupplier, "diagramManagerSupplier must not be null");
+    this.modelElementFactorySupplier =
+        Objects.requireNonNull(
+            modelElementFactorySupplier, "modelElementFactorySupplier must not be null");
+    this.textSanitizer = Objects.requireNonNull(textSanitizer, "textSanitizer must not be null");
+    this.modelLabelResolver = new ModelLabelResolver();
+    this.semanticDetailExtractor = new SemanticDetailExtractor(this.textSanitizer);
+  }
+
+  @Override
+  public ElementDetailsDto updateElement(String elementId, UpdateElementRequest request) {
+    requireValidId(elementId, "elementId");
+    if (request == null || !request.hasAnyMutation()) {
+      throw new VpValidationException("At least one field must be provided for update");
+    }
+    validateOptionalName(request.getName());
+    validateOptionalDocumentation(request.getDocumentation());
+    validateNonBlankList(request.getAddStereotypes(), "addStereotypes");
+    validateNonBlankList(request.getRemoveStereotypes(), "removeStereotypes");
+    validateTaggedValues(request.getSetTaggedValues());
+    validateNonBlankList(request.getRemoveTaggedValues(), "removeTaggedValues");
+
+    return edtExecutor.supply(
+        () -> {
+          IProject project = requireActiveProject();
+          IModelElement element = project.getModelElementById(elementId);
+          if (element == null) {
+            throw new VpNotFoundException("Element not found: " + elementId);
+          }
+
+          return inTransaction(
+              project,
+              () -> {
+                if (request.getName() != null) {
+                  element.setName(request.getName());
+                }
+                if (request.getDocumentation() != null) {
+                  element.setDocumentation(request.getDocumentation());
+                  element.setHTMLDocumentation("");
+                }
+                for (String stereotype : request.getAddStereotypes()) {
+                  if (!element.hasStereotype(stereotype)) {
+                    element.addStereotype(stereotype);
+                  }
+                }
+                for (String stereotype : request.getRemoveStereotypes()) {
+                  if (element.hasStereotype(stereotype)) {
+                    element.removeStereotype(stereotype);
+                  }
+                }
+                if (!request.getSetTaggedValues().isEmpty()) {
+                  ITaggedValueContainer container = element.getTaggedValues();
+                  if (container == null) {
+                    container = requireModelElementFactory().createTaggedValueContainer();
+                    element.setTaggedValues(container);
+                  }
+                  for (Map.Entry<String, String> entry : request.getSetTaggedValues().entrySet()) {
+                    ITaggedValue tv = container.getTaggedValueByName(entry.getKey());
+                    if (tv == null) {
+                      tv = container.createTaggedValue();
+                      tv.setName(entry.getKey());
+                    }
+                    tv.setType(ITaggedValue.TYPE_STRING);
+                    tv.setValue(entry.getValue());
+                  }
+                }
+                if (!request.getRemoveTaggedValues().isEmpty()) {
+                  ITaggedValueContainer container = element.getTaggedValues();
+                  if (container != null) {
+                    for (String tagName : request.getRemoveTaggedValues()) {
+                      ITaggedValue tv = container.getTaggedValueByName(tagName);
+                      if (tv != null) {
+                        container.removeTaggedValue(tv);
+                      }
+                    }
+                  }
+                }
+                return buildElementDetails(element, true);
+              });
+        });
+  }
+
+  @Override
+  public ElementDetailsDto createElement(CreateElementRequest request) {
+    if (request == null) {
+      throw new VpValidationException("Create element request must not be null");
+    }
+    String normalizedType = normalizeElementType(request.getModelType());
+    validateOptionalName(request.getName());
+    validateOptionalDocumentation(request.getDocumentation());
+    validateNonBlankList(request.getStereotypes(), "stereotypes");
+
+    boolean requiresTypedParent =
+        "Attribute".equals(normalizedType) || "Operation".equals(normalizedType);
+    String parentId = normalizeOptionalId(request.getParentId(), "parentId");
+    if (requiresTypedParent && parentId == null) {
+      throw new VpValidationException("parentId is required for " + normalizedType);
+    }
+
+    return edtExecutor.supply(
+        () -> {
+          IProject project = requireActiveProject();
+          IModelElement parent = null;
+          if (parentId != null) {
+            parent = project.getModelElementById(parentId);
+            if (parent == null) {
+              throw new VpNotFoundException("Parent element not found: " + parentId);
+            }
+            if (requiresTypedParent) {
+              if (!(parent instanceof IClass)
+                  && !(parent instanceof IComponent)
+                  && !(parent instanceof IActor)) {
+                throw new VpConflictException(
+                    normalizedType
+                        + " parent must be a Class, Component, or Actor, got: "
+                        + sanitizePlain(parent.getModelType()));
+              }
+            } else if (parent instanceof INoChildrenBaseModelElement) {
+              throw new VpConflictException(
+                  "Parent element cannot contain children: "
+                      + sanitizePlain(parent.getModelType()));
+            }
+          }
+
+          ModelElementFactory factory = requireModelElementFactory();
+          IModelElement resolvedParent = parent;
+          return inTransaction(
+              project,
+              () -> {
+                IModelElement created = instantiateElement(factory, normalizedType);
+                if (request.getName() != null) {
+                  created.setName(request.getName());
+                }
+                if (request.getDocumentation() != null) {
+                  created.setDocumentation(request.getDocumentation());
+                  created.setHTMLDocumentation("");
+                }
+                for (String stereotype : request.getStereotypes()) {
+                  if (!created.hasStereotype(stereotype)) {
+                    created.addStereotype(stereotype);
+                  }
+                }
+                if (resolvedParent != null) {
+                  attachToParent(resolvedParent, created, normalizedType);
+                }
+                return buildElementDetails(created, false);
+              });
+        });
+  }
+
+  @Override
+  public NodeDto addDiagramNode(String diagramId, AddDiagramNodeRequest request) {
+    requireValidId(diagramId, "diagramId");
+    if (request == null) {
+      throw new VpValidationException("Add diagram node request must not be null");
+    }
+    requireValidId(request.getModelElementId(), "modelElementId");
+    if (request.getWidth() != null && request.getWidth() <= 0) {
+      throw new VpValidationException("width must be positive");
+    }
+    if (request.getHeight() != null && request.getHeight() <= 0) {
+      throw new VpValidationException("height must be positive");
+    }
+
+    return edtExecutor.supply(
+        () -> {
+          IProject project = requireActiveProject();
+          DiagramManager diagramManager = requireDiagramManager();
+
+          IDiagramUIModel diagram = project.getDiagramById(diagramId);
+          if (diagram == null) {
+            throw new VpNotFoundException("Diagram not found: " + diagramId);
+          }
+          IModelElement modelElement = project.getModelElementById(request.getModelElementId());
+          if (modelElement == null) {
+            throw new VpNotFoundException("Element not found: " + request.getModelElementId());
+          }
+
+          int autoX = computeAutoPlaceX(diagram);
+          int autoY = AUTO_PLACE_PADDING;
+
+          return inTransaction(
+              project,
+              () -> {
+                IDiagramElement shape = diagramManager.createDiagramElement(diagram, modelElement);
+                if (shape == null) {
+                  throw new VpConflictException(
+                      "Unable to place element "
+                          + request.getModelElementId()
+                          + " on diagram "
+                          + diagramId);
+                }
+                int finalX = request.getX() != null ? request.getX() : autoX;
+                int finalY = request.getY() != null ? request.getY() : autoY;
+                int finalW =
+                    request.getWidth() != null
+                        ? request.getWidth()
+                        : (shape.getWidth() > 0 ? shape.getWidth() : DEFAULT_NODE_WIDTH);
+                int finalH =
+                    request.getHeight() != null
+                        ? request.getHeight()
+                        : (shape.getHeight() > 0 ? shape.getHeight() : DEFAULT_NODE_HEIGHT);
+                shape.setBounds(finalX, finalY, finalW, finalH);
+
+                return buildNodeDto(shape, modelElement, finalX, finalY, finalW, finalH);
+              });
+        });
+  }
+
+  @Override
+  public CreatedRelationshipDto createRelationship(CreateRelationshipRequest request) {
+    if (request == null) {
+      throw new VpValidationException("Create relationship request must not be null");
+    }
+    String relType = request.getRelationshipType();
+    if (relType == null || !ALLOWED_RELATIONSHIP_TYPES.contains(relType)) {
+      throw new VpValidationException("Unsupported relationshipType: " + relType);
+    }
+    requireValidId(request.getFromId(), "fromId");
+    requireValidId(request.getToId(), "toId");
+    validateOptionalName(request.getName());
+    validateOptionalDocumentation(request.getDocumentation());
+    validateNonBlankList(request.getStereotypes(), "stereotypes");
+
+    String diagramId = normalizeOptionalId(request.getDiagramId(), "diagramId");
+    String fromShapeId = normalizeOptionalId(request.getFromShapeId(), "fromShapeId");
+    String toShapeId = normalizeOptionalId(request.getToShapeId(), "toShapeId");
+    if ((fromShapeId != null || toShapeId != null) && diagramId == null) {
+      throw new VpValidationException("fromShapeId and toShapeId require diagramId");
+    }
+
+    return edtExecutor.supply(
+        () -> {
+          IProject project = requireActiveProject();
+          IModelElement fromElement = project.getModelElementById(request.getFromId());
+          if (fromElement == null) {
+            throw new VpNotFoundException("Source element not found: " + request.getFromId());
+          }
+          IModelElement toElement = project.getModelElementById(request.getToId());
+          if (toElement == null) {
+            throw new VpNotFoundException("Target element not found: " + request.getToId());
+          }
+          if (fromElement instanceof INoChildrenNoRelationshipBaseModelElement) {
+            throw new VpConflictException(
+                "Source element cannot participate in relationships: "
+                    + sanitizePlain(fromElement.getModelType()));
+          }
+          if (toElement instanceof INoChildrenNoRelationshipBaseModelElement) {
+            throw new VpConflictException(
+                "Target element cannot participate in relationships: "
+                    + sanitizePlain(toElement.getModelType()));
+          }
+
+          IDiagramUIModel diagram = null;
+          IDiagramElement fromShape = null;
+          IDiagramElement toShape = null;
+          DiagramManager diagramManager = null;
+
+          if (diagramId != null) {
+            diagramManager = requireDiagramManager();
+            diagram = project.getDiagramById(diagramId);
+            if (diagram == null) {
+              throw new VpNotFoundException("Diagram not found: " + diagramId);
+            }
+            fromShape = resolveEndpointShape(diagram, request.getFromId(), fromShapeId, "from");
+            toShape = resolveEndpointShape(diagram, request.getToId(), toShapeId, "to");
+          }
+
+          ModelElementFactory factory = requireModelElementFactory();
+          IDiagramUIModel resolvedDiagram = diagram;
+          IDiagramElement resolvedFromShape = fromShape;
+          IDiagramElement resolvedToShape = toShape;
+          DiagramManager resolvedDiagramManager = diagramManager;
+
+          return inTransaction(
+              project,
+              () -> {
+                IRelationship rel = instantiateRelationship(factory, relType);
+                attachRelationshipEndpoints(
+                    rel, relType, fromElement, toElement, request.getFromId(), request.getToId());
+                if (request.getName() != null) {
+                  rel.setName(request.getName());
+                }
+                if (request.getDocumentation() != null) {
+                  rel.setDocumentation(request.getDocumentation());
+                  rel.setHTMLDocumentation("");
+                }
+                for (String stereotype : request.getStereotypes()) {
+                  if (!rel.hasStereotype(stereotype)) {
+                    rel.addStereotype(stereotype);
+                  }
+                }
+
+                String connectorId = null;
+                if (resolvedDiagram != null) {
+                  IDiagramElement connector =
+                      resolvedDiagramManager.createConnector(
+                          resolvedDiagram, rel, resolvedFromShape, resolvedToShape, null);
+                  if (connector == null) {
+                    throw new VpConflictException(
+                        "Unable to create connector on diagram " + diagramId);
+                  }
+                  connectorId = sanitizePlain(connector.getId());
+                }
+
+                return new CreatedRelationshipDto(
+                    sanitizePlain(rel.getId()),
+                    sanitizePlain(rel.getModelType()),
+                    sanitizePlain(rel.getName()),
+                    sanitizePlain(fromElement.getId()),
+                    sanitizePlain(toElement.getId()),
+                    extractStereotypes(rel),
+                    extractElementDocumentation(rel),
+                    diagramId,
+                    connectorId);
+              });
+        });
+  }
+
+  @Override
+  public DiagramElementRemovalDto removeDiagramElement(String diagramId, String diagramElementId) {
+    requireValidId(diagramId, "diagramId");
+    requireValidId(diagramElementId, "diagramElementId");
+
+    return edtExecutor.supply(
+        () -> {
+          IProject project = requireActiveProject();
+          IDiagramUIModel diagram = project.getDiagramById(diagramId);
+          if (diagram == null) {
+            throw new VpNotFoundException("Diagram not found: " + diagramId);
+          }
+          IDiagramElement diagramElement = diagram.getDiagramElementById(diagramElementId);
+          if (diagramElement == null) {
+            throw new VpNotFoundException(
+                "Diagram element not found: " + diagramElementId + " on diagram " + diagramId);
+          }
+
+          String resolvedDiagramId = sanitizePlain(diagram.getId());
+          String resolvedElementId = sanitizePlain(diagramElement.getId());
+          String shapeType = sanitizePlain(diagramElement.getShapeType());
+          IModelElement model = diagramElement.getModelElement();
+          String modelElementId = model != null ? sanitizePlain(model.getId()) : "";
+
+          return inTransaction(
+              project,
+              () -> {
+                removeDiagramElementView(diagram, diagramElement);
+                return new DiagramElementRemovalDto(
+                    resolvedDiagramId, resolvedElementId, shapeType, modelElementId, true, true);
+              });
+        });
+  }
+
+  private static void removeDiagramElementView(IDiagramUIModel diagram, IDiagramElement target) {
+    List<IDiagramElement> elementsBottomUp = new ArrayList<>();
+    Set<IDiagramElement> visitedElements = Collections.newSetFromMap(new IdentityHashMap<>());
+    if (!(target instanceof IConnectorUIModel)) {
+      collectDiagramElementsBottomUp(target, elementsBottomUp, visitedElements);
+    }
+
+    List<IConnectorUIModel> connectorsToRemove = new ArrayList<>();
+    Set<IDiagramElement> removedSet = Collections.newSetFromMap(new IdentityHashMap<>());
+    removedSet.addAll(elementsBottomUp);
+
+    Deque<IDiagramElement> queue = new ArrayDeque<>(elementsBottomUp);
+    if (target instanceof IConnectorUIModel) {
+      IConnectorUIModel targetConnector = (IConnectorUIModel) target;
+      if (removedSet.add(targetConnector)) {
+        connectorsToRemove.add(targetConnector);
+        queue.add(targetConnector);
+      }
+    }
+
+    IConnectorUIModel[] allDiagramConnectors = diagram.toConnectorUIModelArray();
+    while (!queue.isEmpty()) {
+      IDiagramElement current = queue.poll();
+      enqueueAttachedConnectors(
+          current.toFromConnectorArray(), removedSet, connectorsToRemove, queue);
+      enqueueAttachedConnectors(
+          current.toToConnectorArray(), removedSet, connectorsToRemove, queue);
+      if (allDiagramConnectors != null) {
+        for (IConnectorUIModel conn : allDiagramConnectors) {
+          if (conn == null || removedSet.contains(conn)) {
+            continue;
+          }
+          if (conn.getFromShape() == current
+              || conn.getToShape() == current
+              || conn.getFromConnector() == current
+              || conn.getToConnector() == current) {
+            if (removedSet.add(conn)) {
+              connectorsToRemove.add(conn);
+              queue.add(conn);
+            }
+          }
+        }
+      }
+    }
+
+    List<IDiagramElement> connectorChildrenBottomUp = new ArrayList<>();
+    for (int i = connectorsToRemove.size() - 1; i >= 0; i--) {
+      IShapeUIModel[] connChildren = connectorsToRemove.get(i).toChildArray();
+      if (connChildren != null) {
+        for (IShapeUIModel child : connChildren) {
+          collectDiagramElementsBottomUp(child, connectorChildrenBottomUp, visitedElements);
+        }
+      }
+    }
+
+    for (IDiagramElement child : connectorChildrenBottomUp) {
+      child.deleteViewOnly();
+    }
+
+    for (int i = connectorsToRemove.size() - 1; i >= 0; i--) {
+      connectorsToRemove.get(i).deleteViewOnly();
+    }
+
+    for (IDiagramElement element : elementsBottomUp) {
+      element.deleteViewOnly();
+    }
+  }
+
+  private static void collectDiagramElementsBottomUp(
+      IDiagramElement current, List<IDiagramElement> outBottomUp, Set<IDiagramElement> visited) {
+    if (current == null || !visited.add(current)) {
+      return;
+    }
+    IShapeUIModel[] children = current.toChildArray();
+    if (children != null) {
+      for (IShapeUIModel child : children) {
+        collectDiagramElementsBottomUp(child, outBottomUp, visited);
+      }
+    }
+    outBottomUp.add(current);
+  }
+
+  private static void enqueueAttachedConnectors(
+      IConnectorUIModel[] connectors,
+      Set<IDiagramElement> removedSet,
+      List<IConnectorUIModel> connectorsToRemove,
+      Deque<IDiagramElement> queue) {
+    if (connectors == null) {
+      return;
+    }
+    for (IConnectorUIModel connector : connectors) {
+      if (connector != null && removedSet.add(connector)) {
+        connectorsToRemove.add(connector);
+        queue.add(connector);
+      }
+    }
+  }
+
+  @Override
+  public ElementDeletionDto deleteElement(String elementId, boolean confirm) {
+    requireValidId(elementId, "elementId");
+
+    return edtExecutor.supply(
+        () -> {
+          IProject project = requireActiveProject();
+          IModelElement element = project.getModelElementById(elementId);
+          if (element == null) {
+            throw new VpNotFoundException("Element not found: " + elementId);
+          }
+
+          String id = sanitizePlain(element.getId());
+          String name = sanitizePlain(modelLabelResolver.resolve(element).name());
+          String modelType = sanitizePlain(element.getModelType());
+
+          int childCount = countDescendants(element);
+          DiagramViewImpact viewImpact = countDiagramViews(element);
+
+          if (!confirm) {
+            throw new VpValidationException(
+                "Deletion requires confirm=true. Impact: "
+                    + name
+                    + " ("
+                    + modelType
+                    + ") has "
+                    + childCount
+                    + " child element(s) and appears on "
+                    + viewImpact.diagramCount
+                    + " diagram(s) ("
+                    + viewImpact.viewCount
+                    + " view(s)).");
+          }
+
+          return inTransaction(
+              project,
+              () -> {
+                element.delete();
+                return new ElementDeletionDto(
+                    id,
+                    name,
+                    modelType,
+                    true,
+                    childCount,
+                    viewImpact.diagramCount,
+                    viewImpact.viewCount);
+              });
+        });
+  }
+
+  private IProject requireActiveProject() {
+    ProjectManager pm = projectManagerSupplier.get();
+    IProject project = pm != null ? pm.getProject() : null;
+    if (project == null) {
+      throw new VpConflictException("No active Visual Paradigm project is open");
+    }
+    return project;
+  }
+
+  private DiagramManager requireDiagramManager() {
+    DiagramManager dm = diagramManagerSupplier.get();
+    if (dm == null) {
+      throw new VpConflictException("Visual Paradigm DiagramManager is unavailable");
+    }
+    return dm;
+  }
+
+  private ModelElementFactory requireModelElementFactory() {
+    ModelElementFactory factory = modelElementFactorySupplier.get();
+    if (factory == null) {
+      throw new VpConflictException("Visual Paradigm IModelElementFactory is unavailable");
+    }
+    return factory;
+  }
+
+  private static <T> T inTransaction(IProject project, Supplier<T> action) {
+    IProjectTransaction tx = project.startProjectTransaction();
+    try {
+      return action.get();
+    } finally {
+      if (tx != null) {
+        tx.endTransaction();
+      }
+    }
+  }
+
+  private static String normalizeElementType(String rawType) {
+    if (rawType == null || rawType.isBlank()) {
+      throw new VpValidationException("modelType is required");
+    }
+    String normalized = "Note".equals(rawType) ? "NOTE" : rawType;
+    if (!ALLOWED_ELEMENT_TYPES.contains(normalized)) {
+      throw new VpValidationException("Unsupported modelType: " + rawType);
+    }
+    return normalized;
+  }
+
+  private static IModelElement instantiateElement(
+      ModelElementFactory factory, String normalizedType) {
+    switch (normalizedType) {
+      case "Package":
+        return factory.createPackage();
+      case "Class":
+        return factory.createClass();
+      case "Interface":
+        return factory.createInterface();
+      case "Actor":
+        return factory.createActor();
+      case "UseCase":
+        return factory.createUseCase();
+      case "Component":
+        return factory.createComponent();
+      case "Attribute":
+        return factory.createAttribute();
+      case "Operation":
+        return factory.createOperation();
+      case "InteractionLifeLine":
+        return factory.createInteractionLifeLine();
+      case "NOTE":
+        return factory.createNOTE();
+      default:
+        throw new VpValidationException("Unsupported modelType: " + normalizedType);
+    }
+  }
+
+  private static void attachToParent(
+      IModelElement parent, IModelElement child, String normalizedType) {
+    if ("Attribute".equals(normalizedType)) {
+      IAttribute attr = (IAttribute) child;
+      if (parent instanceof IClass) {
+        ((IClass) parent).addAttribute(attr);
+      } else if (parent instanceof IComponent) {
+        ((IComponent) parent).addAttribute(attr);
+      } else if (parent instanceof IActor) {
+        ((IActor) parent).addAttribute(attr);
+      } else {
+        throw new VpConflictException("Incompatible parent for Attribute");
+      }
+      return;
+    }
+    if ("Operation".equals(normalizedType)) {
+      IOperation op = (IOperation) child;
+      if (parent instanceof IClass) {
+        ((IClass) parent).addOperation(op);
+      } else if (parent instanceof IComponent) {
+        ((IComponent) parent).addOperation(op);
+      } else if (parent instanceof IActor) {
+        ((IActor) parent).addOperation(op);
+      } else {
+        throw new VpConflictException("Incompatible parent for Operation");
+      }
+      return;
+    }
+    if ("InteractionLifeLine".equals(normalizedType) && parent instanceof IFrame) {
+      ((IFrame) parent).addInteractionLifeLine((IInteractionLifeLine) child);
+      return;
+    }
+    parent.addChild(child);
+  }
+
+  private static IRelationship instantiateRelationship(
+      ModelElementFactory factory, String relationshipType) {
+    switch (relationshipType) {
+      case "Association":
+        return factory.createAssociation();
+      case "Dependency":
+        return factory.createDependency();
+      case "Generalization":
+        return factory.createGeneralization();
+      case "Realization":
+        return factory.createRealization();
+      case "Usage":
+        return factory.createUsage();
+      case "Message":
+        return factory.createMessage();
+      default:
+        throw new VpValidationException("Unsupported relationshipType: " + relationshipType);
+    }
+  }
+
+  private void attachRelationshipEndpoints(
+      IRelationship rel,
+      String relType,
+      IModelElement fromElement,
+      IModelElement toElement,
+      String fromId,
+      String toId) {
+    try {
+      rel.setFrom(fromElement);
+      rel.setTo(toElement);
+      if (rel instanceof IEndRelationship) {
+        IEndRelationship endRel = (IEndRelationship) rel;
+        IRelationshipEnd fromEnd = endRel.getFromEnd();
+        if (fromEnd != null && fromEnd.getModelElement() == null) {
+          fromEnd.setModelElement(fromElement);
+        }
+        IRelationshipEnd toEnd = endRel.getToEnd();
+        if (toEnd != null && toEnd.getModelElement() == null) {
+          toEnd.setModelElement(toElement);
+        }
+      }
+    } catch (IllegalArgumentException | ClassCastException e) {
+      VpConflictException conflict =
+          new VpConflictException(
+              "Cannot create "
+                  + relType
+                  + " between "
+                  + sanitizePlain(fromElement.getModelType())
+                  + " ("
+                  + fromId
+                  + ") and "
+                  + sanitizePlain(toElement.getModelType())
+                  + " ("
+                  + toId
+                  + ")");
+      deleteOrphanRelationship(rel, conflict);
+      throw conflict;
+    }
+
+    if (rel.getFrom() == null || rel.getTo() == null) {
+      VpConflictException conflict =
+          new VpConflictException(
+              "Relationship "
+                  + relType
+                  + " rejected endpoints "
+                  + sanitizePlain(fromElement.getModelType())
+                  + " ("
+                  + fromId
+                  + ") -> "
+                  + sanitizePlain(toElement.getModelType())
+                  + " ("
+                  + toId
+                  + ")");
+      deleteOrphanRelationship(rel, conflict);
+      throw conflict;
+    }
+  }
+
+  private static void deleteOrphanRelationship(IRelationship rel, VpConflictException conflict) {
+    try {
+      rel.delete();
+    } catch (RuntimeException suppressed) {
+      conflict.addSuppressed(suppressed);
+    }
+  }
+
+  private IDiagramElement resolveEndpointShape(
+      IDiagramUIModel diagram, String expectedModelId, String explicitShapeId, String role) {
+    if (explicitShapeId != null) {
+      IDiagramElement shape = diagram.getDiagramElementById(explicitShapeId);
+      if (shape == null) {
+        throw new VpNotFoundException(role + "ShapeId not found on diagram: " + explicitShapeId);
+      }
+      IModelElement model = shape.getModelElement();
+      if (model == null || !expectedModelId.equals(model.getId())) {
+        throw new VpConflictException(
+            role + "ShapeId " + explicitShapeId + " does not represent element " + expectedModelId);
+      }
+      return shape;
+    }
+
+    List<IShapeUIModel> matches = new ArrayList<>();
+    Set<IShapeUIModel> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+    IShapeUIModel[] topShapes = diagram.toShapeUIModelArray();
+    if (topShapes != null) {
+      for (IShapeUIModel shape : topShapes) {
+        collectMatchingShapes(shape, expectedModelId, matches, visited);
+      }
+    }
+
+    if (matches.isEmpty()) {
+      throw new VpConflictException(
+          "No shape on diagram "
+              + sanitizePlain(diagram.getId())
+              + " matches "
+              + role
+              + "Id "
+              + expectedModelId);
+    }
+    if (matches.size() > 1) {
+      throw new VpConflictException(
+          "Ambiguous "
+              + role
+              + " shape on diagram "
+              + sanitizePlain(diagram.getId())
+              + " for element "
+              + expectedModelId
+              + "; specify "
+              + role
+              + "ShapeId");
+    }
+    return matches.get(0);
+  }
+
+  private static void collectMatchingShapes(
+      IShapeUIModel shape,
+      String expectedModelId,
+      List<IShapeUIModel> matches,
+      Set<IShapeUIModel> visited) {
+    if (shape == null || !visited.add(shape)) {
+      return;
+    }
+    IModelElement model = shape.getModelElement();
+    if (model != null && expectedModelId.equals(model.getId())) {
+      matches.add(shape);
+    }
+    IShapeUIModel[] children = shape.toChildArray();
+    if (children != null) {
+      for (IShapeUIModel child : children) {
+        collectMatchingShapes(child, expectedModelId, matches, visited);
+      }
+    }
+  }
+
+  private static int computeAutoPlaceX(IDiagramUIModel diagram) {
+    IShapeUIModel[] shapes = diagram.toShapeUIModelArray();
+    if (shapes == null || shapes.length == 0) {
+      return AUTO_PLACE_PADDING;
+    }
+    boolean foundAny = false;
+    int maxRight = Integer.MIN_VALUE;
+    for (IShapeUIModel shape : shapes) {
+      if (shape == null) {
+        continue;
+      }
+      foundAny = true;
+      int right = shape.getX() + Math.max(shape.getWidth(), 0);
+      if (right > maxRight) {
+        maxRight = right;
+      }
+    }
+    return foundAny ? maxRight + AUTO_PLACE_PADDING : AUTO_PLACE_PADDING;
+  }
+
+  private static int countDescendants(IModelElement root) {
+    Set<IModelElement> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+    visited.add(root);
+    return countDescendantsRecursive(root, visited);
+  }
+
+  private static int countDescendantsRecursive(IModelElement current, Set<IModelElement> visited) {
+    IModelElement[] children = current.toChildArray();
+    if (children == null || children.length == 0) {
+      return 0;
+    }
+    int count = 0;
+    for (IModelElement child : children) {
+      if (child == null || !visited.add(child)) {
+        continue;
+      }
+      count++;
+      count += countDescendantsRecursive(child, visited);
+    }
+    return count;
+  }
+
+  private DiagramViewImpact countDiagramViews(IModelElement element) {
+    IDiagramElement[] views = element.getDiagramElements();
+    if (views == null || views.length == 0) {
+      return new DiagramViewImpact(0, 0);
+    }
+    int viewCount = 0;
+    Set<String> diagramIds = new HashSet<>();
+    for (IDiagramElement view : views) {
+      if (view == null) {
+        continue;
+      }
+      viewCount++;
+      IDiagramUIModel diagram = view.getDiagramUIModel();
+      if (diagram != null) {
+        String diagId = sanitizePlain(diagram.getId());
+        if (!diagId.isEmpty()) {
+          diagramIds.add(diagId);
+        }
+      }
+    }
+    return new DiagramViewImpact(diagramIds.size(), viewCount);
+  }
+
+  private ElementDetailsDto buildElementDetails(
+      IModelElement element, boolean includeTaggedValues) {
+    String id = sanitizePlain(element.getId());
+    ModelLabelResolver.ResolvedLabel resolved = modelLabelResolver.resolve(element);
+    String name = sanitizePlain(resolved.name());
+    Optional<String> classifierId = sanitizeOptionalPlain(resolved.classifierId());
+    String modelType = sanitizePlain(element.getModelType());
+    IModelElement parent = element.getParent();
+    String parentId = parent != null ? sanitizePlain(parent.getId()) : "";
+    List<String> childIds = extractChildIds(element.toChildArray());
+    List<String> stereotypes = extractStereotypes(element);
+    String documentation = extractElementDocumentation(element);
+
+    Optional<List<TaggedValueDto>> taggedValuesOpt = Optional.empty();
+    boolean taggedValuesTruncated = false;
+    if (includeTaggedValues) {
+      SemanticDetailExtractor.TaggedValuesResult tvResult =
+          semanticDetailExtractor.extractTaggedValues(element);
+      taggedValuesOpt = Optional.of(tvResult.items());
+      taggedValuesTruncated = tvResult.truncated();
+    }
+
+    Optional<OperationDetailsDto> operationOpt =
+        semanticDetailExtractor.extractOperationDetails(element);
+    Optional<AttributeDetailsDto> attributeOpt =
+        semanticDetailExtractor.extractAttributeDetails(element);
+    Optional<MessageDetailsDto> messageOpt = semanticDetailExtractor.extractMessageDetails(element);
+
+    return new ElementDetailsDto(
+        id,
+        name,
+        modelType,
+        parentId,
+        childIds,
+        stereotypes,
+        documentation,
+        Optional.empty(),
+        false,
+        classifierId,
+        Optional.empty(),
+        false,
+        Optional.empty(),
+        false,
+        Optional.empty(),
+        false,
+        taggedValuesOpt,
+        taggedValuesTruncated,
+        operationOpt,
+        attributeOpt,
+        messageOpt,
+        Optional.empty());
+  }
+
+  private NodeDto buildNodeDto(
+      IDiagramElement shape,
+      IModelElement modelElement,
+      int fallbackX,
+      int fallbackY,
+      int fallbackW,
+      int fallbackH) {
+    String id = sanitizePlain(shape.getId());
+    String shapeType = sanitizePlain(shape.getShapeType());
+    String modelElementId = sanitizePlain(modelElement.getId());
+    String modelType = sanitizePlain(modelElement.getModelType());
+    ModelLabelResolver.ResolvedLabel resolved =
+        (shape instanceof IShapeUIModel)
+            ? modelLabelResolver.resolve(modelElement, (IShapeUIModel) shape)
+            : modelLabelResolver.resolve(modelElement);
+    String name = sanitizePlain(resolved.name());
+    Optional<String> classifierId = sanitizeOptionalPlain(resolved.classifierId());
+
+    String parentId = "";
+    if (shape instanceof IShapeUIModel) {
+      IShapeUIModel shapeUi = (IShapeUIModel) shape;
+      IDiagramElement parent = shapeUi.getParent();
+      if (parent == null) {
+        parent = shapeUi.getGroupParent();
+      }
+      if (parent != null) {
+        parentId = sanitizePlain(parent.getId());
+      }
+    }
+
+    int x = shape.getWidth() > 0 ? shape.getX() : fallbackX;
+    int y = shape.getHeight() > 0 ? shape.getY() : fallbackY;
+    int width = shape.getWidth() > 0 ? shape.getWidth() : fallbackW;
+    int height = shape.getHeight() > 0 ? shape.getHeight() : fallbackH;
+
+    return new NodeDto(
+        id,
+        modelElementId,
+        name,
+        shapeType,
+        modelType,
+        parentId,
+        extractStereotypes(modelElement),
+        Optional.empty(),
+        Optional.of(new BoundsDto(x, y, width, height)),
+        Optional.empty(),
+        Optional.empty(),
+        classifierId);
+  }
+
+  private List<String> extractChildIds(IModelElement[] children) {
+    if (children == null || children.length == 0) {
+      return List.of();
+    }
+    List<String> ids = new ArrayList<>(children.length);
+    for (IModelElement child : children) {
+      if (child == null) {
+        continue;
+      }
+      String childId = sanitizePlain(child.getId());
+      if (!childId.isEmpty()) {
+        ids.add(childId);
+      }
+    }
+    return List.copyOf(ids);
+  }
+
+  private List<String> extractStereotypes(IModelElement element) {
+    if (element == null) {
+      return List.of();
+    }
+    IStereotype[] stereotypes = element.toStereotypeModelArray();
+    if (stereotypes == null || stereotypes.length == 0) {
+      return List.of();
+    }
+    List<String> names = new ArrayList<>(stereotypes.length);
+    for (IStereotype stereotype : stereotypes) {
+      if (stereotype == null) {
+        continue;
+      }
+      String name = sanitizePlain(stereotype.getName());
+      if (!name.isEmpty()) {
+        names.add(name);
+      }
+    }
+    return List.copyOf(names);
+  }
+
+  private String extractElementDocumentation(IModelElement element) {
+    String raw = element.getDocumentation();
+    if (raw == null || raw.isBlank()) {
+      raw = element.getHTMLDocumentation();
+    }
+    return textSanitizer.sanitize(raw, true);
+  }
+
+  private String sanitizePlain(String input) {
+    return textSanitizer.sanitize(input, false);
+  }
+
+  private Optional<String> sanitizeOptionalPlain(String input) {
+    if (input == null) {
+      return Optional.empty();
+    }
+    String sanitized = sanitizePlain(input);
+    return sanitized.isEmpty() ? Optional.empty() : Optional.of(sanitized);
+  }
+
+  private static void requireValidId(String id, String fieldName) {
+    if (!IdValidator.isValid(id)) {
+      throw new VpValidationException("Invalid " + fieldName);
+    }
+  }
+
+  private static String normalizeOptionalId(String id, String fieldName) {
+    if (id == null || id.isBlank()) {
+      return null;
+    }
+    if (!IdValidator.isValid(id)) {
+      throw new VpValidationException("Invalid " + fieldName);
+    }
+    return id;
+  }
+
+  private static void validateOptionalName(String name) {
+    if (name == null) {
+      return;
+    }
+    if (name.isBlank()) {
+      throw new VpValidationException("name must not be blank");
+    }
+    if (name.length() > MAX_NAME_LENGTH) {
+      throw new VpValidationException("name must not exceed " + MAX_NAME_LENGTH + " characters");
+    }
+  }
+
+  private static void validateOptionalDocumentation(String documentation) {
+    if (documentation != null && documentation.length() > MAX_DOCUMENTATION_LENGTH) {
+      throw new VpValidationException(
+          "documentation must not exceed " + MAX_DOCUMENTATION_LENGTH + " characters");
+    }
+  }
+
+  private static void validateNonBlankList(List<String> values, String fieldName) {
+    if (values == null) {
+      return;
+    }
+    for (String value : values) {
+      if (value == null || value.isBlank()) {
+        throw new VpValidationException(fieldName + " must not contain blank values");
+      }
+    }
+  }
+
+  private static void validateTaggedValues(Map<String, String> taggedValues) {
+    if (taggedValues == null) {
+      return;
+    }
+    for (Map.Entry<String, String> entry : taggedValues.entrySet()) {
+      if (entry.getKey() == null || entry.getKey().isBlank()) {
+        throw new VpValidationException("setTaggedValues keys must not be blank");
+      }
+      if (entry.getValue() == null) {
+        throw new VpValidationException(
+            "setTaggedValues value for key '" + entry.getKey() + "' must not be null");
+      }
+    }
+  }
+
+  private static ModelElementFactory wrapVpFactory(IModelElementFactory delegate) {
+    if (delegate == null) {
+      return null;
+    }
+    return new ModelElementFactory() {
+      @Override
+      public IPackage createPackage() {
+        return delegate.createPackage();
+      }
+
+      @Override
+      public IClass createClass() {
+        return delegate.createClass();
+      }
+
+      @Override
+      public IInterface createInterface() {
+        return delegate.createInterface();
+      }
+
+      @Override
+      public IActor createActor() {
+        return delegate.createActor();
+      }
+
+      @Override
+      public IUseCase createUseCase() {
+        return delegate.createUseCase();
+      }
+
+      @Override
+      public IComponent createComponent() {
+        return delegate.createComponent();
+      }
+
+      @Override
+      public IAttribute createAttribute() {
+        return delegate.createAttribute();
+      }
+
+      @Override
+      public IOperation createOperation() {
+        return delegate.createOperation();
+      }
+
+      @Override
+      public IInteractionLifeLine createInteractionLifeLine() {
+        return delegate.createInteractionLifeLine();
+      }
+
+      @Override
+      public INOTE createNOTE() {
+        return delegate.createNOTE();
+      }
+
+      @Override
+      public IAssociation createAssociation() {
+        return delegate.createAssociation();
+      }
+
+      @Override
+      public IDependency createDependency() {
+        return delegate.createDependency();
+      }
+
+      @Override
+      public IGeneralization createGeneralization() {
+        return delegate.createGeneralization();
+      }
+
+      @Override
+      public IRealization createRealization() {
+        return delegate.createRealization();
+      }
+
+      @Override
+      public IUsage createUsage() {
+        return delegate.createUsage();
+      }
+
+      @Override
+      public IMessage createMessage() {
+        return delegate.createMessage();
+      }
+
+      @Override
+      public ITaggedValueContainer createTaggedValueContainer() {
+        return delegate.createTaggedValueContainer();
+      }
+    };
+  }
+
+  interface ModelElementFactory {
+    IPackage createPackage();
+
+    IClass createClass();
+
+    IInterface createInterface();
+
+    IActor createActor();
+
+    IUseCase createUseCase();
+
+    IComponent createComponent();
+
+    IAttribute createAttribute();
+
+    IOperation createOperation();
+
+    IInteractionLifeLine createInteractionLifeLine();
+
+    INOTE createNOTE();
+
+    IAssociation createAssociation();
+
+    IDependency createDependency();
+
+    IGeneralization createGeneralization();
+
+    IRealization createRealization();
+
+    IUsage createUsage();
+
+    IMessage createMessage();
+
+    ITaggedValueContainer createTaggedValueContainer();
+  }
+
+  private static final class DiagramViewImpact {
+    final int diagramCount;
+    final int viewCount;
+
+    DiagramViewImpact(int diagramCount, int viewCount) {
+      this.diagramCount = diagramCount;
+      this.viewCount = viewCount;
+    }
+  }
+}

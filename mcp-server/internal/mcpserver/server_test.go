@@ -1,0 +1,940 @@
+package mcpserver_test
+
+import (
+	"context"
+	"encoding/json"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/venth/vp-mcp-bridge/mcp-server/internal/mcpserver"
+	"github.com/venth/vp-mcp-bridge/mcp-server/internal/vpclient"
+)
+
+func connectInMemoryWithOptions(t *testing.T, client *vpclient.Client, opts mcpserver.Options) (*mcp.ClientSession, func()) {
+	t.Helper()
+	ctx := context.Background()
+
+	srv := mcpserver.New(client, "test", opts)
+	serverTransport, clientTransport := mcp.NewInMemoryTransports()
+
+	serverSession, err := srv.Connect(ctx, serverTransport, nil)
+	if err != nil {
+		t.Fatalf("server Connect failed: %v", err)
+	}
+
+	mcpClient := mcp.NewClient(&mcp.Implementation{Name: "test-client", Version: "1.0.0"}, nil)
+	clientSession, err := mcpClient.Connect(ctx, clientTransport, nil)
+	if err != nil {
+		_ = serverSession.Close()
+		t.Fatalf("client Connect failed: %v", err)
+	}
+
+	cleanup := func() {
+		_ = clientSession.Close()
+		_ = serverSession.Close()
+	}
+	return clientSession, cleanup
+}
+
+func connectInMemory(t *testing.T, client *vpclient.Client) (*mcp.ClientSession, func()) {
+	t.Helper()
+	return connectInMemoryWithOptions(t, client, mcpserver.Options{})
+}
+
+func extractText(t *testing.T, res *mcp.CallToolResult) string {
+	t.Helper()
+	if len(res.Content) == 0 {
+		t.Fatalf("expected non-empty CallToolResult.Content")
+	}
+	tc, ok := res.Content[0].(*mcp.TextContent)
+	if !ok {
+		t.Fatalf("expected *mcp.TextContent, got %T", res.Content[0])
+	}
+	return tc.Text
+}
+
+func TestServerRegistersReadOnlyTools(t *testing.T) {
+	vpClient, err := vpclient.NewClient("http://127.0.0.1:19876", nil)
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+
+	session, cleanup := connectInMemoryWithOptions(t, vpClient, mcpserver.Options{ReadOnly: true})
+	defer cleanup()
+
+	listRes, err := session.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatalf("ListTools failed: %v", err)
+	}
+
+	expected := map[string]bool{
+		"vp_health":             false,
+		"vp_list_diagrams":      false,
+		"vp_get_active_diagram": false,
+		"vp_get_diagram":        false,
+		"vp_get_element":        false,
+		"vp_search_elements":    false,
+	}
+
+	descriptions := make(map[string]string, len(expected))
+	for _, tool := range listRes.Tools {
+		if _, ok := expected[tool.Name]; !ok {
+			t.Errorf("unexpected tool registered in read-only mode: %q", tool.Name)
+			continue
+		}
+		expected[tool.Name] = true
+		descriptions[tool.Name] = tool.Description
+		if tool.Annotations == nil || !tool.Annotations.ReadOnlyHint {
+			t.Errorf("tool %q must set ReadOnlyHint=true", tool.Name)
+		}
+		if strings.TrimSpace(tool.Description) == "" {
+			t.Errorf("tool %q must have a non-empty description", tool.Name)
+		}
+	}
+
+	for name, seen := range expected {
+		if !seen {
+			t.Errorf("expected tool %q to be registered", name)
+		}
+	}
+
+	if desc := descriptions["vp_get_diagram"]; !strings.Contains(desc, "InteractionDiagram") {
+		t.Errorf("vp_get_diagram description should mention InteractionDiagram chronological ordering, got: %q", desc)
+	}
+	if desc := strings.ToLower(descriptions["vp_get_active_diagram"]); !strings.Contains(desc, "active") && !strings.Contains(desc, "current") {
+		t.Errorf("vp_get_active_diagram description should guide using it for the current/active diagram, got: %q", descriptions["vp_get_active_diagram"])
+	}
+	if desc := strings.ToLower(descriptions["vp_get_element"]); !strings.Contains(desc, "impact") || !strings.Contains(desc, "sub-diagram") {
+		t.Errorf("vp_get_element description should mention impact analysis and sub-diagrams, got: %q", descriptions["vp_get_element"])
+	}
+	if desc := strings.ToLower(descriptions["vp_search_elements"]); !strings.Contains(desc, "repository") || !strings.Contains(desc, "search") {
+		t.Errorf("vp_search_elements description should mention searching the repository, got: %q", descriptions["vp_search_elements"])
+	}
+}
+
+func TestServerRegistersWriteToolsByDefault(t *testing.T) {
+	vpClient, err := vpclient.NewClient("http://127.0.0.1:19876", nil)
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+
+	session, cleanup := connectInMemory(t, vpClient)
+	defer cleanup()
+
+	listRes, err := session.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatalf("ListTools failed: %v", err)
+	}
+
+	type wantWriteMeta struct {
+		destructive bool
+		idempotent  bool
+	}
+	expectedWrite := map[string]wantWriteMeta{
+		"vp_update_element":         {destructive: false, idempotent: true},
+		"vp_create_element":         {destructive: false, idempotent: false},
+		"vp_add_node_to_diagram":    {destructive: false, idempotent: false},
+		"vp_create_relationship":    {destructive: false, idempotent: false},
+		"vp_remove_diagram_element": {destructive: false, idempotent: true},
+		"vp_delete_element":         {destructive: true, idempotent: true},
+	}
+
+	seenWrite := make(map[string]bool, len(expectedWrite))
+	for _, tool := range listRes.Tools {
+		meta, isWrite := expectedWrite[tool.Name]
+		if !isWrite {
+			continue
+		}
+		seenWrite[tool.Name] = true
+		if tool.Annotations == nil {
+			t.Errorf("write tool %q must set Annotations", tool.Name)
+			continue
+		}
+		if tool.Annotations.ReadOnlyHint {
+			t.Errorf("write tool %q must set ReadOnlyHint=false", tool.Name)
+		}
+		if tool.Annotations.DestructiveHint == nil || *tool.Annotations.DestructiveHint != meta.destructive {
+			t.Errorf("write tool %q DestructiveHint=%v, want %v", tool.Name, tool.Annotations.DestructiveHint, meta.destructive)
+		}
+		if tool.Annotations.IdempotentHint != meta.idempotent {
+			t.Errorf("write tool %q IdempotentHint=%v, want %v", tool.Name, tool.Annotations.IdempotentHint, meta.idempotent)
+		}
+		if strings.TrimSpace(tool.Description) == "" {
+			t.Errorf("write tool %q must have a non-empty description", tool.Name)
+		}
+	}
+
+	for name := range expectedWrite {
+		if !seenWrite[name] {
+			t.Errorf("expected write tool %q to be registered", name)
+		}
+	}
+	if len(listRes.Tools) != 12 {
+		t.Errorf("got %d total tools, want 12 (6 read + 6 write)", len(listRes.Tools))
+	}
+}
+
+func TestServerReadOnlyModeBlocksWriteToolsAndAllowsReadTools(t *testing.T) {
+	httpSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/health" {
+			_, _ = w.Write([]byte(`{"status":"ok","projectLoaded":true,"projectName":"Core"}`))
+			return
+		}
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer httpSrv.Close()
+
+	vpClient, err := vpclient.NewClient(httpSrv.URL, nil)
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+
+	session, cleanup := connectInMemoryWithOptions(t, vpClient, mcpserver.Options{ReadOnly: true})
+	defer cleanup()
+	ctx := context.Background()
+
+	listRes, err := session.ListTools(ctx, nil)
+	if err != nil {
+		t.Fatalf("ListTools failed: %v", err)
+	}
+	writeTools := map[string]bool{
+		"vp_update_element":         true,
+		"vp_create_element":         true,
+		"vp_add_node_to_diagram":    true,
+		"vp_create_relationship":    true,
+		"vp_remove_diagram_element": true,
+		"vp_delete_element":         true,
+	}
+	for _, tool := range listRes.Tools {
+		if writeTools[tool.Name] {
+			t.Fatalf("write tool %q must not be registered in read-only mode", tool.Name)
+		}
+	}
+
+	// Read tool vp_health still works.
+	res, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "vp_health"})
+	if err != nil || res.IsError {
+		t.Fatalf("vp_health failed in read-only mode: err=%v isError=%v", err, res.IsError)
+	}
+
+	// Calling a write tool must fail since it is not registered.
+	_, err = session.CallTool(ctx, &mcp.CallToolParams{
+		Name:      "vp_delete_element",
+		Arguments: map[string]any{"element_id": "elem-1", "confirm": true},
+	})
+	if err == nil {
+		t.Fatalf("expected error calling unregistered write tool in read-only mode, got nil")
+	}
+}
+
+func TestServerToolCallsEndToEnd(t *testing.T) {
+	var lastDiagramQuery string
+	var lastActiveDiagramQuery string
+	var lastElementQuery string
+	var lastSearchQuery string
+	httpSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/health":
+			_, _ = w.Write([]byte(`{"status":"ok","projectLoaded":true,"projectName":"Core"}`))
+		case "/diagrams":
+			_, _ = w.Write([]byte(`[{"id":"d1","name":"Overview","type":"ClassDiagram"}]`))
+		case "/diagrams/active":
+			lastActiveDiagramQuery = r.URL.RawQuery
+			if r.URL.Query().Get("includeBounds") == "true" && r.URL.Query().Get("includeDocs") == "true" {
+				_, _ = w.Write([]byte(`{
+					"id":"d-active","name":"Checkout","type":"InteractionDiagram","documentation":"Active doc",
+					"nodes":[{"id":"n1","modelElementId":"m1","name":"alt","shapeType":"CombinedFragment","modelType":"CombinedFragment","parentId":"","stereotypes":[],"documentation":"Fragment doc","bounds":{"x":1,"y":2,"width":100,"height":50},"operator":"alt","guard":"[ok]"}],
+					"edges":[]
+				}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{
+				"id":"d-active","name":"Checkout","type":"InteractionDiagram","documentation":"",
+				"nodes":[{"id":"n1","modelElementId":"m1","name":"alt","shapeType":"CombinedFragment","modelType":"CombinedFragment","parentId":"","stereotypes":[],"operator":"alt","guard":"[ok]"}],
+				"edges":[]
+			}`))
+		case "/diagrams/d1":
+			lastDiagramQuery = r.URL.RawQuery
+			if r.URL.Query().Get("includeBounds") == "true" && r.URL.Query().Get("includeDocs") == "true" {
+				_, _ = w.Write([]byte(`{
+					"id":"d1","name":"Overview","type":"ClassDiagram","documentation":"Doc",
+					"nodes":[{"id":"n1","modelElementId":"m1","name":"User","shapeType":"Class","modelType":"Class","parentId":"","stereotypes":[],"documentation":"User doc","bounds":{"x":1,"y":2,"width":100,"height":50}}],
+					"edges":[]
+				}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{
+				"id":"d1","name":"Overview","type":"ClassDiagram","documentation":"",
+				"nodes":[{"id":"n1","modelElementId":"m1","name":"User","shapeType":"Class","modelType":"Class","parentId":"","stereotypes":[],"classifierId":"cls-user","subDiagramIds":["sub-1"]}],
+				"edges":[]
+			}`))
+		case "/elements/search":
+			lastSearchQuery = r.URL.RawQuery
+			_, _ = w.Write([]byte(`{
+				"items":[{"id":"m1","name":"User","modelType":"Class","parentId":"pkg1","stereotypes":["entity"]}],
+				"total":1,"offset":0,"limit":20,"hasMore":false
+			}`))
+		case "/elements/m1":
+			lastElementQuery = r.URL.RawQuery
+			resp := map[string]any{
+				"id":            "m1",
+				"name":          "User",
+				"modelType":     "Class",
+				"parentId":      "pkg1",
+				"childIds":      []string{"attr1"},
+				"stereotypes":   []string{"entity"},
+				"documentation": "User model",
+				"classifierId":  "cls-user",
+			}
+			if r.URL.Query().Get("includeChildren") == "true" {
+				resp["children"] = []map[string]any{
+					{"id": "attr1", "name": "email : String", "modelType": "Attribute", "stereotypes": []string{"id"}, "classifierId": "cls-string"},
+				}
+				resp["childrenTruncated"] = true
+			}
+			if r.URL.Query().Get("includeRelationships") == "true" {
+				resp["relationships"] = []map[string]any{
+					{"id": "rel-1", "modelType": "Dependency", "name": "uses", "direction": "OUTGOING", "otherEndId": "m2", "otherEndName": "AuthService", "otherEndModelType": "Class"},
+				}
+				resp["relationshipsTruncated"] = false
+			}
+			if r.URL.Query().Get("includeDiagrams") == "true" {
+				resp["diagrams"] = []map[string]any{
+					{"id": "d1", "name": "Overview", "type": "ClassDiagram"},
+				}
+				resp["subDiagrams"] = []map[string]any{
+					{"id": "sub-1", "name": "User Flow", "type": "ActivityDiagram"},
+				}
+			}
+			if r.URL.Query().Get("includeTaggedValues") == "true" {
+				resp["taggedValues"] = []map[string]any{
+					{"name": "owner", "value": "identity", "type": "string"},
+				}
+				resp["taggedValuesTruncated"] = true
+			}
+			if r.URL.Query().Get("includeScenarios") == "true" {
+				resp["useCase"] = map[string]any{
+					"preConditions": "Logged in",
+					"scenarios": []map[string]any{
+						{"id": "sc-1", "name": "Main", "steps": []map[string]any{{"id": "st-1", "text": "Step 1", "type": "NORMAL"}}},
+					},
+				}
+			}
+			_ = json.NewEncoder(w).Encode(resp)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"status":404,"error":"Not Found","message":"Not found"}`))
+		}
+	}))
+	defer httpSrv.Close()
+
+	vpClient, err := vpclient.NewClient(httpSrv.URL, nil)
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+
+	session, cleanup := connectInMemory(t, vpClient)
+	defer cleanup()
+	ctx := context.Background()
+
+	t.Run("vp_health", func(t *testing.T) {
+		res, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "vp_health"})
+		if err != nil {
+			t.Fatalf("CallTool vp_health failed: %v", err)
+		}
+		if res.IsError {
+			t.Fatalf("unexpected tool error: %s", extractText(t, res))
+		}
+		var out vpclient.HealthStatus
+		if err := json.Unmarshal([]byte(extractText(t, res)), &out); err != nil {
+			t.Fatalf("unmarshal health failed: %v", err)
+		}
+		if out.Status != "ok" || !out.ProjectLoaded || out.ProjectName != "Core" {
+			t.Fatalf("unexpected health output: %+v", out)
+		}
+	})
+
+	t.Run("vp_list_diagrams", func(t *testing.T) {
+		res, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "vp_list_diagrams"})
+		if err != nil {
+			t.Fatalf("CallTool vp_list_diagrams failed: %v", err)
+		}
+		if res.IsError {
+			t.Fatalf("unexpected tool error: %s", extractText(t, res))
+		}
+		var out mcpserver.ListDiagramsOutput
+		if err := json.Unmarshal([]byte(extractText(t, res)), &out); err != nil {
+			t.Fatalf("unmarshal list diagrams failed: %v", err)
+		}
+		if len(out.Diagrams) != 1 || out.Diagrams[0].ID != "d1" {
+			t.Fatalf("unexpected diagrams output: %+v", out)
+		}
+	})
+
+	t.Run("vp_get_diagram defaults", func(t *testing.T) {
+		res, err := session.CallTool(ctx, &mcp.CallToolParams{
+			Name:      "vp_get_diagram",
+			Arguments: map[string]any{"diagram_id": "d1"},
+		})
+		if err != nil {
+			t.Fatalf("CallTool vp_get_diagram failed: %v", err)
+		}
+		if res.IsError {
+			t.Fatalf("unexpected tool error: %s", extractText(t, res))
+		}
+		if lastDiagramQuery != "includeBounds=false&includeDocs=false" {
+			t.Fatalf("got query %q, want %q", lastDiagramQuery, "includeBounds=false&includeDocs=false")
+		}
+		var out vpclient.DiagramGraph
+		if err := json.Unmarshal([]byte(extractText(t, res)), &out); err != nil {
+			t.Fatalf("unmarshal diagram failed: %v", err)
+		}
+		if out.ID != "d1" || len(out.Nodes) != 1 || out.Nodes[0].Bounds != nil || out.Nodes[0].ClassifierID != "cls-user" || len(out.Nodes[0].SubDiagramIDs) != 1 || out.Nodes[0].SubDiagramIDs[0] != "sub-1" {
+			t.Fatalf("unexpected diagram output: %+v", out)
+		}
+	})
+
+	t.Run("vp_get_diagram with optional flags true", func(t *testing.T) {
+		res, err := session.CallTool(ctx, &mcp.CallToolParams{
+			Name: "vp_get_diagram",
+			Arguments: map[string]any{
+				"diagram_id":     "d1",
+				"include_bounds": true,
+				"include_docs":   true,
+			},
+		})
+		if err != nil {
+			t.Fatalf("CallTool vp_get_diagram failed: %v", err)
+		}
+		if res.IsError {
+			t.Fatalf("unexpected tool error: %s", extractText(t, res))
+		}
+		if lastDiagramQuery != "includeBounds=true&includeDocs=true" {
+			t.Fatalf("got query %q, want %q", lastDiagramQuery, "includeBounds=true&includeDocs=true")
+		}
+		var out vpclient.DiagramGraph
+		if err := json.Unmarshal([]byte(extractText(t, res)), &out); err != nil {
+			t.Fatalf("unmarshal diagram failed: %v", err)
+		}
+		if out.Nodes[0].Bounds == nil || out.Nodes[0].Documentation == nil {
+			t.Fatalf("expected bounds and documentation when flags true, got: %+v", out.Nodes[0])
+		}
+	})
+
+	t.Run("vp_get_active_diagram defaults", func(t *testing.T) {
+		res, err := session.CallTool(ctx, &mcp.CallToolParams{
+			Name: "vp_get_active_diagram",
+		})
+		if err != nil {
+			t.Fatalf("CallTool vp_get_active_diagram failed: %v", err)
+		}
+		if res.IsError {
+			t.Fatalf("unexpected tool error: %s", extractText(t, res))
+		}
+		if lastActiveDiagramQuery != "includeBounds=false&includeDocs=false" {
+			t.Fatalf("got query %q, want %q", lastActiveDiagramQuery, "includeBounds=false&includeDocs=false")
+		}
+		rawText := extractText(t, res)
+		if strings.Contains(rawText, `"classifierId"`) {
+			t.Fatalf("expected classifierId to be omitted when empty, got: %s", rawText)
+		}
+		var out vpclient.DiagramGraph
+		if err := json.Unmarshal([]byte(rawText), &out); err != nil {
+			t.Fatalf("unmarshal active diagram failed: %v", err)
+		}
+		if out.ID != "d-active" || len(out.Nodes) != 1 || out.Nodes[0].Bounds != nil {
+			t.Fatalf("unexpected active diagram output: %+v", out)
+		}
+		if out.Nodes[0].Operator == nil || *out.Nodes[0].Operator != "alt" {
+			t.Fatalf("expected operator=alt, got: %+v", out.Nodes[0].Operator)
+		}
+		if out.Nodes[0].Guard == nil || *out.Nodes[0].Guard != "[ok]" {
+			t.Fatalf("expected guard=[ok], got: %+v", out.Nodes[0].Guard)
+		}
+	})
+
+	t.Run("vp_get_active_diagram with optional flags true", func(t *testing.T) {
+		res, err := session.CallTool(ctx, &mcp.CallToolParams{
+			Name: "vp_get_active_diagram",
+			Arguments: map[string]any{
+				"include_bounds": true,
+				"include_docs":   true,
+			},
+		})
+		if err != nil {
+			t.Fatalf("CallTool vp_get_active_diagram failed: %v", err)
+		}
+		if res.IsError {
+			t.Fatalf("unexpected tool error: %s", extractText(t, res))
+		}
+		if lastActiveDiagramQuery != "includeBounds=true&includeDocs=true" {
+			t.Fatalf("got query %q, want %q", lastActiveDiagramQuery, "includeBounds=true&includeDocs=true")
+		}
+		rawText := extractText(t, res)
+		if strings.Contains(rawText, `"classifierId"`) {
+			t.Fatalf("expected classifierId to be omitted when empty, got: %s", rawText)
+		}
+		var out vpclient.DiagramGraph
+		if err := json.Unmarshal([]byte(rawText), &out); err != nil {
+			t.Fatalf("unmarshal active diagram failed: %v", err)
+		}
+		if out.Nodes[0].Bounds == nil || out.Nodes[0].Documentation == nil {
+			t.Fatalf("expected bounds and documentation when flags true, got: %+v", out.Nodes[0])
+		}
+	})
+
+	t.Run("vp_get_element defaults all include flags to true", func(t *testing.T) {
+		res, err := session.CallTool(ctx, &mcp.CallToolParams{
+			Name:      "vp_get_element",
+			Arguments: map[string]any{"element_id": "m1"},
+		})
+		if err != nil {
+			t.Fatalf("CallTool vp_get_element failed: %v", err)
+		}
+		if res.IsError {
+			t.Fatalf("unexpected tool error: %s", extractText(t, res))
+		}
+		if lastElementQuery != "includeChildren=true&includeDiagrams=true&includeRelationships=true&includeScenarios=true&includeTaggedValues=true" {
+			t.Fatalf("got query %q, want %q", lastElementQuery, "includeChildren=true&includeDiagrams=true&includeRelationships=true&includeScenarios=true&includeTaggedValues=true")
+		}
+		var out vpclient.ElementDetails
+		if err := json.Unmarshal([]byte(extractText(t, res)), &out); err != nil {
+			t.Fatalf("unmarshal element failed: %v", err)
+		}
+		if out.ID != "m1" || out.Documentation != "User model" || out.ClassifierID != "cls-user" {
+			t.Fatalf("unexpected element output: %+v", out)
+		}
+		if len(out.Children) != 1 || out.Children[0].ID != "attr1" || out.Children[0].ClassifierID != "cls-string" || !out.ChildrenTruncated {
+			t.Fatalf("expected children with classifierId and childrenTruncated=true, got: %+v", out)
+		}
+		if len(out.Relationships) != 1 || out.Relationships[0].ID != "rel-1" || out.Relationships[0].OtherEndName != "AuthService" {
+			t.Fatalf("expected relationships, got: %+v", out.Relationships)
+		}
+		if len(out.Diagrams) != 1 || out.Diagrams[0].ID != "d1" {
+			t.Fatalf("expected where-used diagrams, got: %+v", out.Diagrams)
+		}
+		if len(out.SubDiagrams) != 1 || out.SubDiagrams[0].ID != "sub-1" {
+			t.Fatalf("expected subDiagrams, got: %+v", out.SubDiagrams)
+		}
+		if len(out.TaggedValues) != 1 || out.TaggedValues[0].Name != "owner" || !out.TaggedValuesTruncated {
+			t.Fatalf("expected taggedValues and taggedValuesTruncated=true, got: %+v", out)
+		}
+		if out.UseCase == nil || out.UseCase.PreConditions != "Logged in" || len(out.UseCase.Scenarios) != 1 {
+			t.Fatalf("expected useCase details, got: %+v", out.UseCase)
+		}
+	})
+
+	t.Run("vp_get_element with optional flags false", func(t *testing.T) {
+		res, err := session.CallTool(ctx, &mcp.CallToolParams{
+			Name: "vp_get_element",
+			Arguments: map[string]any{
+				"element_id":            "m1",
+				"include_children":      false,
+				"include_relationships": false,
+				"include_diagrams":      false,
+				"include_tagged_values": false,
+				"include_scenarios":     false,
+			},
+		})
+		if err != nil {
+			t.Fatalf("CallTool vp_get_element failed: %v", err)
+		}
+		if res.IsError {
+			t.Fatalf("unexpected tool error: %s", extractText(t, res))
+		}
+		if lastElementQuery != "" {
+			t.Fatalf("got query %q, want empty", lastElementQuery)
+		}
+		var out vpclient.ElementDetails
+		if err := json.Unmarshal([]byte(extractText(t, res)), &out); err != nil {
+			t.Fatalf("unmarshal element failed: %v", err)
+		}
+		if out.Children != nil || out.ChildrenTruncated || out.Relationships != nil || out.Diagrams != nil || out.SubDiagrams != nil || out.TaggedValues != nil || out.TaggedValuesTruncated || out.UseCase != nil {
+			t.Fatalf("expected optional fields omitted when flags false, got: %+v", out)
+		}
+	})
+
+	t.Run("vp_search_elements with filters and pagination", func(t *testing.T) {
+		res, err := session.CallTool(ctx, &mcp.CallToolParams{
+			Name: "vp_search_elements",
+			Arguments: map[string]any{
+				"q":          "User",
+				"model_type": "Class",
+				"stereotype": "entity",
+				"limit":      20,
+				"offset":     0,
+			},
+		})
+		if err != nil {
+			t.Fatalf("CallTool vp_search_elements failed: %v", err)
+		}
+		if res.IsError {
+			t.Fatalf("unexpected tool error: %s", extractText(t, res))
+		}
+		if lastSearchQuery != "limit=20&modelType=Class&q=User&stereotype=entity" {
+			t.Fatalf("got search query %q, want %q", lastSearchQuery, "limit=20&modelType=Class&q=User&stereotype=entity")
+		}
+		var out vpclient.ElementSearchResult
+		if err := json.Unmarshal([]byte(extractText(t, res)), &out); err != nil {
+			t.Fatalf("unmarshal search result failed: %v", err)
+		}
+		if out.Total != 1 || out.Limit != 20 || len(out.Items) != 1 || out.Items[0].ID != "m1" {
+			t.Fatalf("unexpected search output: %+v", out)
+		}
+	})
+}
+
+func TestServerToolErrorsDoNotCrashSession(t *testing.T) {
+	httpSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/diagrams/active":
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"status":404,"error":"Not Found","message":"No active diagram is open"}`))
+		case "/diagrams/missing":
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"status":404,"error":"Not Found","message":"Diagram not found: missing"}`))
+		case "/elements/search":
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"status":400,"error":"Bad Request","message":"Query parameter 'limit' must be between 1 and 200"}`))
+		case "/elements/busy":
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write([]byte(`{"status":503,"error":"Service Unavailable","message":"Visual Paradigm EDT is unavailable"}`))
+		case "/health":
+			_, _ = w.Write([]byte(`{"status":"ok","projectLoaded":true,"projectName":"Core"}`))
+		}
+	}))
+	defer httpSrv.Close()
+
+	vpClient, err := vpclient.NewClient(httpSrv.URL, nil)
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+
+	session, cleanup := connectInMemory(t, vpClient)
+	defer cleanup()
+	ctx := context.Background()
+
+	resNoActive, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name: "vp_get_active_diagram",
+	})
+	if err != nil {
+		t.Fatalf("expected tool error result, not protocol error: %v", err)
+	}
+	if !resNoActive.IsError || !strings.Contains(extractText(t, resNoActive), "No active diagram is open") {
+		t.Fatalf("unexpected active diagram 404 result: IsError=%v text=%q", resNoActive.IsError, extractText(t, resNoActive))
+	}
+
+	res404, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name:      "vp_get_diagram",
+		Arguments: map[string]any{"diagram_id": "missing"},
+	})
+	if err != nil {
+		t.Fatalf("expected tool error result, not protocol error: %v", err)
+	}
+	if !res404.IsError || !strings.Contains(extractText(t, res404), "Diagram not found: missing") {
+		t.Fatalf("unexpected 404 tool result: IsError=%v text=%q", res404.IsError, extractText(t, res404))
+	}
+
+	res503, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name:      "vp_get_element",
+		Arguments: map[string]any{"element_id": "busy"},
+	})
+	if err != nil {
+		t.Fatalf("expected tool error result, not protocol error: %v", err)
+	}
+	if !res503.IsError || !strings.Contains(extractText(t, res503), "Visual Paradigm EDT is unavailable") {
+		t.Fatalf("unexpected 503 tool result: IsError=%v text=%q", res503.IsError, extractText(t, res503))
+	}
+
+	resSearch400, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name:      "vp_search_elements",
+		Arguments: map[string]any{"limit": 999},
+	})
+	if err != nil {
+		t.Fatalf("expected tool error result, not protocol error: %v", err)
+	}
+	if !resSearch400.IsError || !strings.Contains(extractText(t, resSearch400), "between 1 and 200") {
+		t.Fatalf("unexpected search 400 tool result: IsError=%v text=%q", resSearch400.IsError, extractText(t, resSearch400))
+	}
+
+	// Verify the session is still healthy after errors.
+	resOK, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "vp_health"})
+	if err != nil || resOK.IsError {
+		t.Fatalf("expected subsequent call to succeed, got err=%v isError=%v", err, resOK.IsError)
+	}
+}
+
+func TestServerToolErrorWhenPluginUnreachable(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("failed to allocate unused port: %v", err)
+	}
+	addr := ln.Addr().String()
+	_ = ln.Close()
+
+	vpClient, err := vpclient.NewClient("http://"+addr, &http.Client{Timeout: 2 * time.Second})
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+
+	session, cleanup := connectInMemory(t, vpClient)
+	defer cleanup()
+
+	res, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: "vp_health"})
+	if err != nil {
+		t.Fatalf("expected tool error result, not protocol error: %v", err)
+	}
+	text := extractText(t, res)
+	if !res.IsError || !strings.Contains(text, "Visual Paradigm") || !strings.Contains(text, "vp-mcp-bridge") {
+		t.Fatalf("unexpected unreachable tool result: IsError=%v text=%q", res.IsError, text)
+	}
+}
+
+func TestServerWriteToolsEndToEnd(t *testing.T) {
+	httpSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodPatch && r.URL.Path == "/elements/elem-1":
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if body["name"] != "OrderService" || body["documentation"] != "" {
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = w.Write([]byte(`{"status":400,"error":"Bad Request","message":"unexpected patch body"}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{
+				"id":"elem-1","name":"OrderService","modelType":"Class","parentId":"pkg-1",
+				"childIds":[],"stereotypes":["service"],"documentation":""
+			}`))
+		case r.Method == http.MethodPost && r.URL.Path == "/elements":
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if body["modelType"] != "Class" || body["name"] != "PaymentGateway" {
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = w.Write([]byte(`{"status":400,"error":"Bad Request","message":"unexpected create body"}`))
+				return
+			}
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{
+				"id":"elem-2","name":"PaymentGateway","modelType":"Class","parentId":"pkg-1",
+				"childIds":[],"stereotypes":["service"],"documentation":"Gateway"
+			}`))
+		case r.Method == http.MethodPost && r.URL.Path == "/diagrams/diag-1/nodes":
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if body["modelElementId"] != "elem-2" || body["x"] != float64(100) {
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = w.Write([]byte(`{"status":400,"error":"Bad Request","message":"unexpected node body"}`))
+				return
+			}
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{
+				"id":"shape-2","modelElementId":"elem-2","name":"PaymentGateway",
+				"shapeType":"Class","modelType":"Class","parentId":"","stereotypes":["service"],
+				"bounds":{"x":100,"y":120,"width":160,"height":80}
+			}`))
+		case r.Method == http.MethodPost && r.URL.Path == "/relationships":
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if body["relationshipType"] != "Dependency" || body["fromId"] != "elem-1" || body["toId"] != "elem-2" {
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = w.Write([]byte(`{"status":400,"error":"Bad Request","message":"unexpected rel body"}`))
+				return
+			}
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{
+				"id":"rel-1","modelType":"Dependency","name":"uses","fromId":"elem-1","toId":"elem-2",
+				"stereotypes":["call"],"documentation":"Calls gateway","diagramId":"diag-1","connectorId":"conn-1"
+			}`))
+		case r.Method == http.MethodDelete && r.URL.Path == "/diagrams/diag-1/elements/shape-2":
+			_, _ = w.Write([]byte(`{
+				"diagramId":"diag-1","diagramElementId":"shape-2","shapeType":"Class",
+				"modelElementId":"elem-2","removed":true,"modelPreserved":true
+			}`))
+		case r.Method == http.MethodDelete && r.URL.Path == "/elements/elem-2":
+			if r.URL.Query().Get("confirm") != "true" {
+				w.WriteHeader(http.StatusConflict)
+				_, _ = w.Write([]byte(`{"status":409,"error":"Conflict","message":"Pass confirm=true to delete"}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{
+				"id":"elem-2","name":"PaymentGateway","modelType":"Class","deleted":true,
+				"removedChildCount":0,"removedDiagramCount":1,"removedDiagramViewCount":1
+			}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"status":404,"error":"Not Found","message":"Not found"}`))
+		}
+	}))
+	defer httpSrv.Close()
+
+	vpClient, err := vpclient.NewClient(httpSrv.URL, nil)
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+
+	session, cleanup := connectInMemory(t, vpClient)
+	defer cleanup()
+	ctx := context.Background()
+
+	t.Run("vp_update_element", func(t *testing.T) {
+		res, err := session.CallTool(ctx, &mcp.CallToolParams{
+			Name: "vp_update_element",
+			Arguments: map[string]any{
+				"element_id":           "elem-1",
+				"name":                 "OrderService",
+				"documentation":        "",
+				"add_stereotypes":      []string{"service"},
+				"remove_stereotypes":   []string{"legacy"},
+				"set_tagged_values":    map[string]any{"owner": "billing"},
+				"remove_tagged_values": []string{"deprecatedTag"},
+			},
+		})
+		if err != nil || res.IsError {
+			t.Fatalf("vp_update_element failed: err=%v res=%v", err, res)
+		}
+		var out vpclient.ElementDetails
+		if err := json.Unmarshal([]byte(extractText(t, res)), &out); err != nil {
+			t.Fatalf("unmarshal failed: %v", err)
+		}
+		if out.ID != "elem-1" || out.Name != "OrderService" {
+			t.Fatalf("unexpected output: %+v", out)
+		}
+	})
+
+	t.Run("vp_create_element", func(t *testing.T) {
+		res, err := session.CallTool(ctx, &mcp.CallToolParams{
+			Name: "vp_create_element",
+			Arguments: map[string]any{
+				"model_type":    "Class",
+				"name":          "PaymentGateway",
+				"parent_id":     "pkg-1",
+				"documentation": "Gateway",
+				"stereotypes":   []string{"service"},
+			},
+		})
+		if err != nil || res.IsError {
+			t.Fatalf("vp_create_element failed: err=%v res=%v", err, res)
+		}
+		var out vpclient.ElementDetails
+		if err := json.Unmarshal([]byte(extractText(t, res)), &out); err != nil {
+			t.Fatalf("unmarshal failed: %v", err)
+		}
+		if out.ID != "elem-2" || out.Name != "PaymentGateway" {
+			t.Fatalf("unexpected output: %+v", out)
+		}
+	})
+
+	t.Run("vp_add_node_to_diagram", func(t *testing.T) {
+		res, err := session.CallTool(ctx, &mcp.CallToolParams{
+			Name: "vp_add_node_to_diagram",
+			Arguments: map[string]any{
+				"diagram_id":       "diag-1",
+				"model_element_id": "elem-2",
+				"x":                100,
+				"y":                120,
+				"width":            160,
+				"height":           80,
+			},
+		})
+		if err != nil || res.IsError {
+			t.Fatalf("vp_add_node_to_diagram failed: err=%v res=%v", err, res)
+		}
+		var out vpclient.Node
+		if err := json.Unmarshal([]byte(extractText(t, res)), &out); err != nil {
+			t.Fatalf("unmarshal failed: %v", err)
+		}
+		if out.ID != "shape-2" || out.Bounds == nil || out.Bounds.Width != 160 {
+			t.Fatalf("unexpected output: %+v", out)
+		}
+	})
+
+	t.Run("vp_create_relationship", func(t *testing.T) {
+		res, err := session.CallTool(ctx, &mcp.CallToolParams{
+			Name: "vp_create_relationship",
+			Arguments: map[string]any{
+				"relationship_type": "Dependency",
+				"from_id":           "elem-1",
+				"to_id":             "elem-2",
+				"name":              "uses",
+				"documentation":     "Calls gateway",
+				"stereotypes":       []string{"call"},
+				"diagram_id":        "diag-1",
+				"from_shape_id":     "shape-1",
+				"to_shape_id":       "shape-2",
+			},
+		})
+		if err != nil || res.IsError {
+			t.Fatalf("vp_create_relationship failed: err=%v res=%v", err, res)
+		}
+		var out vpclient.CreatedRelationship
+		if err := json.Unmarshal([]byte(extractText(t, res)), &out); err != nil {
+			t.Fatalf("unmarshal failed: %v", err)
+		}
+		if out.ID != "rel-1" || out.ConnectorID != "conn-1" {
+			t.Fatalf("unexpected output: %+v", out)
+		}
+	})
+
+	t.Run("vp_remove_diagram_element", func(t *testing.T) {
+		res, err := session.CallTool(ctx, &mcp.CallToolParams{
+			Name: "vp_remove_diagram_element",
+			Arguments: map[string]any{
+				"diagram_id": "diag-1",
+				"shape_id":   "shape-2",
+			},
+		})
+		if err != nil || res.IsError {
+			t.Fatalf("vp_remove_diagram_element failed: err=%v res=%v", err, res)
+		}
+		var out vpclient.DiagramElementRemoval
+		if err := json.Unmarshal([]byte(extractText(t, res)), &out); err != nil {
+			t.Fatalf("unmarshal failed: %v", err)
+		}
+		if !out.Removed || !out.ModelPreserved || out.DiagramElementID != "shape-2" {
+			t.Fatalf("unexpected output: %+v", out)
+		}
+	})
+
+	t.Run("vp_delete_element without confirm surfaces 409 tool error", func(t *testing.T) {
+		res, err := session.CallTool(ctx, &mcp.CallToolParams{
+			Name:      "vp_delete_element",
+			Arguments: map[string]any{"element_id": "elem-2"},
+		})
+		if err != nil {
+			t.Fatalf("expected tool error, not protocol error: %v", err)
+		}
+		if !res.IsError || !strings.Contains(extractText(t, res), "confirm=true") {
+			t.Fatalf("expected 409 confirm error, got IsError=%v text=%q", res.IsError, extractText(t, res))
+		}
+	})
+
+	t.Run("vp_delete_element with confirm true", func(t *testing.T) {
+		res, err := session.CallTool(ctx, &mcp.CallToolParams{
+			Name: "vp_delete_element",
+			Arguments: map[string]any{
+				"element_id": "elem-2",
+				"confirm":    true,
+			},
+		})
+		if err != nil || res.IsError {
+			t.Fatalf("vp_delete_element failed: err=%v res=%v", err, res)
+		}
+		var out vpclient.ElementDeletion
+		if err := json.Unmarshal([]byte(extractText(t, res)), &out); err != nil {
+			t.Fatalf("unmarshal failed: %v", err)
+		}
+		if !out.Deleted || out.RemovedDiagramCount != 1 {
+			t.Fatalf("unexpected output: %+v", out)
+		}
+	})
+}

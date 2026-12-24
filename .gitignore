@@ -1,0 +1,26 @@
+# Build artifacts
+target/
+bin/
+
+# IDE & editor files
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.classpath
+.project
+.settings/
+.factorypath
+
+# OS & local files
+.DS_Store
+*.vpp~
+*.log
+logs/
+
+# Local environment overrides (keep .env.local.example tracked)
+.env.local
+
+# Local Visual Paradigm Open API index (generated from proprietary openapi.jar)
+.vp-api-index/

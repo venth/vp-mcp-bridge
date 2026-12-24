@@ -1,0 +1,426 @@
+package vpclient
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+)
+
+const (
+	// DefaultBaseURL is the default loopback address of the vp-mcp-bridge Java plugin.
+	DefaultBaseURL = "http://127.0.0.1:19876"
+	// DefaultTimeout exceeds the 5s EDT timeout in the Java plugin so HTTP 503 responses are received cleanly.
+	DefaultTimeout = 10 * time.Second
+	// EnvBridgeURL is the environment variable overriding the plugin base URL.
+	EnvBridgeURL = "VP_BRIDGE_URL"
+
+	maxErrorBodyBytes = 64 * 1024
+)
+
+// APIError represents a non-2xx HTTP response returned by the Visual Paradigm plugin.
+type APIError struct {
+	StatusCode int
+	ErrorLabel string
+	Message    string
+}
+
+func (e *APIError) Error() string {
+	label := e.ErrorLabel
+	if label == "" {
+		label = http.StatusText(e.StatusCode)
+	}
+	if e.Message != "" {
+		return fmt.Sprintf("vp-mcp-bridge HTTP %d %s: %s", e.StatusCode, label, e.Message)
+	}
+	return fmt.Sprintf("vp-mcp-bridge HTTP %d %s", e.StatusCode, label)
+}
+
+// UnavailableError indicates that the Visual Paradigm bridge plugin could not be reached.
+type UnavailableError struct {
+	BaseURL string
+	Cause   error
+}
+
+func (e *UnavailableError) Error() string {
+	return fmt.Sprintf(
+		"Visual Paradigm is not running or the vp-mcp-bridge plugin is not listening at %s: %v",
+		e.BaseURL,
+		e.Cause,
+	)
+}
+
+func (e *UnavailableError) Unwrap() error {
+	return e.Cause
+}
+
+// BaseURLFromEnv returns VP_BRIDGE_URL if set and non-blank, otherwise DefaultBaseURL.
+func BaseURLFromEnv() string {
+	raw := strings.TrimSpace(os.Getenv(EnvBridgeURL))
+	if raw == "" {
+		return DefaultBaseURL
+	}
+	return strings.TrimRight(raw, "/")
+}
+
+// Client is a typed HTTP client for the local Visual Paradigm bridge plugin.
+type Client struct {
+	baseURL    string
+	httpClient *http.Client
+}
+
+// NewClient creates a new Client targeting baseURL. If httpClient is nil, a default
+// client with DefaultTimeout (10s) is used.
+func NewClient(baseURL string, httpClient *http.Client) (*Client, error) {
+	trimmed := strings.TrimRight(strings.TrimSpace(baseURL), "/")
+	if trimmed == "" {
+		trimmed = DefaultBaseURL
+	}
+	parsed, err := url.Parse(trimmed)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+		return nil, fmt.Errorf("invalid VP bridge URL %q", baseURL)
+	}
+	if httpClient == nil {
+		httpClient = &http.Client{Timeout: DefaultTimeout}
+	}
+	return &Client{
+		baseURL:    trimmed,
+		httpClient: httpClient,
+	}, nil
+}
+
+// Health calls GET /health.
+func (c *Client) Health(ctx context.Context) (*HealthStatus, error) {
+	var out HealthStatus
+	if err := c.getJSON(ctx, "/health", nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ListDiagrams calls GET /diagrams.
+func (c *Client) ListDiagrams(ctx context.Context) ([]DiagramSummary, error) {
+	var out []DiagramSummary
+	if err := c.getJSON(ctx, "/diagrams", nil, &out); err != nil {
+		return nil, err
+	}
+	if out == nil {
+		out = []DiagramSummary{}
+	}
+	return out, nil
+}
+
+// GetDiagram calls GET /diagrams/{id}?includeBounds=...&includeDocs=...
+func (c *Client) GetDiagram(ctx context.Context, diagramID string, opts GetDiagramOptions) (*DiagramGraph, error) {
+	id := strings.TrimSpace(diagramID)
+	if id == "" {
+		return nil, errors.New("diagram_id must not be empty")
+	}
+
+	query := url.Values{}
+	query.Set("includeBounds", strconv.FormatBool(opts.IncludeBounds))
+	query.Set("includeDocs", strconv.FormatBool(opts.IncludeDocs))
+
+	var out DiagramGraph
+	path := "/diagrams/" + url.PathEscape(id)
+	if err := c.getJSON(ctx, path, query, &out); err != nil {
+		return nil, err
+	}
+	if out.Nodes == nil {
+		out.Nodes = []Node{}
+	}
+	if out.Edges == nil {
+		out.Edges = []Edge{}
+	}
+	return &out, nil
+}
+
+// GetActiveDiagram calls GET /diagrams/active?includeBounds=...&includeDocs=...
+func (c *Client) GetActiveDiagram(ctx context.Context, includeBounds, includeDocs bool) (*DiagramGraph, error) {
+	query := url.Values{}
+	query.Set("includeBounds", strconv.FormatBool(includeBounds))
+	query.Set("includeDocs", strconv.FormatBool(includeDocs))
+
+	var out DiagramGraph
+	if err := c.getJSON(ctx, "/diagrams/active", query, &out); err != nil {
+		return nil, err
+	}
+	if out.Nodes == nil {
+		out.Nodes = []Node{}
+	}
+	if out.Edges == nil {
+		out.Edges = []Edge{}
+	}
+	return &out, nil
+}
+
+// GetElement calls GET /elements/{id} with optional query flags for children, relationships, diagrams, tagged values, and use case scenarios.
+func (c *Client) GetElement(ctx context.Context, elementID string, opts GetElementOptions) (*ElementDetails, error) {
+	id := strings.TrimSpace(elementID)
+	if id == "" {
+		return nil, errors.New("element_id must not be empty")
+	}
+
+	query := url.Values{}
+	if opts.IncludeChildren {
+		query.Set("includeChildren", "true")
+	}
+	if opts.IncludeRelationships {
+		query.Set("includeRelationships", "true")
+	}
+	if opts.IncludeDiagrams {
+		query.Set("includeDiagrams", "true")
+	}
+	if opts.IncludeTaggedValues {
+		query.Set("includeTaggedValues", "true")
+	}
+	if opts.IncludeScenarios {
+		query.Set("includeScenarios", "true")
+	}
+
+	var out ElementDetails
+	path := "/elements/" + url.PathEscape(id)
+	if err := c.getJSON(ctx, path, query, &out); err != nil {
+		return nil, err
+	}
+	if out.ChildIDs == nil {
+		out.ChildIDs = []string{}
+	}
+	if out.Stereotypes == nil {
+		out.Stereotypes = []string{}
+	}
+	for i := range out.Children {
+		if out.Children[i].Stereotypes == nil {
+			out.Children[i].Stereotypes = []string{}
+		}
+	}
+	return &out, nil
+}
+
+// SearchElements calls GET /elements/search with optional filter and pagination parameters.
+func (c *Client) SearchElements(ctx context.Context, opts SearchElementsOptions) (*ElementSearchResult, error) {
+	query := url.Values{}
+	if q := strings.TrimSpace(opts.Query); q != "" {
+		query.Set("q", q)
+	}
+	if mt := strings.TrimSpace(opts.ModelType); mt != "" {
+		query.Set("modelType", mt)
+	}
+	if st := strings.TrimSpace(opts.Stereotype); st != "" {
+		query.Set("stereotype", st)
+	}
+	if opts.Limit != 0 {
+		query.Set("limit", strconv.Itoa(opts.Limit))
+	}
+	if opts.Offset != 0 {
+		query.Set("offset", strconv.Itoa(opts.Offset))
+	}
+
+	var out ElementSearchResult
+	if err := c.getJSON(ctx, "/elements/search", query, &out); err != nil {
+		return nil, err
+	}
+	if out.Items == nil {
+		out.Items = []ElementSummary{}
+	}
+	for i := range out.Items {
+		if out.Items[i].Stereotypes == nil {
+			out.Items[i].Stereotypes = []string{}
+		}
+	}
+	return &out, nil
+}
+
+// UpdateElement calls PATCH /elements/{id}.
+func (c *Client) UpdateElement(ctx context.Context, elementID string, req UpdateElementRequest) (*ElementDetails, error) {
+	id := strings.TrimSpace(elementID)
+	if id == "" {
+		return nil, errors.New("element_id must not be empty")
+	}
+
+	var out ElementDetails
+	path := "/elements/" + url.PathEscape(id)
+	if err := c.doJSON(ctx, http.MethodPatch, path, nil, req, &out); err != nil {
+		return nil, err
+	}
+	normalizeElementDetails(&out)
+	return &out, nil
+}
+
+// CreateElement calls POST /elements.
+func (c *Client) CreateElement(ctx context.Context, req CreateElementRequest) (*ElementDetails, error) {
+	var out ElementDetails
+	if err := c.doJSON(ctx, http.MethodPost, "/elements", nil, req, &out); err != nil {
+		return nil, err
+	}
+	normalizeElementDetails(&out)
+	return &out, nil
+}
+
+// AddNodeToDiagram calls POST /diagrams/{id}/nodes.
+func (c *Client) AddNodeToDiagram(ctx context.Context, diagramID string, req AddDiagramNodeRequest) (*Node, error) {
+	id := strings.TrimSpace(diagramID)
+	if id == "" {
+		return nil, errors.New("diagram_id must not be empty")
+	}
+
+	var out Node
+	path := "/diagrams/" + url.PathEscape(id) + "/nodes"
+	if err := c.doJSON(ctx, http.MethodPost, path, nil, req, &out); err != nil {
+		return nil, err
+	}
+	if out.Stereotypes == nil {
+		out.Stereotypes = []string{}
+	}
+	return &out, nil
+}
+
+// CreateRelationship calls POST /relationships.
+func (c *Client) CreateRelationship(ctx context.Context, req CreateRelationshipRequest) (*CreatedRelationship, error) {
+	var out CreatedRelationship
+	if err := c.doJSON(ctx, http.MethodPost, "/relationships", nil, req, &out); err != nil {
+		return nil, err
+	}
+	if out.Stereotypes == nil {
+		out.Stereotypes = []string{}
+	}
+	return &out, nil
+}
+
+// RemoveDiagramElement calls DELETE /diagrams/{diagramId}/elements/{shapeId}.
+func (c *Client) RemoveDiagramElement(ctx context.Context, diagramID, shapeID string) (*DiagramElementRemoval, error) {
+	dID := strings.TrimSpace(diagramID)
+	if dID == "" {
+		return nil, errors.New("diagram_id must not be empty")
+	}
+	sID := strings.TrimSpace(shapeID)
+	if sID == "" {
+		return nil, errors.New("shape_id must not be empty")
+	}
+
+	var out DiagramElementRemoval
+	path := "/diagrams/" + url.PathEscape(dID) + "/elements/" + url.PathEscape(sID)
+	if err := c.doJSON(ctx, http.MethodDelete, path, nil, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DeleteElement calls DELETE /elements/{id}?confirm=...
+func (c *Client) DeleteElement(ctx context.Context, elementID string, confirm bool) (*ElementDeletion, error) {
+	id := strings.TrimSpace(elementID)
+	if id == "" {
+		return nil, errors.New("element_id must not be empty")
+	}
+
+	query := url.Values{}
+	query.Set("confirm", strconv.FormatBool(confirm))
+
+	var out ElementDeletion
+	path := "/elements/" + url.PathEscape(id)
+	if err := c.doJSON(ctx, http.MethodDelete, path, query, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func normalizeElementDetails(out *ElementDetails) {
+	if out.ChildIDs == nil {
+		out.ChildIDs = []string{}
+	}
+	if out.Stereotypes == nil {
+		out.Stereotypes = []string{}
+	}
+	for i := range out.Children {
+		if out.Children[i].Stereotypes == nil {
+			out.Children[i].Stereotypes = []string{}
+		}
+	}
+}
+
+func (c *Client) getJSON(ctx context.Context, path string, query url.Values, target any) error {
+	return c.doJSON(ctx, http.MethodGet, path, query, nil, target)
+}
+
+func (c *Client) doJSON(ctx context.Context, method, path string, query url.Values, reqBody any, target any) error {
+	endpoint := c.baseURL + path
+	if len(query) > 0 {
+		endpoint += "?" + query.Encode()
+	}
+
+	var bodyReader io.Reader
+	if reqBody != nil {
+		encoded, err := json.Marshal(reqBody)
+		if err != nil {
+			return fmt.Errorf("encode request for %s %s: %w", method, path, err)
+		}
+		bodyReader = bytes.NewReader(encoded)
+	}
+
+	req, err := http.NewRequestWithContext(ctx, method, endpoint, bodyReader)
+	if err != nil {
+		return fmt.Errorf("build request for %s %s: %w", method, path, err)
+	}
+	req.Header.Set("Accept", "application/json")
+	if reqBody != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if isConnectionFailure(err) {
+			return &UnavailableError{BaseURL: c.baseURL, Cause: err}
+		}
+		return fmt.Errorf("request to %s failed: %w", endpoint, err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		return decodeAPIError(resp)
+	}
+
+	if target != nil {
+		if err := json.NewDecoder(resp.Body).Decode(target); err != nil {
+			return fmt.Errorf("decode response from %s: %w", path, err)
+		}
+	}
+	return nil
+}
+
+func decodeAPIError(resp *http.Response) error {
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBodyBytes))
+	var payload errorPayload
+	if err := json.Unmarshal(body, &payload); err == nil && (payload.Message != "" || payload.Error != "") {
+		return &APIError{
+			StatusCode: resp.StatusCode,
+			ErrorLabel: payload.Error,
+			Message:    payload.Message,
+		}
+	}
+	return &APIError{
+		StatusCode: resp.StatusCode,
+		ErrorLabel: http.StatusText(resp.StatusCode),
+		Message:    strings.TrimSpace(string(body)),
+	}
+}
+
+func isConnectionFailure(err error) bool {
+	if errors.Is(err, syscall.ECONNREFUSED) {
+		return true
+	}
+	var opErr *net.OpError
+	return errors.As(err, &opErr) && opErr.Op == "dial"
+}

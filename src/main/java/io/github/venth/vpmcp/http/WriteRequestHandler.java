@@ -1,0 +1,231 @@
+package io.github.venth.vpmcp.http;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
+import com.google.gson.JsonSyntaxException;
+import io.github.venth.vpmcp.domain.AddDiagramNodeRequest;
+import io.github.venth.vpmcp.domain.CreateElementRequest;
+import io.github.venth.vpmcp.domain.CreateRelationshipRequest;
+import io.github.venth.vpmcp.domain.CreatedRelationshipDto;
+import io.github.venth.vpmcp.domain.DiagramElementRemovalDto;
+import io.github.venth.vpmcp.domain.ElementDeletionDto;
+import io.github.venth.vpmcp.domain.ElementDetailsDto;
+import io.github.venth.vpmcp.domain.IdValidator;
+import io.github.venth.vpmcp.domain.NodeDto;
+import io.github.venth.vpmcp.domain.UpdateElementRequest;
+import io.github.venth.vpmcp.ports.VpValidationException;
+import io.github.venth.vpmcp.ports.VpWriteGateway;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+final class WriteRequestHandler {
+
+  private final VpWriteGateway writeGateway;
+
+  WriteRequestHandler(VpWriteGateway writeGateway) {
+    this.writeGateway = Objects.requireNonNull(writeGateway, "writeGateway must not be null");
+  }
+
+  WriteResponse handleCreateElement(String body) {
+    JsonObject json = parseJsonObject(body);
+    String modelType = readOptionalString(json, "modelType");
+    String name = readOptionalString(json, "name");
+    String parentId = readOptionalString(json, "parentId");
+    String documentation = readOptionalString(json, "documentation");
+    List<String> stereotypes = readOptionalStringList(json, "stereotypes");
+
+    ElementDetailsDto created =
+        writeGateway.createElement(
+            new CreateElementRequest(modelType, name, parentId, documentation, stereotypes));
+    return new WriteResponse(201, "Created", created);
+  }
+
+  WriteResponse handleUpdateElement(String elementId, String body) {
+    if (!IdValidator.isValid(elementId)) {
+      throw new VpValidationException("Invalid element identifier");
+    }
+    JsonObject json = parseJsonObject(body);
+    String name = readOptionalString(json, "name");
+    String documentation = readOptionalString(json, "documentation");
+    List<String> addStereotypes = readOptionalStringList(json, "addStereotypes");
+    List<String> removeStereotypes = readOptionalStringList(json, "removeStereotypes");
+    Map<String, String> setTaggedValues = readOptionalStringMap(json, "setTaggedValues");
+    List<String> removeTaggedValues = readOptionalStringList(json, "removeTaggedValues");
+
+    ElementDetailsDto updated =
+        writeGateway.updateElement(
+            elementId,
+            new UpdateElementRequest(
+                name,
+                documentation,
+                addStereotypes,
+                removeStereotypes,
+                setTaggedValues,
+                removeTaggedValues));
+    return new WriteResponse(200, "OK", updated);
+  }
+
+  WriteResponse handleAddDiagramNode(String diagramId, String body) {
+    if (!IdValidator.isValid(diagramId)) {
+      throw new VpValidationException("Invalid diagram identifier");
+    }
+    JsonObject json = parseJsonObject(body);
+    String modelElementId = readOptionalString(json, "modelElementId");
+    Integer x = readOptionalInteger(json, "x");
+    Integer y = readOptionalInteger(json, "y");
+    Integer width = readOptionalInteger(json, "width");
+    Integer height = readOptionalInteger(json, "height");
+
+    NodeDto node =
+        writeGateway.addDiagramNode(
+            diagramId, new AddDiagramNodeRequest(modelElementId, x, y, width, height));
+    return new WriteResponse(201, "Created", node);
+  }
+
+  WriteResponse handleCreateRelationship(String body) {
+    JsonObject json = parseJsonObject(body);
+    String relationshipType = readOptionalString(json, "relationshipType");
+    String fromId = readOptionalString(json, "fromId");
+    String toId = readOptionalString(json, "toId");
+    String name = readOptionalString(json, "name");
+    String documentation = readOptionalString(json, "documentation");
+    List<String> stereotypes = readOptionalStringList(json, "stereotypes");
+    String diagramId = readOptionalString(json, "diagramId");
+    String fromShapeId = readOptionalString(json, "fromShapeId");
+    String toShapeId = readOptionalString(json, "toShapeId");
+
+    CreatedRelationshipDto created =
+        writeGateway.createRelationship(
+            new CreateRelationshipRequest(
+                relationshipType,
+                fromId,
+                toId,
+                name,
+                documentation,
+                stereotypes,
+                diagramId,
+                fromShapeId,
+                toShapeId));
+    return new WriteResponse(201, "Created", created);
+  }
+
+  WriteResponse handleRemoveDiagramElement(String diagramId, String shapeId) {
+    if (!IdValidator.isValid(diagramId)) {
+      throw new VpValidationException("Invalid diagram identifier");
+    }
+    if (!IdValidator.isValid(shapeId)) {
+      throw new VpValidationException("Invalid diagram element identifier");
+    }
+    DiagramElementRemovalDto removal = writeGateway.removeDiagramElement(diagramId, shapeId);
+    return new WriteResponse(200, "OK", removal);
+  }
+
+  WriteResponse handleDeleteElement(String elementId, boolean confirm) {
+    if (!IdValidator.isValid(elementId)) {
+      throw new VpValidationException("Invalid element identifier");
+    }
+    ElementDeletionDto deletion = writeGateway.deleteElement(elementId, confirm);
+    return new WriteResponse(200, "OK", deletion);
+  }
+
+  private static JsonObject parseJsonObject(String body) {
+    if (body == null || body.isBlank()) {
+      throw new VpValidationException("Request body must be a JSON object");
+    }
+    try {
+      JsonElement parsed = JsonParser.parseString(body);
+      if (!parsed.isJsonObject()) {
+        throw new VpValidationException("Request body must be a JSON object");
+      }
+      return parsed.getAsJsonObject();
+    } catch (JsonSyntaxException e) {
+      throw new VpValidationException("Malformed JSON request body", e);
+    }
+  }
+
+  private static String readOptionalString(JsonObject obj, String field) {
+    if (!obj.has(field) || obj.get(field).isJsonNull()) {
+      return null;
+    }
+    JsonElement element = obj.get(field);
+    if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isString()) {
+      throw new VpValidationException("Field '" + field + "' must be a string");
+    }
+    return element.getAsString();
+  }
+
+  private static Integer readOptionalInteger(JsonObject obj, String field) {
+    if (!obj.has(field) || obj.get(field).isJsonNull()) {
+      return null;
+    }
+    JsonElement element = obj.get(field);
+    if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isNumber()) {
+      throw new VpValidationException("Field '" + field + "' must be an integer");
+    }
+    JsonPrimitive primitive = element.getAsJsonPrimitive();
+    try {
+      return new BigDecimal(primitive.getAsString()).intValueExact();
+    } catch (ArithmeticException | NumberFormatException e) {
+      throw new VpValidationException("Field '" + field + "' must be an integer", e);
+    }
+  }
+
+  private static List<String> readOptionalStringList(JsonObject obj, String field) {
+    if (!obj.has(field) || obj.get(field).isJsonNull()) {
+      return List.of();
+    }
+    JsonElement element = obj.get(field);
+    if (!element.isJsonArray()) {
+      throw new VpValidationException("Field '" + field + "' must be an array of strings");
+    }
+    JsonArray array = element.getAsJsonArray();
+    List<String> result = new ArrayList<>(array.size());
+    for (JsonElement item : array) {
+      if (item == null || !item.isJsonPrimitive() || !item.getAsJsonPrimitive().isString()) {
+        throw new VpValidationException("Field '" + field + "' must contain only strings");
+      }
+      result.add(item.getAsString());
+    }
+    return List.copyOf(result);
+  }
+
+  private static Map<String, String> readOptionalStringMap(JsonObject obj, String field) {
+    if (!obj.has(field) || obj.get(field).isJsonNull()) {
+      return Map.of();
+    }
+    JsonElement element = obj.get(field);
+    if (!element.isJsonObject()) {
+      throw new VpValidationException("Field '" + field + "' must be a JSON object");
+    }
+    JsonObject mapObj = element.getAsJsonObject();
+    Map<String, String> result = new LinkedHashMap<>();
+    for (Map.Entry<String, JsonElement> entry : mapObj.entrySet()) {
+      JsonElement val = entry.getValue();
+      if (val == null || !val.isJsonPrimitive() || !val.getAsJsonPrimitive().isString()) {
+        throw new VpValidationException(
+            "Field '" + field + "." + entry.getKey() + "' must be a string");
+      }
+      result.put(entry.getKey(), val.getAsString());
+    }
+    return result;
+  }
+
+  static final class WriteResponse {
+    final int status;
+    final String reasonPhrase;
+    final Object payload;
+
+    WriteResponse(int status, String reasonPhrase, Object payload) {
+      this.status = status;
+      this.reasonPhrase = reasonPhrase;
+      this.payload = payload;
+    }
+  }
+}

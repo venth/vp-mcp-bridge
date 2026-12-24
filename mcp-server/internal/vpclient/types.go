@@ -1,0 +1,355 @@
+package vpclient
+
+// HealthStatus mirrors io.github.venth.vpmcp.domain.HealthStatus.
+type HealthStatus struct {
+	Status        string `json:"status"`
+	ProjectLoaded bool   `json:"projectLoaded"`
+	ProjectName   string `json:"projectName"`
+}
+
+// DiagramSummary mirrors io.github.venth.vpmcp.domain.DiagramSummary.
+type DiagramSummary struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Type string `json:"type"`
+}
+
+// Bounds mirrors io.github.venth.vpmcp.domain.BoundsDto.
+type Bounds struct {
+	X      int `json:"x"`
+	Y      int `json:"y"`
+	Width  int `json:"width"`
+	Height int `json:"height"`
+}
+
+// Node mirrors io.github.venth.vpmcp.domain.NodeDto.
+type Node struct {
+	ID             string   `json:"id"`
+	ModelElementID string   `json:"modelElementId"`
+	Name           string   `json:"name"`
+	ShapeType      string   `json:"shapeType"`
+	ModelType      string   `json:"modelType"`
+	ParentID       string   `json:"parentId"`
+	Stereotypes    []string `json:"stereotypes"`
+	Documentation  *string  `json:"documentation,omitempty"`
+	Bounds         *Bounds  `json:"bounds,omitempty"`
+	Operator       *string  `json:"operator,omitempty"`
+	Guard          *string  `json:"guard,omitempty"`
+	ClassifierID   string   `json:"classifierId,omitempty"`
+	SubDiagramIDs  []string `json:"subDiagramIds,omitempty"`
+}
+
+// Edge mirrors io.github.venth.vpmcp.domain.EdgeDto.
+type Edge struct {
+	ID             string          `json:"id"`
+	ModelElementID string          `json:"modelElementId"`
+	Name           string          `json:"name"`
+	ShapeType      string          `json:"shapeType"`
+	ModelType      string          `json:"modelType"`
+	SourceID       string          `json:"sourceId"`
+	TargetID       string          `json:"targetId"`
+	Documentation  *string         `json:"documentation,omitempty"`
+	Message        *MessageDetails `json:"message,omitempty"`
+}
+
+// DiagramGraph mirrors io.github.venth.vpmcp.domain.DiagramGraph.
+type DiagramGraph struct {
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	Type          string `json:"type"`
+	Documentation string `json:"documentation"`
+	Nodes         []Node `json:"nodes"`
+	Edges         []Edge `json:"edges"`
+}
+
+// ElementChildSummary mirrors io.github.venth.vpmcp.domain.ElementChildSummary.
+type ElementChildSummary struct {
+	ID           string   `json:"id"`
+	Name         string   `json:"name"`
+	ModelType    string   `json:"modelType"`
+	Stereotypes  []string `json:"stereotypes"`
+	ClassifierID string   `json:"classifierId,omitempty"`
+}
+
+// ModelRelationship mirrors io.github.venth.vpmcp.domain.ModelRelationshipDto.
+type ModelRelationship struct {
+	ID                string   `json:"id,omitempty"`
+	ModelType         string   `json:"modelType,omitempty"`
+	Name              string   `json:"name,omitempty"`
+	Direction         string   `json:"direction"`
+	OtherEndID        string   `json:"otherEndId,omitempty"`
+	OtherEndName      string   `json:"otherEndName,omitempty"`
+	OtherEndModelType string   `json:"otherEndModelType,omitempty"`
+	Stereotypes       []string `json:"stereotypes,omitempty"`
+}
+
+// DiagramRef mirrors io.github.venth.vpmcp.domain.DiagramRefDto.
+type DiagramRef struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Type string `json:"type"`
+}
+
+// TaggedValue mirrors io.github.venth.vpmcp.domain.TaggedValueDto.
+type TaggedValue struct {
+	Name           string `json:"name"`
+	Value          string `json:"value"`
+	Type           string `json:"type"`
+	ValueElementID string `json:"valueElementId,omitempty"`
+	Stereotype     string `json:"stereotype,omitempty"`
+}
+
+// Parameter mirrors io.github.venth.vpmcp.domain.ParameterDto.
+type Parameter struct {
+	Name          string `json:"name"`
+	Type          string `json:"type"`
+	TypeElementID string `json:"typeElementId,omitempty"`
+	Direction     string `json:"direction,omitempty"`
+	Multiplicity  string `json:"multiplicity,omitempty"`
+	DefaultValue  string `json:"defaultValue,omitempty"`
+}
+
+// OperationDetails mirrors io.github.venth.vpmcp.domain.OperationDetailsDto.
+type OperationDetails struct {
+	Visibility          string      `json:"visibility,omitempty"`
+	ReturnType          string      `json:"returnType,omitempty"`
+	ReturnTypeElementID string      `json:"returnTypeElementId,omitempty"`
+	Parameters          []Parameter `json:"parameters,omitempty"`
+	IsAbstract          bool        `json:"isAbstract,omitempty"`
+	IsStatic            bool        `json:"isStatic,omitempty"`
+	IsLeaf              bool        `json:"isLeaf,omitempty"`
+	IsQuery             bool        `json:"isQuery,omitempty"`
+	Scope               string      `json:"scope,omitempty"`
+}
+
+// AttributeDetails mirrors io.github.venth.vpmcp.domain.AttributeDetailsDto.
+type AttributeDetails struct {
+	Visibility    string `json:"visibility,omitempty"`
+	Type          string `json:"type,omitempty"`
+	TypeElementID string `json:"typeElementId,omitempty"`
+	Multiplicity  string `json:"multiplicity,omitempty"`
+	InitialValue  string `json:"initialValue,omitempty"`
+	Scope         string `json:"scope,omitempty"`
+	IsStatic      bool   `json:"isStatic,omitempty"`
+	IsReadOnly    bool   `json:"isReadOnly,omitempty"`
+	IsDerived     bool   `json:"isDerived,omitempty"`
+}
+
+// MessageDetails mirrors io.github.venth.vpmcp.domain.MessageDetailsDto.
+type MessageDetails struct {
+	MessageKind    string `json:"messageKind,omitempty"`
+	SequenceNumber string `json:"sequenceNumber,omitempty"`
+	Guard          string `json:"guard,omitempty"`
+	OperationID    string `json:"operationId,omitempty"`
+	OperationName  string `json:"operationName,omitempty"`
+}
+
+// UseCaseExtensionPoint mirrors io.github.venth.vpmcp.domain.UseCaseExtensionPointDto.
+type UseCaseExtensionPoint struct {
+	ID             string `json:"id"`
+	Name           string `json:"name"`
+	SequenceNumber int    `json:"sequenceNumber"`
+}
+
+// UseCaseExtension mirrors io.github.venth.vpmcp.domain.UseCaseExtensionDto.
+type UseCaseExtension struct {
+	ID                      string        `json:"id"`
+	Text                    string        `json:"text"`
+	Type                    string        `json:"type"`
+	ExtensionPointUseCaseID string        `json:"extensionPointUseCaseId,omitempty"`
+	SubSteps                []UseCaseStep `json:"subSteps,omitempty"`
+}
+
+// UseCaseStep mirrors io.github.venth.vpmcp.domain.UseCaseStepDto.
+type UseCaseStep struct {
+	ID         string             `json:"id"`
+	Text       string             `json:"text"`
+	Type       string             `json:"type"`
+	SubSteps   []UseCaseStep      `json:"subSteps,omitempty"`
+	Extensions []UseCaseExtension `json:"extensions,omitempty"`
+}
+
+// UseCaseScenario mirrors io.github.venth.vpmcp.domain.UseCaseScenarioDto.
+type UseCaseScenario struct {
+	ID                string             `json:"id"`
+	Name              string             `json:"name"`
+	Steps             []UseCaseStep      `json:"steps,omitempty"`
+	Extensions        []UseCaseExtension `json:"extensions,omitempty"`
+	ActivityDiagramID string             `json:"activityDiagramId,omitempty"`
+	SequenceDiagramID string             `json:"sequenceDiagramId,omitempty"`
+}
+
+// UseCaseFlowItem mirrors io.github.venth.vpmcp.domain.UseCaseFlowItemDto.
+type UseCaseFlowItem struct {
+	SequenceNumber int    `json:"sequenceNumber"`
+	EventType      string `json:"eventType"`
+	Value          string `json:"value"`
+}
+
+// UseCaseFlow mirrors io.github.venth.vpmcp.domain.UseCaseFlowDto.
+type UseCaseFlow struct {
+	Name           string            `json:"name"`
+	InputHeader    string            `json:"inputHeader,omitempty"`
+	ResponseHeader string            `json:"responseHeader,omitempty"`
+	Items          []UseCaseFlowItem `json:"items,omitempty"`
+}
+
+// UseCaseDetails mirrors io.github.venth.vpmcp.domain.UseCaseDetailsDto.
+type UseCaseDetails struct {
+	PreConditions      string                  `json:"preConditions,omitempty"`
+	PostConditions     string                  `json:"postConditions,omitempty"`
+	Scenarios          []UseCaseScenario       `json:"scenarios,omitempty"`
+	Flows              []UseCaseFlow           `json:"flows,omitempty"`
+	ExtensionPoints    []UseCaseExtensionPoint `json:"extensionPoints,omitempty"`
+	ScenariosTruncated bool                    `json:"scenariosTruncated,omitempty"`
+}
+
+// ElementSummary mirrors io.github.venth.vpmcp.domain.ElementSummaryDto.
+type ElementSummary struct {
+	ID           string   `json:"id"`
+	Name         string   `json:"name"`
+	ModelType    string   `json:"modelType"`
+	ParentID     string   `json:"parentId"`
+	Stereotypes  []string `json:"stereotypes"`
+	ClassifierID string   `json:"classifierId,omitempty"`
+}
+
+// ElementSearchResult mirrors io.github.venth.vpmcp.domain.ElementSearchResultDto.
+type ElementSearchResult struct {
+	Items   []ElementSummary `json:"items"`
+	Total   int              `json:"total"`
+	Offset  int              `json:"offset"`
+	Limit   int              `json:"limit"`
+	HasMore bool             `json:"hasMore"`
+}
+
+// ElementDetails mirrors io.github.venth.vpmcp.domain.ElementDetailsDto.
+type ElementDetails struct {
+	ID                     string                `json:"id"`
+	Name                   string                `json:"name"`
+	ModelType              string                `json:"modelType"`
+	ParentID               string                `json:"parentId"`
+	ChildIDs               []string              `json:"childIds"`
+	Stereotypes            []string              `json:"stereotypes"`
+	Documentation          string                `json:"documentation"`
+	Children               []ElementChildSummary `json:"children,omitempty"`
+	ChildrenTruncated      bool                  `json:"childrenTruncated,omitempty"`
+	ClassifierID           string                `json:"classifierId,omitempty"`
+	Relationships          []ModelRelationship   `json:"relationships,omitempty"`
+	RelationshipsTruncated bool                  `json:"relationshipsTruncated,omitempty"`
+	Diagrams               []DiagramRef          `json:"diagrams,omitempty"`
+	DiagramsTruncated      bool                  `json:"diagramsTruncated,omitempty"`
+	SubDiagrams            []DiagramRef          `json:"subDiagrams,omitempty"`
+	SubDiagramsTruncated   bool                  `json:"subDiagramsTruncated,omitempty"`
+	TaggedValues           []TaggedValue         `json:"taggedValues,omitempty"`
+	TaggedValuesTruncated  bool                  `json:"taggedValuesTruncated,omitempty"`
+	Operation              *OperationDetails     `json:"operation,omitempty"`
+	Attribute              *AttributeDetails     `json:"attribute,omitempty"`
+	Message                *MessageDetails       `json:"message,omitempty"`
+	UseCase                *UseCaseDetails       `json:"useCase,omitempty"`
+}
+
+// GetDiagramOptions controls optional payload fields returned by GET /diagrams/{id}.
+type GetDiagramOptions struct {
+	IncludeBounds bool
+	IncludeDocs   bool
+}
+
+// GetElementOptions controls optional payload fields returned by GET /elements/{id}.
+type GetElementOptions struct {
+	IncludeChildren      bool
+	IncludeRelationships bool
+	IncludeDiagrams      bool
+	IncludeTaggedValues  bool
+	IncludeScenarios     bool
+}
+
+// SearchElementsOptions controls filtering and pagination for GET /elements/search.
+type SearchElementsOptions struct {
+	Query      string
+	ModelType  string
+	Stereotype string
+	Limit      int
+	Offset     int
+}
+
+// UpdateElementRequest is the JSON request body for PATCH /elements/{id}.
+type UpdateElementRequest struct {
+	Name               *string           `json:"name,omitempty"`
+	Documentation      *string           `json:"documentation,omitempty"`
+	AddStereotypes     []string          `json:"addStereotypes,omitempty"`
+	RemoveStereotypes  []string          `json:"removeStereotypes,omitempty"`
+	SetTaggedValues    map[string]string `json:"setTaggedValues,omitempty"`
+	RemoveTaggedValues []string          `json:"removeTaggedValues,omitempty"`
+}
+
+// CreateElementRequest is the JSON request body for POST /elements.
+type CreateElementRequest struct {
+	ModelType     string   `json:"modelType"`
+	Name          string   `json:"name,omitempty"`
+	ParentID      string   `json:"parentId,omitempty"`
+	Documentation string   `json:"documentation,omitempty"`
+	Stereotypes   []string `json:"stereotypes,omitempty"`
+}
+
+// AddDiagramNodeRequest is the JSON request body for POST /diagrams/{id}/nodes.
+type AddDiagramNodeRequest struct {
+	ModelElementID string `json:"modelElementId"`
+	X              *int   `json:"x,omitempty"`
+	Y              *int   `json:"y,omitempty"`
+	Width          *int   `json:"width,omitempty"`
+	Height         *int   `json:"height,omitempty"`
+}
+
+// CreateRelationshipRequest is the JSON request body for POST /relationships.
+type CreateRelationshipRequest struct {
+	RelationshipType string   `json:"relationshipType"`
+	FromID           string   `json:"fromId"`
+	ToID             string   `json:"toId"`
+	Name             string   `json:"name,omitempty"`
+	Documentation    string   `json:"documentation,omitempty"`
+	Stereotypes      []string `json:"stereotypes,omitempty"`
+	DiagramID        string   `json:"diagramId,omitempty"`
+	FromShapeID      string   `json:"fromShapeId,omitempty"`
+	ToShapeID        string   `json:"toShapeId,omitempty"`
+}
+
+// CreatedRelationship mirrors the JSON response for POST /relationships.
+type CreatedRelationship struct {
+	ID            string   `json:"id"`
+	ModelType     string   `json:"modelType"`
+	Name          string   `json:"name"`
+	FromID        string   `json:"fromId"`
+	ToID          string   `json:"toId"`
+	Stereotypes   []string `json:"stereotypes"`
+	Documentation string   `json:"documentation,omitempty"`
+	DiagramID     string   `json:"diagramId,omitempty"`
+	ConnectorID   string   `json:"connectorId,omitempty"`
+}
+
+// DiagramElementRemoval mirrors the JSON response for DELETE /diagrams/{diagramId}/elements/{shapeId}.
+type DiagramElementRemoval struct {
+	DiagramID        string `json:"diagramId"`
+	DiagramElementID string `json:"diagramElementId"`
+	ShapeType        string `json:"shapeType"`
+	ModelElementID   string `json:"modelElementId,omitempty"`
+	Removed          bool   `json:"removed"`
+	ModelPreserved   bool   `json:"modelPreserved"`
+}
+
+// ElementDeletion mirrors the JSON response for DELETE /elements/{id}.
+type ElementDeletion struct {
+	ID                      string `json:"id"`
+	Name                    string `json:"name"`
+	ModelType               string `json:"modelType"`
+	Deleted                 bool   `json:"deleted"`
+	RemovedChildCount       int    `json:"removedChildCount"`
+	RemovedDiagramCount     int    `json:"removedDiagramCount"`
+	RemovedDiagramViewCount int    `json:"removedDiagramViewCount"`
+}
+
+type errorPayload struct {
+	Status  int    `json:"status"`
+	Error   string `json:"error"`
+	Message string `json:"message"`
+}

@@ -1,0 +1,73 @@
+# Agent Instructions — vp-mcp-bridge
+
+## Plan-First Gate
+
+Before editing code for any non-trivial task — multi-file changes, new MCP tools, HTTP/JSON contract changes, or `ROADMAP.md` items — you MUST:
+
+1. Check `docs/vp-18-quirks.md` and `.vp-api-index/` (see [Working with Visual Paradigm Open API](#working-with-visual-paradigm-open-api)).
+2. Present a concise plan covering:
+   - a single cohesive slice of work,
+   - the JSON/HTTP contract and Visual Paradigm Open API calls involved,
+   - the exact file list and disjoint write scopes,
+   - the test plan (unit and headless E2E where applicable).
+3. Wait for explicit user approval before modifying files.
+
+**Exception:** Small, unambiguous fixes or an explicit user instruction to skip the planning step.
+
+## Multi-Agent Orchestration & Scope Isolation
+
+Structure non-trivial work into specialized roles with explicit Read/Write boundaries:
+
+- **Explorer / Planner (Read-Only):** Inspects the codebase, `docs/vp-18-quirks.md`, and `.vp-api-index/`, and drafts the plan without modifying files.
+- **Test Engineer / Implementer (Scoped Write, TDD):** Writes failing tests first and implements changes strictly within approved, disjoint write scopes.
+- **Inspector / Verifier (Read-Only):** Audits diffs against requirements, architecture boundaries, and hygiene rules, and runs the [Quality Gates](#quality-gates).
+
+**Strict scope isolation:** Never modify or delete files outside the approved scope. If a file outside scope appears questionable or redundant, report it to the user instead of editing or deleting it silently.
+
+## Circuit Breaker & Three-Tier Escalation Protocol
+
+- **Circuit Breaker:** Allow at most **2 automated fix iterations** for the same error or failing test. After 2 failed attempts, stop immediately and escalate to the user with concrete facts from logs/`openapi.jar`, hypotheses already ruled out, and actionable options.
+- **Three-Tier Escalation Protocol (no silent assumptions on ambiguity):**
+  - **Tier 1 (Local):** Minor details clearly governed by existing repository conventions — resolve locally.
+  - **Tier 2 (Technical):** Non-trivial architectural trade-offs or undocumented Visual Paradigm 18.1 nuances — analyze and document verified findings (e.g., in `docs/vp-18-quirks.md`) before proceeding.
+  - **Tier 3 (User):** Ambiguous requirements, public MCP contract changes, missing Visual Paradigm Open API capabilities, destructive operations, or a tripped Circuit Breaker — pause and escalate to the user.
+
+## Working with Visual Paradigm Open API
+
+Whenever a task touches the Visual Paradigm Open API (`com.vp.*`, `io.github.venth.vpmcp.adapter`, or headless E2E tests):
+
+1. **Read known quirks first:** Check `docs/vp-18-quirks.md` before designing or changing adapter/E2E code so you do not rediscover already-solved Visual Paradigm 18.1 issues (Swing EDT, `Plugin.sh` headless bug, relationship models, `deleteViewOnly()` ordering, label resolution, `IUseCase` flows, tagged values).
+2. **Use the local API index instead of repeated `vp-api.sh` calls:**
+   - Check if `.vp-api-index/` exists. If not, build it once with:
+     ```bash
+     ./scripts/build-vp-api-index.sh
+     ```
+   - Search the generated index directly with `rg` or `grep`:
+     - `.vp-api-index/classes.txt` — sorted public FQCNs,
+     - `.vp-api-index/api-flat.txt` — single-line `<FQCN> | <signature>` entries (best for fast symbol lookups without losing the enclosing type name),
+     - `.vp-api-index/api-signatures.txt` — full `javap -public` declarations for inspecting an entire interface or class.
+3. **Treat `./scripts/vp-api.sh` as a supplemental tool:** Use it for a quick single-type lookup (including local JavaDoc snippets when available) or when the local index has not been built yet.
+4. **Keep `docs/vp-18-quirks.md` up to date:** Every newly discovered Visual Paradigm 18.1 limitation, Open API quirk, or workaround verified in E2E tests must be documented in `docs/vp-18-quirks.md`.
+
+## Quality Gates
+
+Run all applicable checks before completing a task or creating a commit:
+
+- **Java (plugin):** `./mvnw -B -q spotless:apply verify`
+- **Go (`mcp-server/`):** `gofmt -l .` (must be empty), `go vet ./...`, `go test -race -count=1 ./...`, and `go vet -tags=e2e ./e2e/...`
+- **Bash (`scripts/`):** `bash -n scripts/*.sh` (and `shellcheck -x -S error scripts/*.sh` when available)
+- **Headless E2E:** `./scripts/run-e2e.sh` (when changes touch the adapter, HTTP bridge, or MCP tool behavior against Visual Paradigm)
+
+## Repository Hygiene & Architecture Rules
+
+- **License (Apache 2.0) & forbidden artifacts:** Never track or force-add ignored, proprietary, or generated local artifacts: `.env.local`, `.vp-api-index/` (signatures extracted from proprietary `openapi.jar`), `openapi.jar`, `bin/`, `target/`, `*.test`, or private `.vpp` files.
+- **Local environment configuration:** Helper scripts under `scripts/` load optional overrides from a gitignored `.env.local` file (see `.env.local.example` and `scripts/_vp-env.sh`).
+- **English-only & no private data:** Keep all tracked files (`scripts/`, `docs/`, `AGENTS.md`, `README.md`, source/tests) in English only, with no local machine/user paths (`/Users/`, `/home/`), personal emails, or private `.vpp` project names.
+- **Architecture boundaries:** Keep `com.vp.*`, `java.awt.*`, and `javax.swing.*` strictly inside `io.github.venth.vpmcp.adapter`, and never use `com.sun.net.httpserver` (unavailable in the bundled VP JRE 11).
+
+## Local Git & Commit Policy
+
+- **Allowed:** `git status`, `git diff`, `git add <explicit paths>`, and small, logical local commits in English following Conventional Commits — only after:
+  1. All applicable [Quality Gates](#quality-gates) pass, and
+  2. `git diff --cached --name-only` and staged diffs are verified against [Repository Hygiene & Architecture Rules](#repository-hygiene--architecture-rules) (no forbidden artifacts, English-only text, and no local paths).
+- **Prohibited** (unless explicitly requested by the user in the current turn): `git push`, `git tag`, `git remote` modifications, `git reset --hard`, `git rebase`, `git commit --amend` on shared commits, and any other history rewriting.

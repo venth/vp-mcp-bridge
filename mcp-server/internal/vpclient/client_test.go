@@ -1,0 +1,1174 @@
+package vpclient_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/venth/vp-mcp-bridge/mcp-server/internal/vpclient"
+)
+
+func TestBaseURLFromEnv(t *testing.T) {
+	t.Run("defaults when unset", func(t *testing.T) {
+		t.Setenv(vpclient.EnvBridgeURL, "")
+		if got := vpclient.BaseURLFromEnv(); got != vpclient.DefaultBaseURL {
+			t.Fatalf("got %q, want %q", got, vpclient.DefaultBaseURL)
+		}
+	})
+
+	t.Run("uses trimmed env value", func(t *testing.T) {
+		t.Setenv(vpclient.EnvBridgeURL, "  http://127.0.0.1:21000/  ")
+		if got := vpclient.BaseURLFromEnv(); got != "http://127.0.0.1:21000" {
+			t.Fatalf("got %q, want %q", got, "http://127.0.0.1:21000")
+		}
+	})
+}
+
+func TestClientHealth(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/health" {
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL.String())
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"status":        "ok",
+			"projectLoaded": true,
+			"projectName":   "Payments",
+		})
+	}))
+	defer srv.Close()
+
+	client, err := vpclient.NewClient(srv.URL, nil)
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+
+	got, err := client.Health(context.Background())
+	if err != nil {
+		t.Fatalf("Health failed: %v", err)
+	}
+	if got.Status != "ok" || !got.ProjectLoaded || got.ProjectName != "Payments" {
+		t.Fatalf("unexpected health status: %+v", got)
+	}
+}
+
+func TestClientListDiagrams(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/diagrams" {
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL.String())
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode([]map[string]any{
+			{"id": "d-1", "name": "Domain Model", "type": "ClassDiagram"},
+			{"id": "d-2", "name": "Checkout Flow", "type": "SequenceDiagram"},
+		})
+	}))
+	defer srv.Close()
+
+	client, err := vpclient.NewClient(srv.URL, nil)
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+
+	got, err := client.ListDiagrams(context.Background())
+	if err != nil {
+		t.Fatalf("ListDiagrams failed: %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("got %d diagrams, want 2", len(got))
+	}
+	if got[0].ID != "d-1" || got[0].Name != "Domain Model" || got[0].Type != "ClassDiagram" {
+		t.Fatalf("unexpected diagram[0]: %+v", got[0])
+	}
+}
+
+func TestClientGetDiagram(t *testing.T) {
+	t.Run("default flags false and path escaping", func(t *testing.T) {
+		var gotRawPath string
+		var gotQuery string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			gotRawPath = r.URL.EscapedPath()
+			gotQuery = r.URL.RawQuery
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{
+				"id": "diag:1/2",
+				"name": "System",
+				"type": "ComponentDiagram",
+				"documentation": "",
+				"nodes": [
+					{
+						"id": "n1",
+						"modelElementId": "m1",
+						"name": "API",
+						"shapeType": "Component",
+						"modelType": "Component",
+						"parentId": "",
+						"stereotypes": ["service"]
+					}
+				],
+				"edges": [
+					{
+						"id": "e1",
+						"modelElementId": "me1",
+						"name": "calls",
+						"shapeType": "Dependency",
+						"modelType": "Dependency",
+						"sourceId": "n1",
+						"targetId": "n2"
+					}
+				]
+			}`))
+		}))
+		defer srv.Close()
+
+		client, err := vpclient.NewClient(srv.URL, nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+
+		got, err := client.GetDiagram(context.Background(), "diag:1/2", vpclient.GetDiagramOptions{})
+		if err != nil {
+			t.Fatalf("GetDiagram failed: %v", err)
+		}
+		if gotRawPath != "/diagrams/diag:1%2F2" {
+			t.Fatalf("got escaped path %q, want %q", gotRawPath, "/diagrams/diag:1%2F2")
+		}
+		if gotQuery != "includeBounds=false&includeDocs=false" {
+			t.Fatalf("got query %q, want %q", gotQuery, "includeBounds=false&includeDocs=false")
+		}
+		if got.ID != "diag:1/2" || len(got.Nodes) != 1 || len(got.Edges) != 1 {
+			t.Fatalf("unexpected diagram graph: %+v", got)
+		}
+		if got.Nodes[0].Bounds != nil || got.Nodes[0].Documentation != nil {
+			t.Fatalf("expected optional node fields to be nil, got %+v", got.Nodes[0])
+		}
+		if got.Edges[0].Documentation != nil {
+			t.Fatalf("expected optional edge documentation to be nil, got %+v", got.Edges[0])
+		}
+	})
+
+	t.Run("includeBounds and includeDocs true", func(t *testing.T) {
+		var gotQuery string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			gotQuery = r.URL.RawQuery
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{
+				"id": "d1",
+				"name": "System",
+				"type": "ClassDiagram",
+				"documentation": "Diagram doc",
+				"nodes": [
+					{
+						"id": "n1",
+						"modelElementId": "m1",
+						"name": "Order",
+						"shapeType": "Class",
+						"modelType": "Class",
+						"parentId": "pkg1",
+						"stereotypes": [],
+						"documentation": "Order entity",
+						"bounds": {"x": 10, "y": 20, "width": 120, "height": 80},
+						"classifierId": "cls-order",
+						"subDiagramIds": ["sub-1", "sub-2"]
+					},
+					{
+						"id": "n2",
+						"modelElementId": "m2",
+						"name": "PaymentCheck",
+						"shapeType": "CombinedFragment",
+						"modelType": "CombinedFragment",
+						"parentId": "",
+						"stereotypes": [],
+						"operator": "alt",
+						"guard": "[amount > 0]"
+					}
+				],
+				"edges": [
+					{
+						"id": "e1",
+						"modelElementId": "me1",
+						"name": "owns",
+						"shapeType": "Association",
+						"modelType": "Association",
+						"sourceId": "n1",
+						"targetId": "n2",
+						"documentation": "1 to many",
+						"message": {
+							"messageKind": "synch",
+							"sequenceNumber": "1.2",
+							"guard": "[amount > 0]",
+							"operationId": "op-1",
+							"operationName": "charge"
+						}
+					}
+				]
+			}`))
+		}))
+		defer srv.Close()
+
+		client, err := vpclient.NewClient(srv.URL, nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+
+		got, err := client.GetDiagram(context.Background(), "d1", vpclient.GetDiagramOptions{
+			IncludeBounds: true,
+			IncludeDocs:   true,
+		})
+		if err != nil {
+			t.Fatalf("GetDiagram failed: %v", err)
+		}
+		if gotQuery != "includeBounds=true&includeDocs=true" {
+			t.Fatalf("got query %q, want %q", gotQuery, "includeBounds=true&includeDocs=true")
+		}
+		if got.Nodes[0].Bounds == nil || got.Nodes[0].Bounds.Width != 120 || got.Nodes[0].Bounds.Height != 80 {
+			t.Fatalf("unexpected bounds: %+v", got.Nodes[0].Bounds)
+		}
+		if got.Nodes[0].Documentation == nil || *got.Nodes[0].Documentation != "Order entity" {
+			t.Fatalf("unexpected node documentation: %+v", got.Nodes[0].Documentation)
+		}
+		if got.Nodes[0].Operator != nil || got.Nodes[0].Guard != nil {
+			t.Fatalf("expected nil operator/guard on regular node, got %+v", got.Nodes[0])
+		}
+		if got.Nodes[0].ClassifierID != "cls-order" {
+			t.Fatalf("got classifierId %q, want %q", got.Nodes[0].ClassifierID, "cls-order")
+		}
+		if len(got.Nodes[0].SubDiagramIDs) != 2 || got.Nodes[0].SubDiagramIDs[0] != "sub-1" || got.Nodes[0].SubDiagramIDs[1] != "sub-2" {
+			t.Fatalf("unexpected subDiagramIds: %+v", got.Nodes[0].SubDiagramIDs)
+		}
+		if len(got.Nodes) != 2 {
+			t.Fatalf("got %d nodes, want 2", len(got.Nodes))
+		}
+		if got.Nodes[1].ClassifierID != "" {
+			t.Fatalf("expected empty classifierId when omitted, got %q", got.Nodes[1].ClassifierID)
+		}
+		if len(got.Nodes[1].SubDiagramIDs) != 0 {
+			t.Fatalf("expected empty subDiagramIds when omitted, got %+v", got.Nodes[1].SubDiagramIDs)
+		}
+		if got.Nodes[1].Operator == nil || *got.Nodes[1].Operator != "alt" {
+			t.Fatalf("unexpected operator: %+v", got.Nodes[1].Operator)
+		}
+		if got.Nodes[1].Guard == nil || *got.Nodes[1].Guard != "[amount > 0]" {
+			t.Fatalf("unexpected guard: %+v", got.Nodes[1].Guard)
+		}
+		if got.Edges[0].Documentation == nil || *got.Edges[0].Documentation != "1 to many" {
+			t.Fatalf("unexpected edge documentation: %+v", got.Edges[0].Documentation)
+		}
+		if got.Edges[0].Message == nil || got.Edges[0].Message.MessageKind != "synch" || got.Edges[0].Message.SequenceNumber != "1.2" || got.Edges[0].Message.OperationID != "op-1" || got.Edges[0].Message.OperationName != "charge" {
+			t.Fatalf("unexpected edge message details: %+v", got.Edges[0].Message)
+		}
+	})
+
+	t.Run("rejects empty diagram id", func(t *testing.T) {
+		client, err := vpclient.NewClient("http://127.0.0.1:19876", nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+		_, err = client.GetDiagram(context.Background(), "   ", vpclient.GetDiagramOptions{})
+		if err == nil || !strings.Contains(err.Error(), "diagram") {
+			t.Fatalf("expected validation error for empty diagram id, got: %v", err)
+		}
+	})
+}
+
+func TestClientGetActiveDiagram(t *testing.T) {
+	t.Run("fetches active diagram with default flags false", func(t *testing.T) {
+		var gotPath string
+		var gotQuery string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			gotPath = r.URL.Path
+			gotQuery = r.URL.RawQuery
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{
+				"id": "d-active",
+				"name": "Checkout Sequence",
+				"type": "InteractionDiagram",
+				"documentation": "",
+				"nodes": [
+					{
+						"id": "n1",
+						"modelElementId": "m1",
+						"name": "alt",
+						"shapeType": "CombinedFragment",
+						"modelType": "CombinedFragment",
+						"parentId": "",
+						"stereotypes": [],
+						"operator": "alt",
+						"guard": "[valid]"
+					}
+				],
+				"edges": []
+			}`))
+		}))
+		defer srv.Close()
+
+		client, err := vpclient.NewClient(srv.URL, nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+
+		got, err := client.GetActiveDiagram(context.Background(), false, false)
+		if err != nil {
+			t.Fatalf("GetActiveDiagram failed: %v", err)
+		}
+		if gotPath != "/diagrams/active" {
+			t.Fatalf("got path %q, want %q", gotPath, "/diagrams/active")
+		}
+		if gotQuery != "includeBounds=false&includeDocs=false" {
+			t.Fatalf("got query %q, want %q", gotQuery, "includeBounds=false&includeDocs=false")
+		}
+		if got.ID != "d-active" || got.Type != "InteractionDiagram" || len(got.Nodes) != 1 {
+			t.Fatalf("unexpected active diagram: %+v", got)
+		}
+		if got.Nodes[0].Operator == nil || *got.Nodes[0].Operator != "alt" {
+			t.Fatalf("unexpected operator: %+v", got.Nodes[0].Operator)
+		}
+		if got.Nodes[0].Guard == nil || *got.Nodes[0].Guard != "[valid]" {
+			t.Fatalf("unexpected guard: %+v", got.Nodes[0].Guard)
+		}
+	})
+
+	t.Run("fetches active diagram with includeBounds and includeDocs true", func(t *testing.T) {
+		var gotQuery string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			gotQuery = r.URL.RawQuery
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{
+				"id": "d-active",
+				"name": "Active",
+				"type": "ClassDiagram",
+				"documentation": "Active doc",
+				"nodes": [],
+				"edges": []
+			}`))
+		}))
+		defer srv.Close()
+
+		client, err := vpclient.NewClient(srv.URL, nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+
+		got, err := client.GetActiveDiagram(context.Background(), true, true)
+		if err != nil {
+			t.Fatalf("GetActiveDiagram failed: %v", err)
+		}
+		if gotQuery != "includeBounds=true&includeDocs=true" {
+			t.Fatalf("got query %q, want %q", gotQuery, "includeBounds=true&includeDocs=true")
+		}
+		if got.Documentation != "Active doc" {
+			t.Fatalf("unexpected documentation: %q", got.Documentation)
+		}
+	})
+
+	t.Run("returns 404 APIError when no active diagram is open", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusNotFound)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"status":  404,
+				"error":   "Not Found",
+				"message": "No active diagram is open",
+			})
+		}))
+		defer srv.Close()
+
+		client, err := vpclient.NewClient(srv.URL, nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+
+		_, err = client.GetActiveDiagram(context.Background(), false, false)
+		if err == nil {
+			t.Fatalf("expected error, got nil")
+		}
+		var apiErr *vpclient.APIError
+		if !errors.As(err, &apiErr) {
+			t.Fatalf("expected *vpclient.APIError, got %T: %v", err, err)
+		}
+		if apiErr.StatusCode != http.StatusNotFound || apiErr.Message != "No active diagram is open" {
+			t.Fatalf("unexpected APIError: %+v", apiErr)
+		}
+	})
+}
+
+func TestClientGetElement(t *testing.T) {
+	t.Run("fetches element with path escaping and all flags false", func(t *testing.T) {
+		var gotRawPath string
+		var gotQuery string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			gotRawPath = r.URL.EscapedPath()
+			gotQuery = r.URL.RawQuery
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{
+				"id": "el/42",
+				"name": "PaymentGateway",
+				"modelType": "Interface",
+				"parentId": "pkg-1",
+				"childIds": ["op-1", "op-2"],
+				"stereotypes": ["boundary"],
+				"documentation": "Handles card charges"
+			}`))
+		}))
+		defer srv.Close()
+
+		client, err := vpclient.NewClient(srv.URL, nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+
+		got, err := client.GetElement(context.Background(), "el/42", vpclient.GetElementOptions{})
+		if err != nil {
+			t.Fatalf("GetElement failed: %v", err)
+		}
+		if gotRawPath != "/elements/el%2F42" {
+			t.Fatalf("got escaped path %q, want %q", gotRawPath, "/elements/el%2F42")
+		}
+		if gotQuery != "" {
+			t.Fatalf("got query %q, want empty", gotQuery)
+		}
+		if got.ID != "el/42" || got.Name != "PaymentGateway" || len(got.ChildIDs) != 2 || got.Documentation != "Handles card charges" {
+			t.Fatalf("unexpected element details: %+v", got)
+		}
+		if got.Children != nil || got.ChildrenTruncated || got.Relationships != nil || got.RelationshipsTruncated || got.Diagrams != nil || got.DiagramsTruncated || got.SubDiagrams != nil || got.SubDiagramsTruncated {
+			t.Fatalf("expected optional fields to be nil/false, got %+v", got)
+		}
+	})
+
+	t.Run("fetches element with children, relationships, and diagrams flags true", func(t *testing.T) {
+		var gotQuery string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			gotQuery = r.URL.RawQuery
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{
+				"id": "cls-1",
+				"name": "Order",
+				"modelType": "Class",
+				"parentId": "pkg-1",
+				"childIds": ["attr-1", "op-1"],
+				"stereotypes": ["entity"],
+				"documentation": "Order aggregate",
+				"classifierId": "cls-order-type",
+				"children": [
+					{"id": "attr-1", "name": "total : Money", "modelType": "Attribute", "stereotypes": [], "classifierId": "cls-money"},
+					{"id": "op-1", "name": "submit", "modelType": "Operation", "stereotypes": ["command"]}
+				],
+				"childrenTruncated": true,
+				"relationships": [
+					{
+						"id": "rel-1",
+						"modelType": "Dependency",
+						"name": "uses",
+						"direction": "OUTGOING",
+						"otherEndId": "cls-pay",
+						"otherEndName": "PaymentService",
+						"otherEndModelType": "Class",
+						"stereotypes": ["sync"]
+					}
+				],
+				"relationshipsTruncated": true,
+				"diagrams": [
+					{"id": "d-1", "name": "Overview", "type": "ClassDiagram"}
+				],
+				"diagramsTruncated": true,
+				"subDiagrams": [
+					{"id": "sub-1", "name": "Order Flow", "type": "BusinessProcessDiagram"}
+				],
+				"subDiagramsTruncated": true,
+				"taggedValues": [
+					{"name": "owner", "value": "billing", "type": "string", "stereotype": "service"}
+				],
+				"taggedValuesTruncated": true,
+				"operation": {
+					"visibility": "public",
+					"returnType": "boolean",
+					"returnTypeElementId": "cls-bool",
+					"parameters": [{"name": "id", "type": "String", "direction": "in"}],
+					"isQuery": true
+				},
+				"attribute": {
+					"visibility": "private",
+					"type": "Money",
+					"typeElementId": "cls-money",
+					"multiplicity": "1",
+					"isReadOnly": true
+				},
+				"message": {
+					"messageKind": "asynch",
+					"sequenceNumber": "2.1",
+					"guard": "[ready]",
+					"operationId": "op-1",
+					"operationName": "submit"
+				},
+				"useCase": {
+					"preConditions": "Cart not empty",
+					"postConditions": "Order created",
+					"scenarios": [
+						{
+							"id": "sc-1",
+							"name": "Main Flow",
+							"steps": [
+								{"id": "st-1", "text": "Submit order", "type": "NORMAL"}
+							],
+							"activityDiagramId": "act-1"
+						}
+					],
+					"flows": [
+						{
+							"name": "Primary",
+							"inputHeader": "Actor",
+							"responseHeader": "System",
+							"items": [{"sequenceNumber": 1, "eventType": "INPUT", "value": "Clicks pay"}]
+						}
+					],
+					"extensionPoints": [
+						{"id": "ep-1", "name": "Apply Coupon", "sequenceNumber": 1}
+					],
+					"scenariosTruncated": true
+				}
+			}`))
+		}))
+		defer srv.Close()
+
+		client, err := vpclient.NewClient(srv.URL, nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+
+		got, err := client.GetElement(context.Background(), "cls-1", vpclient.GetElementOptions{
+			IncludeChildren:      true,
+			IncludeRelationships: true,
+			IncludeDiagrams:      true,
+			IncludeTaggedValues:  true,
+			IncludeScenarios:     true,
+		})
+		if err != nil {
+			t.Fatalf("GetElement failed: %v", err)
+		}
+		if gotQuery != "includeChildren=true&includeDiagrams=true&includeRelationships=true&includeScenarios=true&includeTaggedValues=true" {
+			t.Fatalf("got query %q, want %q", gotQuery, "includeChildren=true&includeDiagrams=true&includeRelationships=true&includeScenarios=true&includeTaggedValues=true")
+		}
+		if len(got.Children) != 2 {
+			t.Fatalf("got %d children, want 2", len(got.Children))
+		}
+		if got.ClassifierID != "cls-order-type" {
+			t.Fatalf("got element classifierId %q, want %q", got.ClassifierID, "cls-order-type")
+		}
+		if got.Children[0].ID != "attr-1" || got.Children[0].Name != "total : Money" || got.Children[0].ModelType != "Attribute" || got.Children[0].ClassifierID != "cls-money" {
+			t.Fatalf("unexpected child[0]: %+v", got.Children[0])
+		}
+		if got.Children[1].ID != "op-1" || len(got.Children[1].Stereotypes) != 1 || got.Children[1].Stereotypes[0] != "command" || got.Children[1].ClassifierID != "" {
+			t.Fatalf("unexpected child[1]: %+v", got.Children[1])
+		}
+		if !got.ChildrenTruncated {
+			t.Fatalf("expected ChildrenTruncated=true")
+		}
+		if len(got.Relationships) != 1 || got.Relationships[0].ID != "rel-1" || got.Relationships[0].Direction != "OUTGOING" || got.Relationships[0].OtherEndID != "cls-pay" || !got.RelationshipsTruncated {
+			t.Fatalf("unexpected relationships: %+v (truncated=%v)", got.Relationships, got.RelationshipsTruncated)
+		}
+		if len(got.Diagrams) != 1 || got.Diagrams[0].ID != "d-1" || !got.DiagramsTruncated {
+			t.Fatalf("unexpected diagrams: %+v (truncated=%v)", got.Diagrams, got.DiagramsTruncated)
+		}
+		if len(got.SubDiagrams) != 1 || got.SubDiagrams[0].ID != "sub-1" || !got.SubDiagramsTruncated {
+			t.Fatalf("unexpected subDiagrams: %+v (truncated=%v)", got.SubDiagrams, got.SubDiagramsTruncated)
+		}
+		if len(got.TaggedValues) != 1 || got.TaggedValues[0].Name != "owner" || got.TaggedValues[0].Value != "billing" || !got.TaggedValuesTruncated {
+			t.Fatalf("unexpected taggedValues: %+v (truncated=%v)", got.TaggedValues, got.TaggedValuesTruncated)
+		}
+		if got.Operation == nil || got.Operation.ReturnType != "boolean" || !got.Operation.IsQuery || len(got.Operation.Parameters) != 1 {
+			t.Fatalf("unexpected operation: %+v", got.Operation)
+		}
+		if got.Attribute == nil || got.Attribute.Type != "Money" || !got.Attribute.IsReadOnly {
+			t.Fatalf("unexpected attribute: %+v", got.Attribute)
+		}
+		if got.Message == nil || got.Message.MessageKind != "asynch" || got.Message.OperationName != "submit" {
+			t.Fatalf("unexpected message: %+v", got.Message)
+		}
+		if got.UseCase == nil || got.UseCase.PreConditions != "Cart not empty" || len(got.UseCase.Scenarios) != 1 || len(got.UseCase.Flows) != 1 || len(got.UseCase.ExtensionPoints) != 1 || !got.UseCase.ScenariosTruncated {
+			t.Fatalf("unexpected useCase: %+v", got.UseCase)
+		}
+	})
+
+	t.Run("rejects empty element id", func(t *testing.T) {
+		client, err := vpclient.NewClient("http://127.0.0.1:19876", nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+		_, err = client.GetElement(context.Background(), "", vpclient.GetElementOptions{})
+		if err == nil || !strings.Contains(err.Error(), "element") {
+			t.Fatalf("expected validation error for empty element id, got: %v", err)
+		}
+	})
+}
+
+func TestClientSearchElements(t *testing.T) {
+	t.Run("sends filters and pagination query parameters", func(t *testing.T) {
+		var gotPath string
+		var gotQuery string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			gotPath = r.URL.Path
+			gotQuery = r.URL.RawQuery
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{
+				"items": [
+					{"id": "el-1", "name": "Order Service", "modelType": "Class", "parentId": "pkg-1", "stereotypes": ["service"], "classifierId": "cls-1"}
+				],
+				"total": 10,
+				"offset": 5,
+				"limit": 25,
+				"hasMore": true
+			}`))
+		}))
+		defer srv.Close()
+
+		client, err := vpclient.NewClient(srv.URL, nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+
+		got, err := client.SearchElements(context.Background(), vpclient.SearchElementsOptions{
+			Query:      "Order Service",
+			ModelType:  "Class",
+			Stereotype: "service",
+			Limit:      25,
+			Offset:     5,
+		})
+		if err != nil {
+			t.Fatalf("SearchElements failed: %v", err)
+		}
+		if gotPath != "/elements/search" {
+			t.Fatalf("got path %q, want %q", gotPath, "/elements/search")
+		}
+		if gotQuery != "limit=25&modelType=Class&offset=5&q=Order+Service&stereotype=service" {
+			t.Fatalf("got query %q, want %q", gotQuery, "limit=25&modelType=Class&offset=5&q=Order+Service&stereotype=service")
+		}
+		if got.Total != 10 || got.Offset != 5 || got.Limit != 25 || !got.HasMore || len(got.Items) != 1 {
+			t.Fatalf("unexpected search result: %+v", got)
+		}
+		if got.Items[0].ID != "el-1" || got.Items[0].ClassifierID != "cls-1" {
+			t.Fatalf("unexpected search item[0]: %+v", got.Items[0])
+		}
+	})
+
+	t.Run("omits empty options", func(t *testing.T) {
+		var gotQuery string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			gotQuery = r.URL.RawQuery
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"items": [], "total": 0, "offset": 0, "limit": 50, "hasMore": false}`))
+		}))
+		defer srv.Close()
+
+		client, err := vpclient.NewClient(srv.URL, nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+
+		got, err := client.SearchElements(context.Background(), vpclient.SearchElementsOptions{})
+		if err != nil {
+			t.Fatalf("SearchElements failed: %v", err)
+		}
+		if gotQuery != "" {
+			t.Fatalf("got query %q, want empty", gotQuery)
+		}
+		if len(got.Items) != 0 || got.Total != 0 || got.Limit != 50 {
+			t.Fatalf("unexpected empty search result: %+v", got)
+		}
+	})
+}
+
+func TestClientHTTPErrors(t *testing.T) {
+	tests := []struct {
+		name       string
+		statusCode int
+		errorLabel string
+		message    string
+	}{
+		{
+			name:       "400 Bad Request",
+			statusCode: http.StatusBadRequest,
+			errorLabel: "Bad Request",
+			message:    "Invalid diagram identifier",
+		},
+		{
+			name:       "404 Not Found",
+			statusCode: http.StatusNotFound,
+			errorLabel: "Not Found",
+			message:    "Diagram not found: missing-id",
+		},
+		{
+			name:       "503 Service Unavailable",
+			statusCode: http.StatusServiceUnavailable,
+			errorLabel: "Service Unavailable",
+			message:    "Visual Paradigm EDT is unavailable",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(tc.statusCode)
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"status":  tc.statusCode,
+					"error":   tc.errorLabel,
+					"message": tc.message,
+				})
+			}))
+			defer srv.Close()
+
+			client, err := vpclient.NewClient(srv.URL, nil)
+			if err != nil {
+				t.Fatalf("NewClient failed: %v", err)
+			}
+
+			_, err = client.GetDiagram(context.Background(), "missing-id", vpclient.GetDiagramOptions{})
+			if err == nil {
+				t.Fatalf("expected error, got nil")
+			}
+
+			var apiErr *vpclient.APIError
+			if !errors.As(err, &apiErr) {
+				t.Fatalf("expected *vpclient.APIError, got %T: %v", err, err)
+			}
+			if apiErr.StatusCode != tc.statusCode {
+				t.Fatalf("got status %d, want %d", apiErr.StatusCode, tc.statusCode)
+			}
+			if apiErr.Message != tc.message {
+				t.Fatalf("got message %q, want %q", apiErr.Message, tc.message)
+			}
+			if !strings.Contains(err.Error(), tc.message) {
+				t.Fatalf("error string %q does not contain %q", err.Error(), tc.message)
+			}
+		})
+	}
+}
+
+func TestClientConnectionRefused(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("failed to allocate unused port: %v", err)
+	}
+	addr := ln.Addr().String()
+	_ = ln.Close()
+
+	client, err := vpclient.NewClient("http://"+addr, &http.Client{Timeout: 2 * time.Second})
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+
+	_, err = client.Health(context.Background())
+	if err == nil {
+		t.Fatalf("expected connection error, got nil")
+	}
+
+	var unavailErr *vpclient.UnavailableError
+	if !errors.As(err, &unavailErr) {
+		t.Fatalf("expected *vpclient.UnavailableError, got %T: %v", err, err)
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, "Visual Paradigm") || !strings.Contains(msg, "vp-mcp-bridge") {
+		t.Fatalf("expected helpful Visual Paradigm / vp-mcp-bridge message, got: %q", msg)
+	}
+}
+
+func strPtr(s string) *string { return &s }
+func intPtr(i int) *int       { return &i }
+
+func TestClientUpdateElement(t *testing.T) {
+	t.Run("sends PATCH with JSON body including empty documentation string", func(t *testing.T) {
+		var gotMethod, gotPath, gotContentType string
+		var gotBody map[string]any
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			gotMethod = r.Method
+			gotPath = r.URL.EscapedPath()
+			gotContentType = r.Header.Get("Content-Type")
+			if err := json.NewDecoder(r.Body).Decode(&gotBody); err != nil {
+				t.Errorf("decode request body: %v", err)
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{
+				"id": "el/1",
+				"name": "OrderService",
+				"modelType": "Class",
+				"parentId": "pkg-1",
+				"childIds": [],
+				"stereotypes": ["service"],
+				"documentation": ""
+			}`))
+		}))
+		defer srv.Close()
+
+		client, err := vpclient.NewClient(srv.URL, nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+
+		got, err := client.UpdateElement(context.Background(), "el/1", vpclient.UpdateElementRequest{
+			Name:               strPtr("OrderService"),
+			Documentation:      strPtr(""),
+			AddStereotypes:     []string{"service"},
+			RemoveStereotypes:  []string{"legacy"},
+			SetTaggedValues:    map[string]string{"owner": "billing"},
+			RemoveTaggedValues: []string{"deprecatedTag"},
+		})
+		if err != nil {
+			t.Fatalf("UpdateElement failed: %v", err)
+		}
+		if gotMethod != http.MethodPatch {
+			t.Fatalf("got method %q, want PATCH", gotMethod)
+		}
+		if gotPath != "/elements/el%2F1" {
+			t.Fatalf("got path %q, want /elements/el%%2F1", gotPath)
+		}
+		if gotContentType != "application/json" {
+			t.Fatalf("got Content-Type %q, want application/json", gotContentType)
+		}
+		if gotBody["name"] != "OrderService" {
+			t.Fatalf("got name %v, want OrderService", gotBody["name"])
+		}
+		docVal, hasDoc := gotBody["documentation"]
+		if !hasDoc || docVal != "" {
+			t.Fatalf("expected empty string documentation in payload, got hasDoc=%v val=%v", hasDoc, docVal)
+		}
+		if got.ID != "el/1" || got.Name != "OrderService" || len(got.Stereotypes) != 1 {
+			t.Fatalf("unexpected updated element: %+v", got)
+		}
+	})
+
+	t.Run("omits nil optional fields", func(t *testing.T) {
+		var gotBody map[string]any
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_ = json.NewDecoder(r.Body).Decode(&gotBody)
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"id":"el-1","name":"Renamed","modelType":"Class","parentId":"","childIds":[],"stereotypes":[],"documentation":"kept"}`))
+		}))
+		defer srv.Close()
+
+		client, err := vpclient.NewClient(srv.URL, nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+
+		_, err = client.UpdateElement(context.Background(), "el-1", vpclient.UpdateElementRequest{
+			Name: strPtr("Renamed"),
+		})
+		if err != nil {
+			t.Fatalf("UpdateElement failed: %v", err)
+		}
+		if _, hasDoc := gotBody["documentation"]; hasDoc {
+			t.Fatalf("expected documentation to be omitted when nil, got %v", gotBody)
+		}
+		if _, hasAdd := gotBody["addStereotypes"]; hasAdd {
+			t.Fatalf("expected addStereotypes to be omitted when nil, got %v", gotBody)
+		}
+	})
+
+	t.Run("rejects empty element id", func(t *testing.T) {
+		client, err := vpclient.NewClient("http://127.0.0.1:19876", nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+		_, err = client.UpdateElement(context.Background(), "   ", vpclient.UpdateElementRequest{})
+		if err == nil || !strings.Contains(err.Error(), "element") {
+			t.Fatalf("expected validation error for empty element id, got: %v", err)
+		}
+	})
+}
+
+func TestClientCreateElement(t *testing.T) {
+	var gotMethod, gotPath, gotContentType string
+	var gotBody map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotMethod = r.Method
+		gotPath = r.URL.Path
+		gotContentType = r.Header.Get("Content-Type")
+		_ = json.NewDecoder(r.Body).Decode(&gotBody)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{
+			"id": "elem-new",
+			"name": "PaymentGateway",
+			"modelType": "Class",
+			"parentId": "pkg-123",
+			"childIds": [],
+			"stereotypes": ["service"],
+			"documentation": "Optional docs"
+		}`))
+	}))
+	defer srv.Close()
+
+	client, err := vpclient.NewClient(srv.URL, nil)
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+
+	got, err := client.CreateElement(context.Background(), vpclient.CreateElementRequest{
+		ModelType:     "Class",
+		Name:          "PaymentGateway",
+		ParentID:      "pkg-123",
+		Documentation: "Optional docs",
+		Stereotypes:   []string{"service"},
+	})
+	if err != nil {
+		t.Fatalf("CreateElement failed: %v", err)
+	}
+	if gotMethod != http.MethodPost || gotPath != "/elements" || gotContentType != "application/json" {
+		t.Fatalf("unexpected request: %s %s (%s)", gotMethod, gotPath, gotContentType)
+	}
+	if gotBody["modelType"] != "Class" || gotBody["parentId"] != "pkg-123" {
+		t.Fatalf("unexpected request body: %v", gotBody)
+	}
+	if got.ID != "elem-new" || got.Name != "PaymentGateway" || got.ModelType != "Class" {
+		t.Fatalf("unexpected created element: %+v", got)
+	}
+}
+
+func TestClientAddNodeToDiagram(t *testing.T) {
+	t.Run("sends POST /diagrams/{id}/nodes with bounds", func(t *testing.T) {
+		var gotMethod, gotPath string
+		var gotBody map[string]any
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			gotMethod = r.Method
+			gotPath = r.URL.EscapedPath()
+			_ = json.NewDecoder(r.Body).Decode(&gotBody)
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{
+				"id": "shape-1",
+				"modelElementId": "elem-123",
+				"name": "PaymentGateway",
+				"shapeType": "Class",
+				"modelType": "Class",
+				"parentId": "",
+				"stereotypes": ["service"],
+				"bounds": {"x": 100, "y": 120, "width": 160, "height": 80}
+			}`))
+		}))
+		defer srv.Close()
+
+		client, err := vpclient.NewClient(srv.URL, nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+
+		got, err := client.AddNodeToDiagram(context.Background(), "diag/1", vpclient.AddDiagramNodeRequest{
+			ModelElementID: "elem-123",
+			X:              intPtr(100),
+			Y:              intPtr(120),
+			Width:          intPtr(160),
+			Height:         intPtr(80),
+		})
+		if err != nil {
+			t.Fatalf("AddNodeToDiagram failed: %v", err)
+		}
+		if gotMethod != http.MethodPost || gotPath != "/diagrams/diag%2F1/nodes" {
+			t.Fatalf("unexpected request: %s %s", gotMethod, gotPath)
+		}
+		if gotBody["modelElementId"] != "elem-123" || gotBody["x"] != float64(100) || gotBody["height"] != float64(80) {
+			t.Fatalf("unexpected body: %v", gotBody)
+		}
+		if got.ID != "shape-1" || got.ModelElementID != "elem-123" || got.Bounds == nil || got.Bounds.Width != 160 {
+			t.Fatalf("unexpected node: %+v", got)
+		}
+	})
+
+	t.Run("rejects empty diagram id", func(t *testing.T) {
+		client, err := vpclient.NewClient("http://127.0.0.1:19876", nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+		_, err = client.AddNodeToDiagram(context.Background(), "", vpclient.AddDiagramNodeRequest{ModelElementID: "elem-1"})
+		if err == nil || !strings.Contains(err.Error(), "diagram") {
+			t.Fatalf("expected validation error for empty diagram id, got: %v", err)
+		}
+	})
+}
+
+func TestClientCreateRelationship(t *testing.T) {
+	var gotMethod, gotPath string
+	var gotBody map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotMethod = r.Method
+		gotPath = r.URL.Path
+		_ = json.NewDecoder(r.Body).Decode(&gotBody)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{
+			"id": "rel-123",
+			"modelType": "Dependency",
+			"name": "uses",
+			"fromId": "elem-1",
+			"toId": "elem-2",
+			"stereotypes": ["call"],
+			"documentation": "Optional docs",
+			"diagramId": "diag-1",
+			"connectorId": "conn-456"
+		}`))
+	}))
+	defer srv.Close()
+
+	client, err := vpclient.NewClient(srv.URL, nil)
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+
+	got, err := client.CreateRelationship(context.Background(), vpclient.CreateRelationshipRequest{
+		RelationshipType: "Dependency",
+		FromID:           "elem-1",
+		ToID:             "elem-2",
+		Name:             "uses",
+		Documentation:    "Optional docs",
+		Stereotypes:      []string{"call"},
+		DiagramID:        "diag-1",
+		FromShapeID:      "shape-1",
+		ToShapeID:        "shape-2",
+	})
+	if err != nil {
+		t.Fatalf("CreateRelationship failed: %v", err)
+	}
+	if gotMethod != http.MethodPost || gotPath != "/relationships" {
+		t.Fatalf("unexpected request: %s %s", gotMethod, gotPath)
+	}
+	if gotBody["relationshipType"] != "Dependency" || gotBody["fromShapeId"] != "shape-1" || gotBody["toShapeId"] != "shape-2" {
+		t.Fatalf("unexpected request body: %v", gotBody)
+	}
+	if got.ID != "rel-123" || got.ConnectorID != "conn-456" || got.DiagramID != "diag-1" || len(got.Stereotypes) != 1 {
+		t.Fatalf("unexpected created relationship: %+v", got)
+	}
+}
+
+func TestClientRemoveDiagramElement(t *testing.T) {
+	t.Run("sends DELETE /diagrams/{diagramId}/elements/{shapeId}", func(t *testing.T) {
+		var gotMethod, gotPath string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			gotMethod = r.Method
+			gotPath = r.URL.EscapedPath()
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{
+				"diagramId": "diag/1",
+				"diagramElementId": "shape/1",
+				"shapeType": "Class",
+				"modelElementId": "elem-1",
+				"removed": true,
+				"modelPreserved": true
+			}`))
+		}))
+		defer srv.Close()
+
+		client, err := vpclient.NewClient(srv.URL, nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+
+		got, err := client.RemoveDiagramElement(context.Background(), "diag/1", "shape/1")
+		if err != nil {
+			t.Fatalf("RemoveDiagramElement failed: %v", err)
+		}
+		if gotMethod != http.MethodDelete || gotPath != "/diagrams/diag%2F1/elements/shape%2F1" {
+			t.Fatalf("unexpected request: %s %s", gotMethod, gotPath)
+		}
+		if !got.Removed || !got.ModelPreserved || got.ModelElementID != "elem-1" {
+			t.Fatalf("unexpected removal result: %+v", got)
+		}
+	})
+
+	t.Run("rejects empty ids", func(t *testing.T) {
+		client, err := vpclient.NewClient("http://127.0.0.1:19876", nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+		if _, err := client.RemoveDiagramElement(context.Background(), "", "shape-1"); err == nil {
+			t.Fatalf("expected error for empty diagram id")
+		}
+		if _, err := client.RemoveDiagramElement(context.Background(), "diag-1", " "); err == nil {
+			t.Fatalf("expected error for empty shape id")
+		}
+	})
+}
+
+func TestClientDeleteElement(t *testing.T) {
+	t.Run("sends DELETE /elements/{id}?confirm=true", func(t *testing.T) {
+		var gotMethod, gotPath, gotQuery string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			gotMethod = r.Method
+			gotPath = r.URL.EscapedPath()
+			gotQuery = r.URL.RawQuery
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{
+				"id": "elem-1",
+				"name": "OrderService",
+				"modelType": "Class",
+				"deleted": true,
+				"removedChildCount": 3,
+				"removedDiagramCount": 2,
+				"removedDiagramViewCount": 2
+			}`))
+		}))
+		defer srv.Close()
+
+		client, err := vpclient.NewClient(srv.URL, nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+
+		got, err := client.DeleteElement(context.Background(), "elem-1", true)
+		if err != nil {
+			t.Fatalf("DeleteElement failed: %v", err)
+		}
+		if gotMethod != http.MethodDelete || gotPath != "/elements/elem-1" || gotQuery != "confirm=true" {
+			t.Fatalf("unexpected request: %s %s?%s", gotMethod, gotPath, gotQuery)
+		}
+		if !got.Deleted || got.RemovedChildCount != 3 || got.RemovedDiagramCount != 2 || got.RemovedDiagramViewCount != 2 {
+			t.Fatalf("unexpected deletion result: %+v", got)
+		}
+	})
+
+	t.Run("maps 409 Conflict to APIError when confirm is false", func(t *testing.T) {
+		var gotQuery string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			gotQuery = r.URL.RawQuery
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusConflict)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"status":  409,
+				"error":   "Conflict",
+				"message": "Deletion requires confirm=true",
+			})
+		}))
+		defer srv.Close()
+
+		client, err := vpclient.NewClient(srv.URL, nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+
+		_, err = client.DeleteElement(context.Background(), "elem-1", false)
+		if err == nil {
+			t.Fatalf("expected 409 error, got nil")
+		}
+		if gotQuery != "confirm=false" && gotQuery != "" {
+			t.Fatalf("unexpected query for confirm=false: %q", gotQuery)
+		}
+		var apiErr *vpclient.APIError
+		if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusConflict {
+			t.Fatalf("expected 409 *APIError, got %T: %v", err, err)
+		}
+	})
+
+	t.Run("rejects empty element id", func(t *testing.T) {
+		client, err := vpclient.NewClient("http://127.0.0.1:19876", nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+		if _, err := client.DeleteElement(context.Background(), "", true); err == nil {
+			t.Fatalf("expected validation error for empty element id")
+		}
+	})
+}
