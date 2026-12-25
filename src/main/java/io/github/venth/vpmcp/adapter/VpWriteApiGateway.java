@@ -3,11 +3,13 @@ package io.github.venth.vpmcp.adapter;
 import com.vp.plugin.ApplicationManager;
 import com.vp.plugin.DiagramManager;
 import com.vp.plugin.ProjectManager;
+import com.vp.plugin.diagram.IClassDiagramUIModel;
 import com.vp.plugin.diagram.IConnectorUIModel;
 import com.vp.plugin.diagram.IDiagramElement;
 import com.vp.plugin.diagram.IDiagramTypeConstants;
 import com.vp.plugin.diagram.IDiagramUIModel;
 import com.vp.plugin.diagram.IInteractionDiagramUIModel;
+import com.vp.plugin.diagram.IShapeTypeConstants;
 import com.vp.plugin.diagram.IShapeUIModel;
 import com.vp.plugin.diagram.LayoutOption$DirectedTree;
 import com.vp.plugin.diagram.LayoutOption$Hierarchical;
@@ -1107,6 +1109,9 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                     created.addStereotype(stereotype);
                   }
                 }
+                if ("Interface".equals(normalizedType) && !created.hasStereotype("Interface")) {
+                  created.addStereotype("Interface");
+                }
                 if (resolvedAttachedHost != null && created instanceof IBPIntermediateEvent) {
                   attachBoundaryEventToHost((IBPIntermediateEvent) created, resolvedAttachedHost);
                 } else if (resolvedParent != null) {
@@ -1211,7 +1216,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
           return inTransaction(
               project,
               () -> {
-                IDiagramElement shape = diagramManager.createDiagramElement(diagram, modelElement);
+                IDiagramElement shape =
+                    createShapeForModelElement(diagramManager, diagram, modelElement);
                 if (shape == null) {
                   throw new VpConflictException(
                       "Unable to place element "
@@ -2215,7 +2221,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
       case "Class":
         return factory.createClass();
       case "Interface":
-        return factory.createInterface();
+        return factory.createClass();
       case "Actor":
         return factory.createActor();
       case "UseCase":
@@ -2536,6 +2542,26 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     parent.addChild(child);
   }
 
+  private static IDiagramElement createShapeForModelElement(
+      DiagramManager diagramManager, IDiagramUIModel diagram, IModelElement modelElement) {
+    if (modelElement instanceof IInterface) {
+      String shapeType =
+          IDiagramTypeConstants.DIAGRAM_TYPE_CLASS_DIAGRAM.equals(diagram.getType())
+              ? IClassDiagramUIModel.SHAPETYPE_INTERFACE_CLASS
+              : IShapeTypeConstants.SHAPE_TYPE_COMPONENT_INTERFACE;
+      IDiagramElement shape = diagramManager.createDiagramElement(diagram, shapeType);
+      if (shape != null) {
+        IModelElement autoModel = shape.getModelElement();
+        shape.setModelElement(modelElement);
+        if (autoModel != null && autoModel != modelElement) {
+          autoModel.delete();
+        }
+      }
+      return shape;
+    }
+    return diagramManager.createDiagramElement(diagram, modelElement);
+  }
+
   private static IRelationship instantiateRelationship(
       ModelElementFactory factory, String relationshipType) {
     switch (relationshipType) {
@@ -2594,6 +2620,10 @@ public final class VpWriteApiGateway implements VpWriteGateway {
         }
       }
     } catch (IllegalArgumentException | ClassCastException e) {
+      String detail =
+          e.getMessage() != null && !e.getMessage().isBlank()
+              ? " (" + e.getClass().getSimpleName() + ": " + sanitizePlain(e.getMessage()) + ")"
+              : " (" + e.getClass().getSimpleName() + ")";
       VpConflictException conflict =
           new VpConflictException(
               "Cannot create "
@@ -2606,7 +2636,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                   + sanitizePlain(toElement.getModelType())
                   + " ("
                   + toId
-                  + ")");
+                  + ")"
+                  + detail);
       deleteOrphanRelationship(rel, conflict);
       throw conflict;
     }
