@@ -64,30 +64,33 @@ func handleReviewDiagramPrompt(_ context.Context, req *mcp.GetPromptRequest) (*m
 	var targetStep string
 	if diagramID != "" {
 		targetStep = fmt.Sprintf(
-			"1. Call `vp_get_diagram` with `diagram_id: %q` to load the diagram graph (nodes, containers, edges, and BPMN summaries if applicable).",
+			"1. Call `vp_validate_diagram` with `diagram_id: %q` first to gather deterministic UML / BPMN 2.0 notation and structural violations, and call `vp_get_diagram` with `diagram_id: %q` to load the diagram graph (nodes, containers, edges, and domain summaries).",
+			diagramID,
 			diagramID,
 		)
 	} else {
-		targetStep = "1. Call `vp_get_active_diagram` to load the currently active diagram graph (if no diagram is active, call `vp_list_diagrams` and ask which diagram to review)."
+		targetStep = "1. Call `vp_get_active_diagram` to identify the currently active diagram and obtain its `id` (if no diagram is active, call `vp_list_diagrams` and ask which diagram to review), then call `vp_validate_diagram` on that `diagram_id` first to gather deterministic UML / BPMN 2.0 notation and structural violations."
 	}
 
 	text := strings.Join([]string{
-		"Perform a structured, strictly read-only modeling review of the target Visual Paradigm diagram for UML and BPMN 2.0 anti-patterns.",
+		"Perform a structured, strictly read-only modeling review of the target Visual Paradigm diagram combining deterministic linter findings with semantic architectural analysis.",
 		"",
 		"### Inspection Workflow (Read-Only)",
 		targetStep,
-		"2. Call `vp_get_element` on key elements of interest (e.g., classes with attributes/operations, lifelines, use cases, gateways, boundary events, subprocesses, or flows) to verify semantic details, documentation, and relationships.",
-		"3. Optionally call `vp_export_diagram_image` (format: `png`) to visually inspect layout clarity, overlapping shapes, crossing connectors, or unreadable labels.",
-		"4. Do NOT modify the model or invoke write tools unless the user explicitly asks you to apply changes after reviewing your findings.",
+		"2. Report or reference the deterministic `vp_validate_diagram` findings concisely (using their rule IDs, rationales, and suggestions) without re-deriving mechanical syntax checks.",
+		"3. Call `vp_get_element` on key elements of interest (e.g., classes with attributes/operations, lifelines, use cases, gateways, boundary events, subprocesses, or flows) to verify semantic details, documentation, and relationships.",
+		"4. Optionally call `vp_export_diagram_image` (format: `png`) to visually inspect layout clarity, overlapping shapes, crossing connectors, or unreadable labels.",
+		"5. Do NOT modify the model or invoke write tools unless the user explicitly asks you to apply changes after reviewing your findings.",
 		"",
-		"### What to Check",
-		"- **BPMN 2.0 (`BusinessProcessDiagram`):** Missing start or end events, disconnected activities/events, sequence flows crossing pool boundaries (must use `MessageFlow` across pools), diverging exclusive/inclusive gateways missing condition expressions or a default flow, boundary events missing outgoing exception flows, unclear task/event naming, or unlabeled message flows.",
-		"- **UML (`ClassDiagram`, `InteractionDiagram`, `UseCaseDiagram`, etc.):** Unbound `InteractionLifeLine` elements missing a `base_classifier_id`, messages not bound to operations where appropriate, cyclic dependencies, god classes or anaemic placeholders, missing documentation/stereotypes on key abstractions, or disconnected elements.",
+		"### Semantic Focus Areas (Beyond Deterministic Linter Rules)",
+		"- Focus your analysis on higher-level business logic, domain modeling fidelity, naming clarity, modularity, responsibility boundaries, and architectural semantics rather than re-deriving mechanical notation checks already handled by `vp_validate_diagram`.",
+		"- **BPMN 2.0 (`BusinessProcessDiagram`):** Business process clarity, meaningful task/event/lane naming, coherent responsibility boundaries across pools/lanes, appropriate exception-handling semantics, and end-to-end process completeness.",
+		"- **UML (`ClassDiagram`, `InteractionDiagram`, `UseCaseDiagram`, `ActivityDiagram`, `StateMachineDiagram`, `ComponentDiagram`, `DeploymentDiagram`, etc.):** Domain abstraction quality, cohesive responsibilities (avoiding god classes or anaemic placeholders), meaningful operation/attribute contracts, clean dependency direction, and accurate behavioral/architectural semantics.",
 		"",
 		"### Required Output Format",
-		"Group findings by severity (`High`, `Medium`, `Low`). For every finding, report:",
-		"- **Affected Element(s) / Flow(s):** Name, type, and ID.",
-		"- **Why It Violates UML / BPMN 2.0 Conventions:** Clear explanation of the semantic or notation rule violated.",
+		"Summarize deterministic `vp_validate_diagram` rule violations concisely alongside your semantic review, grouping findings by severity (`High`, `Medium`, `Low`). For every finding, report:",
+		"- **Affected Element(s) / Flow(s):** Name, type, and ID (plus rule ID for linter findings).",
+		"- **Why It Violates UML / BPMN 2.0 or Architectural Conventions:** Clear explanation or rule rationale.",
 		"- **Concrete Remediation Advice:** Specific, actionable steps the modeler can take to fix the issue.",
 	}, "\n")
 

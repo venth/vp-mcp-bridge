@@ -36,8 +36,8 @@ func TestMCPSurfaceResourcesAndPromptsE2E(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ListTools failed: %v", err)
 			}
-			if len(toolsRes.Tools) != 12 {
-				t.Fatalf("read-only mode exposed %d tools, want 12", len(toolsRes.Tools))
+			if len(toolsRes.Tools) != 13 {
+				t.Fatalf("read-only mode exposed %d tools, want 13", len(toolsRes.Tools))
 			}
 		}
 

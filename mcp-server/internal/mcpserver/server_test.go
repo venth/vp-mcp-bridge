@@ -88,6 +88,7 @@ func TestServerRegistersReadOnlyTools(t *testing.T) {
 		"vp_get_element":          false,
 		"vp_search_elements":      false,
 		"vp_export_diagram_image": false,
+		"vp_validate_diagram":     false,
 	}
 
 	descriptions := make(map[string]string, len(expected))
@@ -192,8 +193,8 @@ func TestServerRegistersWriteToolsByDefault(t *testing.T) {
 			t.Errorf("expected write tool %q to be registered", name)
 		}
 	}
-	if len(listRes.Tools) != 27 {
-		t.Errorf("got %d total tools, want 27 (12 read + 15 write)", len(listRes.Tools))
+	if len(listRes.Tools) != 28 {
+		t.Errorf("got %d total tools, want 28 (13 read + 15 write)", len(listRes.Tools))
 	}
 }
 

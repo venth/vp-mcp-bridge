@@ -15,6 +15,9 @@ import io.github.venth.vpmcp.domain.OrphanAuditResultDto;
 import io.github.venth.vpmcp.domain.PackageListDto;
 import io.github.venth.vpmcp.domain.ProjectInfoDto;
 import io.github.venth.vpmcp.domain.TraceabilityGraphDto;
+import io.github.venth.vpmcp.domain.linter.DiagramLinter;
+import io.github.venth.vpmcp.domain.linter.DiagramValidationResultDto;
+import io.github.venth.vpmcp.domain.linter.ValidationSeverity;
 import io.github.venth.vpmcp.ports.VpBatchExecutionException;
 import io.github.venth.vpmcp.ports.VpConflictException;
 import io.github.venth.vpmcp.ports.VpGateway;
@@ -562,6 +565,41 @@ public final class LoopbackHttpServer implements AutoCloseable {
             return;
           }
           writeJsonResponse(socket, in, out, 200, "OK", exported.get(), Collections.emptyMap());
+          return;
+        }
+        if (parts.length == 2 && "validate".equals(parts[1])) {
+          if (!requireGet(socket, in, out, request.method, "/diagrams/{id}/validate")) {
+            return;
+          }
+          String diagramId = decodePercentComponent(parts[0]);
+          if (!IdValidator.isValid(diagramId)) {
+            throw new BadRequestException("Invalid diagram identifier");
+          }
+          Map<String, String> queryParams = parseQueryParams(request.rawQuery);
+          String rawMinSeverity = queryParams.get("minSeverity");
+          ValidationSeverity minSeverity =
+              ValidationSeverity.tryParse(rawMinSeverity)
+                  .orElseThrow(
+                      () ->
+                          new BadRequestException(
+                              "Invalid minSeverity '"
+                                  + rawMinSeverity
+                                  + "'; expected one of: info, warning, error"));
+          Optional<DiagramGraph> diagram = gateway.getDiagram(diagramId, false, false);
+          if (diagram.isEmpty()) {
+            writeErrorResponse(
+                socket,
+                in,
+                out,
+                404,
+                "Not Found",
+                "Diagram not found: " + diagramId,
+                Collections.emptyMap());
+            return;
+          }
+          DiagramValidationResultDto validationResult =
+              DiagramLinter.validate(diagram.get(), minSeverity);
+          writeJsonResponse(socket, in, out, 200, "OK", validationResult, Collections.emptyMap());
           return;
         }
         if (writeHandler != null) {

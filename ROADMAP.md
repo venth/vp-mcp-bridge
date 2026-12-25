@@ -130,10 +130,10 @@ This document outlines the planned evolution of `vp-mcp-bridge` after the initia
 ### Package 4: Built-In Deterministic UML & BPMN 2.0 Linter (Core + MCP)
 - **Goal & Outcome:** Offload mechanical notation checks from LLMs to a fast, deterministic, domain-pure rule engine inside the plugin that reports structural/notation violations alongside clear explanations of *why* each rule exists (without risky auto-rewrites).
 - **Scope & Deliverables:**
-  - [ ] Pure-domain validation engine (zero `com.vp.*` / Swing coupling) covering core UML and BPMN 2.0 notation rules with severity, rule ID, affected element/diagram IDs, and human-readable rationale.
-  - [ ] `vp_validate_diagram` (Read-Only) — run deterministic validation on a target diagram (available in both default and `--read-only` modes).
-  - [ ] Integrate `vp_validate_diagram` guidance into the `vp_review_diagram` MCP prompt so AI reviews focus on business and architectural semantics.
-  - [ ] Unit tests for every rule plus headless E2E verification against valid and intentionally flawed diagrams.
+  - [x] Pure-domain validation engine (zero `com.vp.*` / Swing coupling) covering core UML and BPMN 2.0 notation rules with severity, rule ID, affected element/diagram IDs, and human-readable rationale.
+  - [x] `vp_validate_diagram` (Read-Only) — run deterministic validation on a target diagram (available in both default and `--read-only` modes).
+  - [x] Integrate `vp_validate_diagram` guidance into the `vp_review_diagram` MCP prompt so AI reviews focus on business and architectural semantics.
+  - [x] Unit tests for every rule plus headless E2E verification against valid and intentionally flawed diagrams.
 
 ### Package 5: Built-In Linter in Visual Paradigm UI
 - **Goal & Outcome:** Make the same deterministic rule engine directly usable by human architects inside Visual Paradigm without an MCP client connected.

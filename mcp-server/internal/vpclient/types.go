@@ -843,6 +843,40 @@ type DiagramImageExport struct {
 	SVG        string `json:"svg,omitempty"`
 }
 
+// DiagramViolation mirrors io.github.venth.vpmcp.domain.DiagramViolationDto.
+type DiagramViolation struct {
+	RuleID           string `json:"ruleId"`
+	Severity         string `json:"severity"`
+	Category         string `json:"category"`
+	Message          string `json:"message"`
+	Rationale        string `json:"rationale"`
+	Suggestion       string `json:"suggestion"`
+	DiagramElementID string `json:"diagramElementId,omitempty"`
+	ModelElementID   string `json:"modelElementId,omitempty"`
+	ElementName      string `json:"elementName,omitempty"`
+	ElementType      string `json:"elementType,omitempty"`
+}
+
+// ValidationSummary mirrors io.github.venth.vpmcp.domain.ValidationSummaryDto.
+type ValidationSummary struct {
+	TotalCount     int `json:"totalCount"`
+	ErrorCount     int `json:"errorCount"`
+	WarningCount   int `json:"warningCount"`
+	InfoCount      int `json:"infoCount"`
+	FilteredCount  int `json:"filteredCount,omitempty"`
+	RulesEvaluated int `json:"rulesEvaluated"`
+}
+
+// DiagramValidationResult mirrors io.github.venth.vpmcp.domain.DiagramValidationResultDto.
+type DiagramValidationResult struct {
+	DiagramID   string             `json:"diagramId"`
+	DiagramName string             `json:"diagramName"`
+	DiagramType string             `json:"diagramType"`
+	Valid       bool               `json:"valid"`
+	Summary     ValidationSummary  `json:"summary"`
+	Violations  []DiagramViolation `json:"violations"`
+}
+
 // ProjectInfo mirrors io.github.venth.vpmcp.domain.ProjectInfoDto.
 type ProjectInfo struct {
 	ProjectName         string         `json:"project_name"`

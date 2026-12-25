@@ -150,7 +150,7 @@ func TestActivityAndStateMachineToolWiringAndReadOnlyExposure(t *testing.T) {
 	ts := httptest.NewServer(mux)
 	defer ts.Close()
 
-	// Default write-enabled server: verify tool count stays 27 and payloads map snake_case -> camelCase.
+	// Default write-enabled server: verify tool count stays 28 and payloads map snake_case -> camelCase.
 	client, err := vpclient.NewClient(ts.URL, ts.Client())
 	if err != nil {
 		t.Fatalf("NewClient: %v", err)
@@ -173,8 +173,8 @@ func TestActivityAndStateMachineToolWiringAndReadOnlyExposure(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListTools: %v", err)
 	}
-	if len(tools.Tools) != 27 {
-		t.Fatalf("expected 27 tools, got %d", len(tools.Tools))
+	if len(tools.Tools) != 28 {
+		t.Fatalf("expected 28 tools, got %d", len(tools.Tools))
 	}
 
 	// vp_create_element with state_machine payload
@@ -243,7 +243,7 @@ func TestActivityAndStateMachineToolWiringAndReadOnlyExposure(t *testing.T) {
 		t.Fatalf("unexpected relationship activity JSON: %+v", capturedCreateRel)
 	}
 
-	// Read-only server: verify 12 tools and stateMachine fields are exposed on vp_get_diagram.
+	// Read-only server: verify 13 tools and stateMachine fields are exposed on vp_get_diagram.
 	roSrv := mcpserver.New(client, "0.4.0-test", mcpserver.Options{ReadOnly: true})
 	rt1, rt2 := mcp.NewInMemoryTransports()
 	if _, err := roSrv.Connect(ctx, rt1, nil); err != nil {
@@ -260,8 +260,8 @@ func TestActivityAndStateMachineToolWiringAndReadOnlyExposure(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ro ListTools: %v", err)
 	}
-	if len(roTools.Tools) != 12 {
-		t.Fatalf("expected 12 read-only tools, got %d", len(roTools.Tools))
+	if len(roTools.Tools) != 13 {
+		t.Fatalf("expected 13 read-only tools, got %d", len(roTools.Tools))
 	}
 
 	diagRes, err := roSession.CallTool(ctx, &mcp.CallToolParams{

@@ -894,7 +894,7 @@ func TestActivityAndStateMachineE2E(t *testing.T) {
 			t.Errorf("expected at least one ClassDiagram in fixture to verify zero-noise isolation")
 		}
 
-		// Verify --read-only exposes 12 tools and returns Activity & State Machine read fields cleanly.
+		// Verify --read-only exposes 13 tools and returns Activity & State Machine read fields cleanly.
 		roSession, roCleanup := connectStdioSessionWithArgs(t, "--read-only")
 		defer roCleanup()
 
@@ -902,8 +902,8 @@ func TestActivityAndStateMachineE2E(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ListTools(--read-only) failed: %v", err)
 		}
-		if len(listRes.Tools) != 12 {
-			t.Fatalf("expected 12 read-only tools, got %d", len(listRes.Tools))
+		if len(listRes.Tools) != 13 {
+			t.Fatalf("expected 13 read-only tools, got %d", len(listRes.Tools))
 		}
 
 		roActGraph := callGetDiagram(t, ctx, roSession, createdActivityDiagID)
