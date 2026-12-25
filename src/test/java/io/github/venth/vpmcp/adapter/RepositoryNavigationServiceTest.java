@@ -6,13 +6,20 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.vp.plugin.diagram.IDiagramElement;
 import com.vp.plugin.diagram.IDiagramUIModel;
 import com.vp.plugin.model.IActivity;
+import com.vp.plugin.model.IArtifact;
+import com.vp.plugin.model.IComponent;
 import com.vp.plugin.model.ICompositeValueSpecification;
+import com.vp.plugin.model.IConnector;
 import com.vp.plugin.model.IConstraintElement;
+import com.vp.plugin.model.IDeployment;
+import com.vp.plugin.model.IDeploymentSpecification;
 import com.vp.plugin.model.IGuard;
 import com.vp.plugin.model.IModel;
 import com.vp.plugin.model.IModelElement;
+import com.vp.plugin.model.INode;
 import com.vp.plugin.model.IObjectFlow;
 import com.vp.plugin.model.IPackage;
+import com.vp.plugin.model.IPort;
 import com.vp.plugin.model.IProject;
 import com.vp.plugin.model.IRelationship;
 import com.vp.plugin.model.IState2;
@@ -453,6 +460,151 @@ class RepositoryNavigationServiceTest {
     assertThatThrownBy(
             () -> service.findOrphanElements(project, null, List.of(), true, "invalid_scope"))
         .isInstanceOf(VpValidationException.class);
+  }
+
+  @Test
+  void findOrphanElementsExcludesConnectorDeploymentAndAttachedStructuralChildren() {
+    IDiagramUIModel compDiag = stubDiagram("d-c", "Components", "ComponentDiagram");
+    IDiagramUIModel depDiag = stubDiagram("d-d", "Deployment", "DeploymentDiagram");
+
+    IPort attachedPort =
+        stubTypedElement("port-att", "httpIn", "Port", IPort.class, null, List.of());
+    IPort detachedPort =
+        stubTypedElement("port-det", "strayPort", "Port", IPort.class, null, List.of());
+    IDeploymentSpecification attachedSpec =
+        stubTypedElement(
+            "ds-att",
+            "prodSpec",
+            "DeploymentSpecification",
+            IDeploymentSpecification.class,
+            null,
+            List.of());
+    IDeploymentSpecification detachedSpec =
+        stubTypedElement(
+            "ds-det",
+            "straySpec",
+            "DeploymentSpecification",
+            IDeploymentSpecification.class,
+            null,
+            List.of());
+
+    IComponent comp =
+        (IComponent)
+            Proxy.newProxyInstance(
+                IComponent.class.getClassLoader(),
+                new Class<?>[] {IComponent.class},
+                (p, m, a) -> {
+                  switch (m.getName()) {
+                    case "getId":
+                      return "cmp-1";
+                    case "getName":
+                      return "Gateway";
+                    case "getModelType":
+                      return "Component";
+                    case "toPortArray":
+                      return new IPort[] {attachedPort};
+                    case "getDiagramElements":
+                      return new IDiagramElement[] {stubView("v-c", compDiag)};
+                    case "equals":
+                      return p == a[0];
+                    case "hashCode":
+                      return System.identityHashCode(p);
+                    default:
+                      return defaultValue(m.getReturnType());
+                  }
+                });
+
+    IArtifact artifact =
+        (IArtifact)
+            Proxy.newProxyInstance(
+                IArtifact.class.getClassLoader(),
+                new Class<?>[] {IArtifact.class},
+                (p, m, a) -> {
+                  switch (m.getName()) {
+                    case "getId":
+                      return "art-1";
+                    case "getName":
+                      return "GatewayJar";
+                    case "getModelType":
+                      return "Artifact";
+                    case "toDeploymentSpecificationArray":
+                      return new IDeploymentSpecification[] {attachedSpec};
+                    case "getDiagramElements":
+                      return new IDiagramElement[] {stubView("v-a", depDiag)};
+                    case "equals":
+                      return p == a[0];
+                    case "hashCode":
+                      return System.identityHashCode(p);
+                    default:
+                      return defaultValue(m.getReturnType());
+                  }
+                });
+
+    INode node =
+        stubTypedElement(
+            "node-1", "AppHost", "Node", INode.class, null, List.of(stubView("v-n", depDiag)));
+    IConnector connector =
+        stubTypedElement("conn-1", "wire", "Connector", IConnector.class, null, List.of());
+    IDeployment deployment =
+        stubTypedElement("dep-1", "deploy", "Deployment", IDeployment.class, null, List.of());
+
+    List<IModelElement> all =
+        List.of(
+            comp,
+            attachedPort,
+            detachedPort,
+            artifact,
+            attachedSpec,
+            detachedSpec,
+            node,
+            connector,
+            deployment);
+    IProject project =
+        stubProject(
+            "Struct",
+            null,
+            false,
+            new IDiagramUIModel[] {compDiag, depDiag},
+            new IModelElement[] {comp, artifact, node},
+            all);
+
+    OrphanAuditResultDto audit = service.findOrphanElements(project, null, List.of(), false, null);
+    assertThat(audit.getOrphanCount()).isEqualTo(2);
+    assertThat(audit.getOrphans()).extracting("id").containsExactlyInAnyOrder("port-det", "ds-det");
+  }
+
+  @SuppressWarnings("unchecked")
+  private static <T extends IModelElement> T stubTypedElement(
+      String id,
+      String name,
+      String modelType,
+      Class<T> iface,
+      IModelElement parent,
+      List<IDiagramElement> views) {
+    return (T)
+        Proxy.newProxyInstance(
+            iface.getClassLoader(),
+            new Class<?>[] {iface},
+            (p, m, a) -> {
+              switch (m.getName()) {
+                case "getId":
+                  return id;
+                case "getName":
+                  return name;
+                case "getModelType":
+                  return modelType;
+                case "getParent":
+                  return parent;
+                case "getDiagramElements":
+                  return views.toArray(new IDiagramElement[0]);
+                case "equals":
+                  return p == a[0];
+                case "hashCode":
+                  return System.identityHashCode(p);
+                default:
+                  return defaultValue(m.getReturnType());
+              }
+            });
   }
 
   private static IProject stubProject(

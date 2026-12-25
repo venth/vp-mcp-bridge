@@ -20,6 +20,8 @@ public final class UpdateElementRequest {
   private final BpmnElementSpec bpmn;
   private final ActivityElementSpec activity;
   private final StateMachineElementSpec stateMachine;
+  private final ComponentElementSpec component;
+  private final DeploymentElementSpec deployment;
 
   public UpdateElementRequest(
       String name,
@@ -35,6 +37,8 @@ public final class UpdateElementRequest {
         removeStereotypes,
         setTaggedValues,
         removeTaggedValues,
+        null,
+        null,
         null,
         null,
         null,
@@ -65,6 +69,8 @@ public final class UpdateElementRequest {
         baseClassifierId,
         null,
         null,
+        null,
+        null,
         null);
   }
 
@@ -91,6 +97,8 @@ public final class UpdateElementRequest {
         baseClassifierId,
         bpmn,
         null,
+        null,
+        null,
         null);
   }
 
@@ -107,6 +115,38 @@ public final class UpdateElementRequest {
       BpmnElementSpec bpmn,
       ActivityElementSpec activity,
       StateMachineElementSpec stateMachine) {
+    this(
+        name,
+        documentation,
+        addStereotypes,
+        removeStereotypes,
+        setTaggedValues,
+        removeTaggedValues,
+        attribute,
+        operation,
+        baseClassifierId,
+        bpmn,
+        activity,
+        stateMachine,
+        null,
+        null);
+  }
+
+  public UpdateElementRequest(
+      String name,
+      String documentation,
+      List<String> addStereotypes,
+      List<String> removeStereotypes,
+      Map<String, String> setTaggedValues,
+      List<String> removeTaggedValues,
+      AttributeSpec attribute,
+      OperationSpec operation,
+      String baseClassifierId,
+      BpmnElementSpec bpmn,
+      ActivityElementSpec activity,
+      StateMachineElementSpec stateMachine,
+      ComponentElementSpec component,
+      DeploymentElementSpec deployment) {
     this.name = name;
     this.documentation = documentation;
     this.addStereotypes = addStereotypes != null ? List.copyOf(addStereotypes) : List.of();
@@ -123,6 +163,8 @@ public final class UpdateElementRequest {
     this.bpmn = bpmn;
     this.activity = activity;
     this.stateMachine = stateMachine;
+    this.component = component;
+    this.deployment = deployment;
   }
 
   public String getName() {
@@ -173,6 +215,14 @@ public final class UpdateElementRequest {
     return stateMachine;
   }
 
+  public ComponentElementSpec getComponent() {
+    return component;
+  }
+
+  public DeploymentElementSpec getDeployment() {
+    return deployment;
+  }
+
   public boolean hasAnyMutation() {
     return name != null
         || documentation != null
@@ -185,7 +235,9 @@ public final class UpdateElementRequest {
         || baseClassifierId != null
         || (bpmn != null && bpmn.hasAnyField())
         || (activity != null && activity.hasAnyField())
-        || (stateMachine != null && stateMachine.hasAnyField());
+        || (stateMachine != null && stateMachine.hasAnyField())
+        || (component != null && component.hasAnyField())
+        || (deployment != null && deployment.hasAnyField());
   }
 
   @Override
@@ -208,7 +260,9 @@ public final class UpdateElementRequest {
         && Objects.equals(baseClassifierId, that.baseClassifierId)
         && Objects.equals(bpmn, that.bpmn)
         && Objects.equals(activity, that.activity)
-        && Objects.equals(stateMachine, that.stateMachine);
+        && Objects.equals(stateMachine, that.stateMachine)
+        && Objects.equals(component, that.component)
+        && Objects.equals(deployment, that.deployment);
   }
 
   @Override
@@ -225,7 +279,9 @@ public final class UpdateElementRequest {
         baseClassifierId,
         bpmn,
         activity,
-        stateMachine);
+        stateMachine,
+        component,
+        deployment);
   }
 
   @Override
@@ -254,6 +310,10 @@ public final class UpdateElementRequest {
         + activity
         + ", stateMachine="
         + stateMachine
+        + ", component="
+        + component
+        + ", deployment="
+        + deployment
         + "}";
   }
 }

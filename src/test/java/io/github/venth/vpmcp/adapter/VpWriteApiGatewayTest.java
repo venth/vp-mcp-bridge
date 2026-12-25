@@ -232,11 +232,10 @@ class VpWriteApiGatewayTest {
     assertThat(createdClass.getModelType()).isEqualTo("Class");
     assertThat(pkg.children).extracting(c -> c.id).contains(createdClass.getId());
 
-    assertThat(
-            gateway
-                .createElement(new CreateElementRequest("Interface", "Payable", null, null, null))
-                .getModelType())
-        .isEqualTo("Interface");
+    ElementDetailsDto createdInterface =
+        gateway.createElement(new CreateElementRequest("Interface", "Payable", null, null, null));
+    assertThat(createdInterface.getModelType()).isEqualTo("Class");
+    assertThat(createdInterface.getStereotypes()).contains("Interface");
     assertThat(
             gateway
                 .createElement(new CreateElementRequest("Actor", "Admin", null, null, null))

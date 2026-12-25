@@ -3,11 +3,13 @@ package io.github.venth.vpmcp.adapter;
 import com.vp.plugin.ApplicationManager;
 import com.vp.plugin.DiagramManager;
 import com.vp.plugin.ProjectManager;
+import com.vp.plugin.diagram.IClassDiagramUIModel;
 import com.vp.plugin.diagram.IConnectorUIModel;
 import com.vp.plugin.diagram.IDiagramElement;
 import com.vp.plugin.diagram.IDiagramTypeConstants;
 import com.vp.plugin.diagram.IDiagramUIModel;
 import com.vp.plugin.diagram.IInteractionDiagramUIModel;
+import com.vp.plugin.diagram.IShapeTypeConstants;
 import com.vp.plugin.diagram.IShapeUIModel;
 import com.vp.plugin.diagram.LayoutOption$DirectedTree;
 import com.vp.plugin.diagram.LayoutOption$Hierarchical;
@@ -25,6 +27,7 @@ import com.vp.plugin.model.IActivityFinalNode;
 import com.vp.plugin.model.IActivityObjectFlow;
 import com.vp.plugin.model.IActivityPartition;
 import com.vp.plugin.model.IActor;
+import com.vp.plugin.model.IArtifact;
 import com.vp.plugin.model.IAssociation;
 import com.vp.plugin.model.IAttribute;
 import com.vp.plugin.model.IBPAdHocSubProcess;
@@ -85,12 +88,15 @@ import com.vp.plugin.model.IClass;
 import com.vp.plugin.model.ICombinedFragment;
 import com.vp.plugin.model.IComponent;
 import com.vp.plugin.model.ICompositeValueSpecification;
+import com.vp.plugin.model.IConnector;
 import com.vp.plugin.model.IConstraintElement;
 import com.vp.plugin.model.IControlFlow;
 import com.vp.plugin.model.IDataType;
 import com.vp.plugin.model.IDecisionNode;
 import com.vp.plugin.model.IDeepHistory;
 import com.vp.plugin.model.IDependency;
+import com.vp.plugin.model.IDeployment;
+import com.vp.plugin.model.IDeploymentSpecification;
 import com.vp.plugin.model.IEndRelationship;
 import com.vp.plugin.model.IFinalState2;
 import com.vp.plugin.model.IFlowFinalNode;
@@ -116,11 +122,13 @@ import com.vp.plugin.model.IModelElement;
 import com.vp.plugin.model.INOTE;
 import com.vp.plugin.model.INoChildrenBaseModelElement;
 import com.vp.plugin.model.INoChildrenNoRelationshipBaseModelElement;
+import com.vp.plugin.model.INode;
 import com.vp.plugin.model.IObjectFlow;
 import com.vp.plugin.model.IObjectNode;
 import com.vp.plugin.model.IOperation;
 import com.vp.plugin.model.IPackage;
 import com.vp.plugin.model.IParameter;
+import com.vp.plugin.model.IPort;
 import com.vp.plugin.model.IProject;
 import com.vp.plugin.model.IProjectTransaction;
 import com.vp.plugin.model.IRealization;
@@ -156,6 +164,9 @@ import io.github.venth.vpmcp.domain.BpmnNodeSummaryDto;
 import io.github.venth.vpmcp.domain.CombinedFragmentDetailsDto;
 import io.github.venth.vpmcp.domain.CombinedFragmentOperandDto;
 import io.github.venth.vpmcp.domain.CombinedFragmentOperandSpec;
+import io.github.venth.vpmcp.domain.ComponentDetailsDto;
+import io.github.venth.vpmcp.domain.ComponentElementSpec;
+import io.github.venth.vpmcp.domain.ComponentNodeSummaryDto;
 import io.github.venth.vpmcp.domain.CreateCombinedFragmentRequest;
 import io.github.venth.vpmcp.domain.CreateDiagramRequest;
 import io.github.venth.vpmcp.domain.CreateElementRequest;
@@ -166,6 +177,9 @@ import io.github.venth.vpmcp.domain.CreatedCombinedFragmentDto;
 import io.github.venth.vpmcp.domain.CreatedRelationshipDto;
 import io.github.venth.vpmcp.domain.DeleteTraceabilityLinkRequest;
 import io.github.venth.vpmcp.domain.DeleteTraceabilityLinkResultDto;
+import io.github.venth.vpmcp.domain.DeploymentDetailsDto;
+import io.github.venth.vpmcp.domain.DeploymentElementSpec;
+import io.github.venth.vpmcp.domain.DeploymentNodeSummaryDto;
 import io.github.venth.vpmcp.domain.DiagramElementRemovalDto;
 import io.github.venth.vpmcp.domain.DiagramLayoutResultDto;
 import io.github.venth.vpmcp.domain.DiagramSummary;
@@ -228,6 +242,10 @@ public final class VpWriteApiGateway implements VpWriteGateway {
           "Actor",
           "UseCase",
           "Component",
+          "Port",
+          "Node",
+          "Artifact",
+          "DeploymentSpecification",
           "Attribute",
           "Operation",
           "InteractionLifeLine",
@@ -281,6 +299,9 @@ public final class VpWriteApiGateway implements VpWriteGateway {
           "Generalization",
           "Realization",
           "Usage",
+          "Connector",
+          "Deployment",
+          "Manifestation",
           "Message",
           "BPSequenceFlow",
           "BPMessageFlow",
@@ -319,6 +340,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
   private final BpmnDetailExtractor bpmnDetailExtractor;
   private final ActivityDetailExtractor activityDetailExtractor;
   private final StateMachineDetailExtractor stateMachineDetailExtractor;
+  private final ComponentDetailExtractor componentDetailExtractor;
+  private final DeploymentDetailExtractor deploymentDetailExtractor;
   private final TraceabilityService traceabilityService;
   private final BatchMutationExecutor batchMutationExecutor;
 
@@ -357,6 +380,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     this.bpmnDetailExtractor = new BpmnDetailExtractor(this.textSanitizer);
     this.activityDetailExtractor = new ActivityDetailExtractor(this.textSanitizer);
     this.stateMachineDetailExtractor = new StateMachineDetailExtractor(this.textSanitizer);
+    this.componentDetailExtractor = new ComponentDetailExtractor(this.textSanitizer);
+    this.deploymentDetailExtractor = new DeploymentDetailExtractor(this.textSanitizer);
     this.traceabilityService = new TraceabilityService(this.textSanitizer, this.modelLabelResolver);
     this.batchMutationExecutor = new BatchMutationExecutor(this);
   }
@@ -796,6 +821,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     validateBaseClassifierId(request.getBaseClassifierId(), true);
     validateBpmnSpecEnums(request.getBpmn());
     validateStateMachineSpecEnums(request.getStateMachine());
+    validateComponentSpecBasic(request.getComponent());
+    validateDeploymentSpecBasic(request.getDeployment());
 
     return edtExecutor.supply(
         () -> {
@@ -829,6 +856,12 @@ public final class VpWriteApiGateway implements VpWriteGateway {
           if (request.getStateMachine() != null) {
             validateStateMachineSpecForTargetElement(request.getStateMachine(), element);
           }
+          if (request.getComponent() != null) {
+            validateComponentSpecForTargetElement(request.getComponent(), element);
+          }
+          if (request.getDeployment() != null) {
+            validateDeploymentSpecForTargetElement(request.getDeployment(), element);
+          }
 
           IModelElement resolvedAttrType =
               resolveOptionalTypeElement(project, request.getAttribute(), "attribute.typeId");
@@ -843,6 +876,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
               resolveOptionalAttachedHost(project, request.getBpmn());
           IModelElement resolvedRepresents =
               resolveOptionalRepresentsElement(project, request.getActivity());
+          IModelElement resolvedPortType =
+              resolveOptionalPortTypeElement(project, request.getComponent());
 
           ModelElementFactory factory =
               needsFactoryForUpdate(request) ? requireModelElementFactory() : null;
@@ -921,6 +956,12 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                 if (request.getStateMachine() != null) {
                   applyStateMachineSpec(element, request.getStateMachine(), factory);
                 }
+                if (request.getComponent() != null) {
+                  applyComponentSpec(element, request.getComponent(), resolvedPortType);
+                }
+                if (request.getDeployment() != null) {
+                  applyDeploymentSpec(element, request.getDeployment());
+                }
                 return buildElementDetails(project, element, true);
               });
         });
@@ -941,6 +982,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     validateBpmnSpecForModelType(request.getBpmn(), normalizedType);
     validateActivitySpecForModelType(request.getActivity(), normalizedType);
     validateStateMachineSpecForModelType(request.getStateMachine(), normalizedType);
+    validateComponentSpecForModelType(request.getComponent(), normalizedType);
+    validateDeploymentSpecForModelType(request.getDeployment(), normalizedType);
 
     if (request.getAttribute() != null && !"Attribute".equals(normalizedType)) {
       throw new VpValidationException(
@@ -1014,6 +1057,15 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                         + " parent must be a BPPool, BPLane, BPSubProcess, or Package, got: "
                         + sanitizePlain(parent.getModelType()));
               }
+            } else if ("Port".equals(normalizedType)) {
+              if (!(parent instanceof IComponent)
+                  && !(parent instanceof IClass)
+                  && !(parent instanceof INode)
+                  && !(parent instanceof IPort)) {
+                throw new VpValidationException(
+                    "Port parent must be a Component, Class, Node, or Port, got: "
+                        + sanitizePlain(parent.getModelType()));
+              }
             } else if (parent instanceof IActivityPartition) {
               if (!ACTIVITY_PARTITION_CONTAINABLE_TYPES.contains(normalizedType)) {
                 throw new VpConflictException("ActivityPartition cannot contain " + normalizedType);
@@ -1036,6 +1088,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
               resolveOptionalBaseClassifier(project, request.getBaseClassifierId());
           IModelElement resolvedRepresents =
               resolveOptionalRepresentsElement(project, request.getActivity());
+          IModelElement resolvedPortType =
+              resolveOptionalPortTypeElement(project, request.getComponent());
 
           ModelElementFactory factory = requireModelElementFactory();
           IModelElement resolvedParent = parent;
@@ -1054,6 +1108,9 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                   if (!created.hasStereotype(stereotype)) {
                     created.addStereotype(stereotype);
                   }
+                }
+                if ("Interface".equals(normalizedType) && !created.hasStereotype("Interface")) {
+                  created.addStereotype("Interface");
                 }
                 if (resolvedAttachedHost != null && created instanceof IBPIntermediateEvent) {
                   attachBoundaryEventToHost((IBPIntermediateEvent) created, resolvedAttachedHost);
@@ -1086,6 +1143,12 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                 }
                 if (request.getStateMachine() != null) {
                   applyStateMachineSpec(created, request.getStateMachine(), factory);
+                }
+                if (request.getComponent() != null) {
+                  applyComponentSpec(created, request.getComponent(), resolvedPortType);
+                }
+                if (request.getDeployment() != null) {
+                  applyDeploymentSpec(created, request.getDeployment());
                 }
                 return buildElementDetails(project, created, false);
               });
@@ -1153,7 +1216,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
           return inTransaction(
               project,
               () -> {
-                IDiagramElement shape = diagramManager.createDiagramElement(diagram, modelElement);
+                IDiagramElement shape =
+                    createShapeForModelElement(diagramManager, diagram, modelElement);
                 if (shape == null) {
                   throw new VpConflictException(
                       "Unable to place element "
@@ -1193,6 +1257,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                 if (resolvedParentShape != null) {
                   resolvedParentShape.addChild((IShapeUIModel) shape);
                   syncActivityPartitionContainment(null, resolvedParentShape, modelElement);
+                  syncStructuralContainment(null, resolvedParentShape, modelElement);
                 }
                 shape.setBounds(finalX, finalY, finalW, finalH);
 
@@ -1379,6 +1444,10 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                     rel.addStereotype(stereotype);
                   }
                 }
+                if ("Manifestation".equals(relType)
+                    && !rel.hasStereotype(DeploymentDetailExtractor.MANIFEST_STEREOTYPE)) {
+                  rel.addStereotype(DeploymentDetailExtractor.MANIFEST_STEREOTYPE);
+                }
                 if (hasMessageOptions && rel instanceof IMessage) {
                   applyMessageOptions(
                       (IMessage) rel, effectiveMessageKind, finalOperation, guard, factory);
@@ -1431,6 +1500,12 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                     "Transition2".equals(relType)
                         ? stateMachineDetailExtractor.extractDetails(rel)
                         : Optional.empty();
+                Optional<DeploymentDetailsDto> deploymentDetails =
+                    ("Manifestation".equals(relType)
+                            || ("Dependency".equals(relType)
+                                && deploymentDetailExtractor.isManifestation(rel)))
+                        ? deploymentDetailExtractor.extractDetails(rel)
+                        : Optional.empty();
 
                 return new CreatedRelationshipDto(
                     sanitizePlain(rel.getId()),
@@ -1445,7 +1520,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                     messageDetails,
                     bpmnDetails,
                     activityDetails,
-                    stateMachineDetails);
+                    stateMachineDetails,
+                    deploymentDetails);
               });
         });
   }
@@ -1813,6 +1889,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                       currentParent.removeChild(shape);
                     }
                     syncActivityPartitionContainment(currentParent, null, shape.getModelElement());
+                    syncStructuralContainment(currentParent, null, shape.getModelElement());
                   } else if (resolvedTargetParent != null) {
                     if (currentParent != null && currentParent != resolvedTargetParent) {
                       currentParent.removeChild(shape);
@@ -1821,6 +1898,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                       resolvedTargetParent.addChild(shape);
                     }
                     syncActivityPartitionContainment(
+                        currentParent, resolvedTargetParent, shape.getModelElement());
+                    syncStructuralContainment(
                         currentParent, resolvedTargetParent, shape.getModelElement());
                   }
                 }
@@ -2142,13 +2221,21 @@ public final class VpWriteApiGateway implements VpWriteGateway {
       case "Class":
         return factory.createClass();
       case "Interface":
-        return factory.createInterface();
+        return factory.createClass();
       case "Actor":
         return factory.createActor();
       case "UseCase":
         return factory.createUseCase();
       case "Component":
         return factory.createComponent();
+      case "Port":
+        return factory.createPort();
+      case "Node":
+        return factory.createNode();
+      case "Artifact":
+        return factory.createArtifact();
+      case "DeploymentSpecification":
+        return factory.createDeploymentSpecification();
       case "Attribute":
         return factory.createAttribute();
       case "Operation":
@@ -2337,6 +2424,65 @@ public final class VpWriteApiGateway implements VpWriteGateway {
       }
       return;
     }
+    if ("Port".equals(normalizedType)) {
+      IPort port = (IPort) child;
+      if (parent instanceof IComponent) {
+        ((IComponent) parent).addPort(port);
+      } else if (parent instanceof IClass) {
+        ((IClass) parent).addPort(port);
+      } else if (parent instanceof INode) {
+        ((INode) parent).addPort(port);
+      } else if (parent instanceof IPort) {
+        ((IPort) parent).addPort(port);
+      } else {
+        throw new VpValidationException("Port parent must be a Component, Class, Node, or Port");
+      }
+      return;
+    }
+    if ("DeploymentSpecification".equals(normalizedType)) {
+      IDeploymentSpecification spec = (IDeploymentSpecification) child;
+      if (parent instanceof IArtifact) {
+        ((IArtifact) parent).addDeploymentSpecification(spec);
+      } else if (parent instanceof INode) {
+        ((INode) parent).addDeploymentSpecification(spec);
+      } else {
+        parent.addChild(child);
+      }
+      return;
+    }
+    if ("Node".equals(normalizedType)) {
+      INode node = (INode) child;
+      if (parent instanceof INode) {
+        ((INode) parent).addNode(node);
+      } else {
+        parent.addChild(child);
+      }
+      return;
+    }
+    if ("Artifact".equals(normalizedType)) {
+      IArtifact artifact = (IArtifact) child;
+      if (parent instanceof INode) {
+        ((INode) parent).addArtifact(artifact);
+      } else if (parent instanceof IArtifact) {
+        ((IArtifact) parent).addArtifact(artifact);
+      } else if (parent instanceof IDeploymentSpecification) {
+        ((IDeploymentSpecification) parent).addArtifact(artifact);
+      } else {
+        parent.addChild(child);
+      }
+      return;
+    }
+    if ("Component".equals(normalizedType)) {
+      IComponent component = (IComponent) child;
+      if (parent instanceof INode) {
+        ((INode) parent).addComponent(component);
+      } else if (parent instanceof IComponent) {
+        ((IComponent) parent).addComponent(component);
+      } else {
+        parent.addChild(child);
+      }
+      return;
+    }
     if ("InteractionLifeLine".equals(normalizedType) && parent instanceof IFrame) {
       ((IFrame) parent).addInteractionLifeLine((IInteractionLifeLine) child);
       return;
@@ -2396,6 +2542,26 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     parent.addChild(child);
   }
 
+  private static IDiagramElement createShapeForModelElement(
+      DiagramManager diagramManager, IDiagramUIModel diagram, IModelElement modelElement) {
+    if (modelElement instanceof IInterface) {
+      String shapeType =
+          IDiagramTypeConstants.DIAGRAM_TYPE_CLASS_DIAGRAM.equals(diagram.getType())
+              ? IClassDiagramUIModel.SHAPETYPE_INTERFACE_CLASS
+              : IShapeTypeConstants.SHAPE_TYPE_COMPONENT_INTERFACE;
+      IDiagramElement shape = diagramManager.createDiagramElement(diagram, shapeType);
+      if (shape != null) {
+        IModelElement autoModel = shape.getModelElement();
+        shape.setModelElement(modelElement);
+        if (autoModel != null && autoModel != modelElement) {
+          autoModel.delete();
+        }
+      }
+      return shape;
+    }
+    return diagramManager.createDiagramElement(diagram, modelElement);
+  }
+
   private static IRelationship instantiateRelationship(
       ModelElementFactory factory, String relationshipType) {
     switch (relationshipType) {
@@ -2409,6 +2575,12 @@ public final class VpWriteApiGateway implements VpWriteGateway {
         return factory.createRealization();
       case "Usage":
         return factory.createUsage();
+      case "Connector":
+        return factory.createConnector();
+      case "Deployment":
+        return factory.createDeployment();
+      case "Manifestation":
+        return factory.createDependency();
       case "Message":
         return factory.createMessage();
       case "BPSequenceFlow":
@@ -2448,6 +2620,10 @@ public final class VpWriteApiGateway implements VpWriteGateway {
         }
       }
     } catch (IllegalArgumentException | ClassCastException e) {
+      String detail =
+          e.getMessage() != null && !e.getMessage().isBlank()
+              ? " (" + e.getClass().getSimpleName() + ": " + sanitizePlain(e.getMessage()) + ")"
+              : " (" + e.getClass().getSimpleName() + ")";
       VpConflictException conflict =
           new VpConflictException(
               "Cannot create "
@@ -2460,7 +2636,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                   + sanitizePlain(toElement.getModelType())
                   + " ("
                   + toId
-                  + ")");
+                  + ")"
+                  + detail);
       deleteOrphanRelationship(rel, conflict);
       throw conflict;
     }
@@ -2664,6 +2841,9 @@ public final class VpWriteApiGateway implements VpWriteGateway {
         activityDetailExtractor.extractDetails(element, project);
     Optional<StateMachineDetailsDto> stateMachineOpt =
         stateMachineDetailExtractor.extractDetails(element);
+    Optional<ComponentDetailsDto> componentOpt = componentDetailExtractor.extractDetails(element);
+    Optional<DeploymentDetailsDto> deploymentOpt =
+        deploymentDetailExtractor.extractDetails(element);
 
     return new ElementDetailsDto(
         id,
@@ -2692,7 +2872,9 @@ public final class VpWriteApiGateway implements VpWriteGateway {
         bpmnOpt,
         Optional.empty(),
         activityOpt,
-        stateMachineOpt);
+        stateMachineOpt,
+        componentOpt,
+        deploymentOpt);
   }
 
   private NodeDto buildNodeDto(
@@ -2746,6 +2928,14 @@ public final class VpWriteApiGateway implements VpWriteGateway {
         IDiagramTypeConstants.DIAGRAM_TYPE_STATE_DIAGRAM.equals(diagramType)
             ? stateMachineDetailExtractor.extractNodeSummary(modelElement, shapeUi)
             : Optional.empty();
+    Optional<ComponentNodeSummaryDto> componentSummary =
+        IDiagramTypeConstants.DIAGRAM_TYPE_COMPONENT_DIAGRAM.equals(diagramType)
+            ? componentDetailExtractor.extractNodeSummary(modelElement, shapeUi)
+            : Optional.empty();
+    Optional<DeploymentNodeSummaryDto> deploymentSummary =
+        IDiagramTypeConstants.DIAGRAM_TYPE_DEPLOYMENT_DIAGRAM.equals(diagramType)
+            ? deploymentDetailExtractor.extractNodeSummary(modelElement, shapeUi)
+            : Optional.empty();
 
     return new NodeDto(
         id,
@@ -2763,7 +2953,9 @@ public final class VpWriteApiGateway implements VpWriteGateway {
         List.of(),
         bpmnSummary,
         activitySummary,
-        stateMachineSummary);
+        stateMachineSummary,
+        componentSummary,
+        deploymentSummary);
   }
 
   private NodeDto buildUpdatedNodeDto(
@@ -2804,6 +2996,14 @@ public final class VpWriteApiGateway implements VpWriteGateway {
         IDiagramTypeConstants.DIAGRAM_TYPE_STATE_DIAGRAM.equals(diagramType)
             ? stateMachineDetailExtractor.extractNodeSummary(modelElement, shape)
             : Optional.empty();
+    Optional<ComponentNodeSummaryDto> componentSummary =
+        IDiagramTypeConstants.DIAGRAM_TYPE_COMPONENT_DIAGRAM.equals(diagramType)
+            ? componentDetailExtractor.extractNodeSummary(modelElement, shape)
+            : Optional.empty();
+    Optional<DeploymentNodeSummaryDto> deploymentSummary =
+        IDiagramTypeConstants.DIAGRAM_TYPE_DEPLOYMENT_DIAGRAM.equals(diagramType)
+            ? deploymentDetailExtractor.extractNodeSummary(modelElement, shape)
+            : Optional.empty();
 
     return new NodeDto(
         id,
@@ -2821,7 +3021,9 @@ public final class VpWriteApiGateway implements VpWriteGateway {
         List.of(),
         bpmnSummary,
         activitySummary,
-        stateMachineSummary);
+        stateMachineSummary,
+        componentSummary,
+        deploymentSummary);
   }
 
   IModelElement findModelElementById(IProject project, String elementId) {
@@ -4360,6 +4562,393 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     }
   }
 
+  static void syncStructuralContainment(
+      IDiagramElement oldParentShape, IDiagramElement newParentShape, IModelElement childModel) {
+    if (childModel == null) {
+      return;
+    }
+    IModelElement oldParentModel = oldParentShape != null ? oldParentShape.getModelElement() : null;
+    IModelElement newParentModel = newParentShape != null ? newParentShape.getModelElement() : null;
+    if (oldParentModel == newParentModel) {
+      return;
+    }
+    if (childModel instanceof IPort) {
+      IPort port = (IPort) childModel;
+      if (oldParentModel != null && port.getParent() == oldParentModel) {
+        detachPortFromParent(oldParentModel, port);
+      }
+      if (newParentModel != null && port.getParent() != newParentModel) {
+        attachPortToParentIfCompatible(newParentModel, port);
+      }
+      return;
+    }
+    if (childModel instanceof IDeploymentSpecification) {
+      IDeploymentSpecification spec = (IDeploymentSpecification) childModel;
+      if (oldParentModel != null && spec.getParent() == oldParentModel) {
+        detachDeploymentSpecFromParent(oldParentModel, spec);
+      }
+      if (newParentModel != null && spec.getParent() != newParentModel) {
+        attachDeploymentSpecToParentIfCompatible(newParentModel, spec);
+      }
+      return;
+    }
+    if (childModel instanceof INode) {
+      INode node = (INode) childModel;
+      if (oldParentModel instanceof INode && node.getParent() == oldParentModel) {
+        ((INode) oldParentModel).removeNode(node);
+      }
+      if (newParentModel instanceof INode && node.getParent() != newParentModel) {
+        ((INode) newParentModel).addNode(node);
+      }
+      return;
+    }
+    if (childModel instanceof IArtifact) {
+      IArtifact artifact = (IArtifact) childModel;
+      if (oldParentModel != null && artifact.getParent() == oldParentModel) {
+        detachArtifactFromParent(oldParentModel, artifact);
+      }
+      if (newParentModel != null && artifact.getParent() != newParentModel) {
+        attachArtifactToParentIfCompatible(newParentModel, artifact);
+      }
+      return;
+    }
+    if (childModel instanceof IComponent) {
+      IComponent component = (IComponent) childModel;
+      if (oldParentModel != null && component.getParent() == oldParentModel) {
+        detachComponentFromParent(oldParentModel, component);
+      }
+      if (newParentModel != null && component.getParent() != newParentModel) {
+        attachComponentToParentIfCompatible(newParentModel, component);
+      }
+    }
+  }
+
+  private static void detachPortFromParent(IModelElement parent, IPort port) {
+    if (parent instanceof IComponent) {
+      ((IComponent) parent).removePort(port);
+    } else if (parent instanceof IClass) {
+      ((IClass) parent).removePort(port);
+    } else if (parent instanceof INode) {
+      ((INode) parent).removePort(port);
+    } else if (parent instanceof IPort) {
+      ((IPort) parent).removePort(port);
+    }
+  }
+
+  private static void attachPortToParentIfCompatible(IModelElement parent, IPort port) {
+    if (parent instanceof IComponent) {
+      ((IComponent) parent).addPort(port);
+    } else if (parent instanceof IClass) {
+      ((IClass) parent).addPort(port);
+    } else if (parent instanceof INode) {
+      ((INode) parent).addPort(port);
+    } else if (parent instanceof IPort) {
+      ((IPort) parent).addPort(port);
+    }
+  }
+
+  private static void detachDeploymentSpecFromParent(
+      IModelElement parent, IDeploymentSpecification spec) {
+    if (parent instanceof IArtifact) {
+      ((IArtifact) parent).removeDeploymentSpecification(spec);
+    } else if (parent instanceof INode) {
+      ((INode) parent).removeDeploymentSpecification(spec);
+    }
+  }
+
+  private static void attachDeploymentSpecToParentIfCompatible(
+      IModelElement parent, IDeploymentSpecification spec) {
+    if (parent instanceof IArtifact) {
+      ((IArtifact) parent).addDeploymentSpecification(spec);
+    } else if (parent instanceof INode) {
+      ((INode) parent).addDeploymentSpecification(spec);
+    }
+  }
+
+  private static void detachArtifactFromParent(IModelElement parent, IArtifact artifact) {
+    if (parent instanceof INode) {
+      ((INode) parent).removeArtifact(artifact);
+    } else if (parent instanceof IArtifact) {
+      ((IArtifact) parent).removeArtifact(artifact);
+    } else if (parent instanceof IDeploymentSpecification) {
+      ((IDeploymentSpecification) parent).removeArtifact(artifact);
+    }
+  }
+
+  private static void attachArtifactToParentIfCompatible(IModelElement parent, IArtifact artifact) {
+    if (parent instanceof INode) {
+      ((INode) parent).addArtifact(artifact);
+    } else if (parent instanceof IArtifact) {
+      ((IArtifact) parent).addArtifact(artifact);
+    } else if (parent instanceof IDeploymentSpecification) {
+      ((IDeploymentSpecification) parent).addArtifact(artifact);
+    }
+  }
+
+  private static void detachComponentFromParent(IModelElement parent, IComponent component) {
+    if (parent instanceof INode) {
+      ((INode) parent).removeComponent(component);
+    } else if (parent instanceof IComponent) {
+      ((IComponent) parent).removeComponent(component);
+    }
+  }
+
+  private static void attachComponentToParentIfCompatible(
+      IModelElement parent, IComponent component) {
+    if (parent instanceof INode) {
+      ((INode) parent).addComponent(component);
+    } else if (parent instanceof IComponent) {
+      ((IComponent) parent).addComponent(component);
+    }
+  }
+
+  static void validateComponentSpecBasic(ComponentElementSpec spec) {
+    if (spec == null) {
+      return;
+    }
+    if (spec.getVisibility() != null
+        && !spec.getVisibility().isEmpty()
+        && !AttributeSpec.isSupportedVisibility(spec.getVisibility())) {
+      throw new VpValidationException("Unsupported component visibility: " + spec.getVisibility());
+    }
+    if (spec.getType() != null && spec.getTypeId() != null) {
+      throw new VpValidationException("component.type and component.typeId are mutually exclusive");
+    }
+    if (spec.getTypeId() != null && !spec.getTypeId().isEmpty()) {
+      requireValidId(spec.getTypeId(), "component.typeId");
+    }
+  }
+
+  static void validateComponentSpecForModelType(ComponentElementSpec spec, String normalizedType) {
+    if (spec == null) {
+      return;
+    }
+    validateComponentSpecBasic(spec);
+    if ("Port".equals(normalizedType)) {
+      if (spec.hasComponentFields()) {
+        throw new VpValidationException(
+            "component.indirectlyInstantiated is only valid for Component");
+      }
+      return;
+    }
+    if ("Component".equals(normalizedType)) {
+      if (spec.hasPortFields()) {
+        throw new VpValidationException(
+            "Port fields in component payload are only valid for Port elements");
+      }
+      return;
+    }
+    throw new VpValidationException(
+        "component payload is only valid for Port and Component elements, got: " + normalizedType);
+  }
+
+  void validateComponentSpecForTargetElement(ComponentElementSpec spec, IModelElement element) {
+    if (spec == null) {
+      return;
+    }
+    validateComponentSpecBasic(spec);
+    if (element instanceof IPort) {
+      if (spec.hasComponentFields()) {
+        throw new VpValidationException(
+            "component.indirectlyInstantiated is only valid for Component");
+      }
+      return;
+    }
+    if (element instanceof IComponent) {
+      if (spec.hasPortFields()) {
+        throw new VpValidationException(
+            "Port fields in component payload are only valid for Port elements");
+      }
+      return;
+    }
+    throw new VpValidationException(
+        "component payload is only valid for Port and Component elements, got: "
+            + sanitizePlain(element.getModelType()));
+  }
+
+  static void validateDeploymentSpecBasic(DeploymentElementSpec spec) {
+    if (spec == null) {
+      return;
+    }
+    if (spec.getFileName() != null && spec.getFileName().length() > MAX_NAME_LENGTH) {
+      throw new VpValidationException(
+          "deployment.fileName exceeds maximum length of " + MAX_NAME_LENGTH);
+    }
+    if (spec.getDeploymentLocation() != null
+        && spec.getDeploymentLocation().length() > MAX_NAME_LENGTH) {
+      throw new VpValidationException(
+          "deployment.deploymentLocation exceeds maximum length of " + MAX_NAME_LENGTH);
+    }
+    if (spec.getExecutionLocation() != null
+        && spec.getExecutionLocation().length() > MAX_NAME_LENGTH) {
+      throw new VpValidationException(
+          "deployment.executionLocation exceeds maximum length of " + MAX_NAME_LENGTH);
+    }
+  }
+
+  static void validateDeploymentSpecForModelType(
+      DeploymentElementSpec spec, String normalizedType) {
+    if (spec == null) {
+      return;
+    }
+    validateDeploymentSpecBasic(spec);
+    if ("Node".equals(normalizedType)) {
+      if (spec.hasArtifactFields() || spec.hasLocationFields()) {
+        throw new VpValidationException(
+            "fileName, deploymentLocation, and executionLocation are not valid on Node");
+      }
+      return;
+    }
+    if ("Artifact".equals(normalizedType)) {
+      if (spec.hasNodeFields() || spec.hasLocationFields()) {
+        throw new VpValidationException(
+            "isActive, deploymentLocation, and executionLocation are not valid on Artifact");
+      }
+      return;
+    }
+    if ("DeploymentSpecification".equals(normalizedType)) {
+      if (spec.hasNodeFields()) {
+        throw new VpValidationException("isActive is only valid on Node");
+      }
+      return;
+    }
+    throw new VpValidationException(
+        "deployment payload is only valid for Node, Artifact, and DeploymentSpecification"
+            + " elements, got: "
+            + normalizedType);
+  }
+
+  void validateDeploymentSpecForTargetElement(DeploymentElementSpec spec, IModelElement element) {
+    if (spec == null) {
+      return;
+    }
+    validateDeploymentSpecBasic(spec);
+    if (element instanceof INode) {
+      if (spec.hasArtifactFields() || spec.hasLocationFields()) {
+        throw new VpValidationException(
+            "fileName, deploymentLocation, and executionLocation are not valid on Node");
+      }
+      return;
+    }
+    if (element instanceof IArtifact) {
+      if (spec.hasNodeFields() || spec.hasLocationFields()) {
+        throw new VpValidationException(
+            "isActive, deploymentLocation, and executionLocation are not valid on Artifact");
+      }
+      return;
+    }
+    if (element instanceof IDeploymentSpecification) {
+      if (spec.hasNodeFields()) {
+        throw new VpValidationException("isActive is only valid on Node");
+      }
+      return;
+    }
+    throw new VpValidationException(
+        "deployment payload is only valid for Node, Artifact, and DeploymentSpecification"
+            + " elements, got: "
+            + sanitizePlain(element.getModelType()));
+  }
+
+  private IModelElement resolveOptionalPortTypeElement(
+      IProject project, ComponentElementSpec spec) {
+    if (spec == null || spec.getTypeId() == null || spec.getTypeId().isEmpty()) {
+      return null;
+    }
+    return resolveTypeElement(project, spec.getTypeId(), "component.typeId");
+  }
+
+  static void applyComponentSpec(
+      IModelElement element, ComponentElementSpec spec, IModelElement resolvedPortType) {
+    if (element instanceof IPort) {
+      IPort port = (IPort) element;
+      if (spec.getTypeId() != null) {
+        if (spec.getTypeId().isEmpty()) {
+          port.setType((IModelElement) null);
+          port.setType("");
+        } else if (resolvedPortType != null) {
+          port.setType(resolvedPortType);
+        }
+      } else if (spec.getType() != null) {
+        if (spec.getType().isEmpty()) {
+          port.setType((IModelElement) null);
+          port.setType("");
+        } else {
+          port.setType((IModelElement) null);
+          port.setType(spec.getType());
+        }
+      }
+      if (spec.getIsService() != null) {
+        port.setService(spec.getIsService());
+      }
+      if (spec.getIsBehavior() != null) {
+        port.setBehavior(spec.getIsBehavior());
+      }
+      if (spec.getIsConjugated() != null) {
+        port.setConjugated(spec.getIsConjugated());
+      }
+      if (spec.getMultiplicity() != null) {
+        if (spec.getMultiplicity().isEmpty()) {
+          port.setMultiplicity(IPort.MULTIPLICITY_UNSPECIFIED);
+        } else {
+          port.setMultiplicity(spec.getMultiplicity());
+        }
+      }
+      if (spec.getVisibility() != null) {
+        if (spec.getVisibility().isEmpty()) {
+          port.setVisibility(IPort.VISIBILITY_UNSPECIFIED);
+        } else {
+          port.setVisibility(mapPortVisibility(spec.getVisibility()));
+        }
+      }
+    } else if (element instanceof IComponent) {
+      IComponent component = (IComponent) element;
+      if (spec.getIndirectlyInstantiated() != null) {
+        component.setIndirectlyInstantiated(spec.getIndirectlyInstantiated());
+      }
+    }
+  }
+
+  private static String mapPortVisibility(String visibility) {
+    switch (visibility) {
+      case "public":
+        return IPort.VISIBILITY_PUBLIC;
+      case "private":
+        return IPort.VISIBILITY_PRIVATE;
+      case "protected":
+        return IPort.VISIBILITY_PROTECTED;
+      case "package":
+        return IPort.VISIBILITY_PACKAGE;
+      case "unspecified":
+      default:
+        return IPort.VISIBILITY_UNSPECIFIED;
+    }
+  }
+
+  static void applyDeploymentSpec(IModelElement element, DeploymentElementSpec spec) {
+    if (element instanceof INode) {
+      INode node = (INode) element;
+      if (spec.getIsActive() != null) {
+        node.setActive(spec.getIsActive());
+      }
+    } else if (element instanceof IArtifact) {
+      IArtifact artifact = (IArtifact) element;
+      if (spec.getFileName() != null) {
+        artifact.setFileName(spec.getFileName());
+      }
+    } else if (element instanceof IDeploymentSpecification) {
+      IDeploymentSpecification depSpec = (IDeploymentSpecification) element;
+      if (spec.getFileName() != null) {
+        depSpec.setFileName(spec.getFileName());
+      }
+      if (spec.getDeploymentLocation() != null) {
+        depSpec.setDeploymentLocation(spec.getDeploymentLocation());
+      }
+      if (spec.getExecutionLocation() != null) {
+        depSpec.setExecutionLocation(spec.getExecutionLocation());
+      }
+    }
+  }
+
   private static StateMachineElementSpec mergeTransitionGuard(
       StateMachineElementSpec spec, String topLevelGuard) {
     if (spec == null) {
@@ -5503,6 +6092,36 @@ public final class VpWriteApiGateway implements VpWriteGateway {
       public IActivity createActivity() {
         return delegate.createActivity();
       }
+
+      @Override
+      public IPort createPort() {
+        return delegate.createPort();
+      }
+
+      @Override
+      public INode createNode() {
+        return delegate.createNode();
+      }
+
+      @Override
+      public IArtifact createArtifact() {
+        return delegate.createArtifact();
+      }
+
+      @Override
+      public IDeploymentSpecification createDeploymentSpecification() {
+        return delegate.createDeploymentSpecification();
+      }
+
+      @Override
+      public IConnector createConnector() {
+        return delegate.createConnector();
+      }
+
+      @Override
+      public IDeployment createDeployment() {
+        return delegate.createDeployment();
+      }
     };
   }
 
@@ -5881,6 +6500,30 @@ public final class VpWriteApiGateway implements VpWriteGateway {
 
     default IActivity createActivity() {
       throw new UnsupportedOperationException("createActivity");
+    }
+
+    default IPort createPort() {
+      throw new UnsupportedOperationException("createPort");
+    }
+
+    default INode createNode() {
+      throw new UnsupportedOperationException("createNode");
+    }
+
+    default IArtifact createArtifact() {
+      throw new UnsupportedOperationException("createArtifact");
+    }
+
+    default IDeploymentSpecification createDeploymentSpecification() {
+      throw new UnsupportedOperationException("createDeploymentSpecification");
+    }
+
+    default IConnector createConnector() {
+      throw new UnsupportedOperationException("createConnector");
+    }
+
+    default IDeployment createDeployment() {
+      throw new UnsupportedOperationException("createDeployment");
     }
   }
 

@@ -17,6 +17,8 @@ public final class EdgeDto {
   private final BpmnEdgeSummaryDto bpmn;
   private final ActivityEdgeSummaryDto activity;
   private final StateMachineEdgeSummaryDto stateMachine;
+  private final ComponentEdgeSummaryDto component;
+  private final DeploymentEdgeSummaryDto deployment;
 
   public EdgeDto(
       String id,
@@ -101,6 +103,38 @@ public final class EdgeDto {
       Optional<BpmnEdgeSummaryDto> bpmn,
       Optional<ActivityEdgeSummaryDto> activity,
       Optional<StateMachineEdgeSummaryDto> stateMachine) {
+    this(
+        id,
+        modelElementId,
+        name,
+        shapeType,
+        modelType,
+        sourceId,
+        targetId,
+        documentation,
+        message,
+        bpmn,
+        activity,
+        stateMachine,
+        Optional.empty(),
+        Optional.empty());
+  }
+
+  public EdgeDto(
+      String id,
+      String modelElementId,
+      String name,
+      String shapeType,
+      String modelType,
+      String sourceId,
+      String targetId,
+      Optional<String> documentation,
+      Optional<MessageDetailsDto> message,
+      Optional<BpmnEdgeSummaryDto> bpmn,
+      Optional<ActivityEdgeSummaryDto> activity,
+      Optional<StateMachineEdgeSummaryDto> stateMachine,
+      Optional<ComponentEdgeSummaryDto> component,
+      Optional<DeploymentEdgeSummaryDto> deployment) {
     this.id = Objects.requireNonNull(id, "id must not be null");
     this.modelElementId = Objects.requireNonNull(modelElementId, "modelElementId must not be null");
     this.name = Objects.requireNonNull(name, "name must not be null");
@@ -119,6 +153,12 @@ public final class EdgeDto {
         Objects.requireNonNull(stateMachine, "stateMachine must not be null").orElse(null);
     this.stateMachine =
         (rawStateMachine != null && !rawStateMachine.isEmpty()) ? rawStateMachine : null;
+    ComponentEdgeSummaryDto rawComponent =
+        Objects.requireNonNull(component, "component must not be null").orElse(null);
+    this.component = (rawComponent != null && !rawComponent.isEmpty()) ? rawComponent : null;
+    DeploymentEdgeSummaryDto rawDeployment =
+        Objects.requireNonNull(deployment, "deployment must not be null").orElse(null);
+    this.deployment = (rawDeployment != null && !rawDeployment.isEmpty()) ? rawDeployment : null;
   }
 
   public String getId() {
@@ -173,6 +213,14 @@ public final class EdgeDto {
     return Optional.ofNullable(stateMachine);
   }
 
+  public Optional<ComponentEdgeSummaryDto> getComponent() {
+    return Optional.ofNullable(component);
+  }
+
+  public Optional<DeploymentEdgeSummaryDto> getDeployment() {
+    return Optional.ofNullable(deployment);
+  }
+
   @Override
   public boolean equals(Object o) {
     if (this == o) {
@@ -193,7 +241,9 @@ public final class EdgeDto {
         && Objects.equals(message, that.message)
         && Objects.equals(bpmn, that.bpmn)
         && Objects.equals(activity, that.activity)
-        && Objects.equals(stateMachine, that.stateMachine);
+        && Objects.equals(stateMachine, that.stateMachine)
+        && Objects.equals(component, that.component)
+        && Objects.equals(deployment, that.deployment);
   }
 
   @Override
@@ -210,7 +260,9 @@ public final class EdgeDto {
         message,
         bpmn,
         activity,
-        stateMachine);
+        stateMachine,
+        component,
+        deployment);
   }
 
   @Override
@@ -239,6 +291,10 @@ public final class EdgeDto {
         + Optional.ofNullable(activity)
         + ", stateMachine="
         + Optional.ofNullable(stateMachine)
+        + ", component="
+        + Optional.ofNullable(component)
+        + ", deployment="
+        + Optional.ofNullable(deployment)
         + "}";
   }
 }

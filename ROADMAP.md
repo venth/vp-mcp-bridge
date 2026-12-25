@@ -118,8 +118,8 @@ This document outlines the planned evolution of `vp-mcp-bridge` after the initia
 ### Package 2: Structural Rich UML (Component & Deployment Diagrams)
 - **Goal & Outcome:** Complete core UML structural modeling with components, ports, provided/required interfaces, deployment nodes, artifacts, and deployment/manifestation links.
 - **Scope & Deliverables:**
-  - [ ] Read/write support for `ComponentDiagram` and `DeploymentDiagram` elements, container nesting, and relationships across existing CRUD, view, and `vp_batch_mutate` tools.
-  - [ ] Context-scoped read projections with zero noise on other diagram types and headless E2E round-trip verification.
+  - [x] Read/write support for `ComponentDiagram` and `DeploymentDiagram` elements, container nesting, and relationships across existing CRUD, view, and `vp_batch_mutate` tools.
+  - [x] Context-scoped read projections with zero noise on other diagram types and headless E2E round-trip verification.
 
 ### Package 3: Requirements & Test Cases
 - **Goal & Outcome:** Extend end-to-end modeling and traceability from business requirements down to architecture, processes, and verification test cases.
