@@ -934,7 +934,7 @@ func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vp_layout_diagram",
-		Description: "Automatically arrange shapes and connectors on a Visual Paradigm diagram using a layout algorithm and optional orientation. Use after adding or modifying multiple diagram nodes to eliminate overlaps and improve readability.",
+		Description: "Automatically arrange shapes and connectors on a Visual Paradigm diagram using a layout algorithm and optional orientation. Use after adding or modifying multiple diagram nodes to eliminate overlaps and improve readability. Safe on newly created diagrams; do NOT run on pre-existing human-curated diagrams without explicit user confirmation, because it repositions manual layouts.",
 		Annotations: &mcp.ToolAnnotations{
 			ReadOnlyHint:    false,
 			DestructiveHint: boolPtr(false),

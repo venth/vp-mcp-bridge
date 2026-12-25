@@ -13,7 +13,10 @@ Before modifying files, always complete read-only discovery (and `.vp-api-index/
 2. **Ad-Hoc / Unspecified Multi-File Tasks:**
    - When no orchestration prompt or frozen contract was provided, pause after read-only discovery with a brief summary (goal, key risks, verification plan — max 10 lines) and wait for approval before editing files.
 
-3. **Review Checkpoint:**
+3. **Pre-Package Risk Recon:**
+   - Before freezing a contract that touches an unverified VP Open API area, UI extension point, or distribution path, run a short read-only risk recon (index lookups, quirks, minimal spike). Include a brief UX safety check: could a new tool disrupt human-curated diagrams or silently no-op?
+
+4. **Review Checkpoint:**
    - Because all changes stay isolated on a local feature branch (never `main`, never `git push`) and must pass all Quality Gates (Maven, Go, `ArchitectureBoundaryTest`, headless E2E), the primary review point for auto-proceed runs is the concise `Architect Handoff` report after all gates are green.
 
 ## Multi-Agent Orchestration & Scope Isolation
@@ -65,6 +68,7 @@ Run all applicable checks before completing a task or creating a commit:
 - **Go (`mcp-server/`):** `gofmt -l .` (must be empty), `go vet ./...`, `go test -race -count=1 ./...`, and `go vet -tags=e2e ./e2e/...`
 - **Bash (`scripts/`):** `bash -n scripts/*.sh` (and `shellcheck -x -S error scripts/*.sh` when available)
 - **Headless E2E:** `./scripts/run-e2e.sh` (when changes touch the adapter, HTTP bridge, or MCP tool behavior against Visual Paradigm)
+- **Pre-Release AI Ergonomics Gate:** Before tagging a minor release (`v0.X.0`), run 2–3 realistic live AI modeling-and-linting scenarios (including `vp_validate_diagram`) alongside headless E2E to catch misleading tool descriptions or error messages.
 
 ## Repository Hygiene & Architecture Rules
 
@@ -72,11 +76,15 @@ Run all applicable checks before completing a task or creating a commit:
 - **Local environment configuration:** Helper scripts under `scripts/` load optional overrides from a gitignored `.env.local` file (see `.env.local.example` and `scripts/_vp-env.sh`).
 - **English-only & no private data:** Keep all tracked files (`scripts/`, `docs/`, `AGENTS.md`, `README.md`, source/tests) in English only, with no local machine/user paths (`/Users/`, `/home/`), personal emails, or private `.vpp` project names.
 - **Architecture boundaries:** Keep `com.vp.*`, `java.awt.*`, and `javax.swing.*` strictly inside `io.github.venth.vpmcp.adapter`, and never use `com.sun.net.httpserver` (unavailable in the bundled VP JRE 11).
+- **Modularity & Extend-by-Delegation:** A new notation, diagram family, or major domain capability must introduce dedicated per-notation delegates/extractors/handlers registered by a thin coordinator, not grow monolithic gateway/executor classes. `ArchitectureBoundaryTest` enforces a line-count ratchet on `src/main/java` (600-line default, legacy files frozen at their current size), and `mcp-server/internal/mcpserver/schema_budget_test.go` enforces a `tools/list` schema-size budget (move verbose guidance into `vp://guides/*` resources instead).
 
 ## Local Git & Commit Policy
 
 - **Dedicated Working Branch:** Develop and commit all implementation work on a dedicated feature branch (e.g., `feat/v0.3.0-p1-repo-audit`), never committing directly to `main`.
 - **Allowed Operations & Commit Style:** `git status`, `git diff`, `git switch`/`git checkout -b`, `git add <explicit paths>`, small logical local checkpoint commits in English following Conventional Commits, and a final local `--no-ff` merge to `main` under the Auto-Merge Gate below.
+- **Two-Level Naming Convention:**
+  - Feature-branch checkpoint commits stay technical (Conventional Commits) for `git bisect`, diff review, and debugging.
+  - Package titles in `ROADMAP.md`, `--no-ff` merge commit messages on `main`, and `CHANGELOG.md` entries lead with user/product value (what capability works now); implementation details go to sub-bullets and the `Architect Handoff`.
 - **Green-Gate Checkpoints Only:** Create a commit only after all applicable [Quality Gates](#quality-gates) pass completely. Never commit non-compiling intermediate states (for example, when extending a Java port interface requires adapter changes to compile, commit the domain/port and adapter changes together once `./mvnw -B -q spotless:apply verify` passes).
 - **Explicit Staging & Pre-Commit Audit:** Stage files explicitly with `git add <path>...`; never use blind `git add -A` or `git add .`. Before every commit, review `git status`, `git diff --cached --name-only` (or `--stat`), and the staged diff against [Repository Hygiene & Architecture Rules](#repository-hygiene--architecture-rules) (no forbidden artifacts such as `.vp-api-index/`, no temporary files, English-only text, and no local paths).
 - **Local Auto-Merge Gate (End of Package Only):** After all commits on the feature branch are complete, `git status` is clean, and every applicable Quality Gate (including headless E2E when required) has passed on the final commit:
