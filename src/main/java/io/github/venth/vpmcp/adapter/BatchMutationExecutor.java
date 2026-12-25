@@ -10,6 +10,7 @@ import com.vp.plugin.diagram.shape.IBPSubProcessUIModel;
 import com.vp.plugin.model.IActivityObjectFlow;
 import com.vp.plugin.model.IActivityPartition;
 import com.vp.plugin.model.IActor;
+import com.vp.plugin.model.IArtifact;
 import com.vp.plugin.model.IAttribute;
 import com.vp.plugin.model.IBPLane;
 import com.vp.plugin.model.IBPMessage;
@@ -19,14 +20,17 @@ import com.vp.plugin.model.IBPSubProcess;
 import com.vp.plugin.model.IClass;
 import com.vp.plugin.model.IComponent;
 import com.vp.plugin.model.IControlFlow;
+import com.vp.plugin.model.IDeploymentSpecification;
 import com.vp.plugin.model.IInteractionActor;
 import com.vp.plugin.model.IInteractionLifeLine;
 import com.vp.plugin.model.IModelElement;
 import com.vp.plugin.model.INoChildrenBaseModelElement;
 import com.vp.plugin.model.INoChildrenNoRelationshipBaseModelElement;
+import com.vp.plugin.model.INode;
 import com.vp.plugin.model.IObjectFlow;
 import com.vp.plugin.model.IOperation;
 import com.vp.plugin.model.IPackage;
+import com.vp.plugin.model.IPort;
 import com.vp.plugin.model.IProject;
 import com.vp.plugin.model.IState2;
 import com.vp.plugin.model.ITaggedValue;
@@ -50,6 +54,9 @@ import io.github.venth.vpmcp.domain.BpmnElementSpec;
 import io.github.venth.vpmcp.domain.BpmnNodeSummaryDto;
 import io.github.venth.vpmcp.domain.CombinedFragmentOperandDto;
 import io.github.venth.vpmcp.domain.CombinedFragmentOperandSpec;
+import io.github.venth.vpmcp.domain.ComponentDetailsDto;
+import io.github.venth.vpmcp.domain.ComponentElementSpec;
+import io.github.venth.vpmcp.domain.ComponentNodeSummaryDto;
 import io.github.venth.vpmcp.domain.CreateCombinedFragmentRequest;
 import io.github.venth.vpmcp.domain.CreateDiagramRequest;
 import io.github.venth.vpmcp.domain.CreateElementRequest;
@@ -58,6 +65,9 @@ import io.github.venth.vpmcp.domain.CreateTraceabilityLinkRequest;
 import io.github.venth.vpmcp.domain.CreateTraceabilityLinkResultDto;
 import io.github.venth.vpmcp.domain.CreatedCombinedFragmentDto;
 import io.github.venth.vpmcp.domain.CreatedRelationshipDto;
+import io.github.venth.vpmcp.domain.DeploymentDetailsDto;
+import io.github.venth.vpmcp.domain.DeploymentElementSpec;
+import io.github.venth.vpmcp.domain.DeploymentNodeSummaryDto;
 import io.github.venth.vpmcp.domain.DiagramLayoutResultDto;
 import io.github.venth.vpmcp.domain.DiagramSummary;
 import io.github.venth.vpmcp.domain.ElementDetailsDto;
@@ -394,6 +404,8 @@ final class BatchMutationExecutor {
     BpmnElementSpec rawBpmn = readOptionalBpmnSpec(params, "bpmn");
     ActivityElementSpec rawActivity = readOptionalActivitySpec(params, "activity");
     StateMachineElementSpec rawStateMachine = readOptionalStateMachineSpec(params, "state_machine");
+    ComponentElementSpec rawComponent = readOptionalComponentSpec(params, "component");
+    DeploymentElementSpec rawDeployment = readOptionalDeploymentSpec(params, "deployment");
 
     VpWriteApiGateway.validateOptionalName(name);
     VpWriteApiGateway.validateOptionalDocumentation(documentation);
@@ -448,6 +460,17 @@ final class BatchMutationExecutor {
         allDeclaredAliasSteps,
         dryRun);
     VpWriteApiGateway.validateStateMachineSpecForModelType(rawStateMachine, normalizedType);
+    validateComponentSpecWithRefs(
+        project,
+        rawComponent,
+        normalizedType,
+        null,
+        stepIndex,
+        op,
+        declared,
+        allDeclaredAliasSteps,
+        dryRun);
+    VpWriteApiGateway.validateDeploymentSpecForModelType(rawDeployment, normalizedType);
 
     boolean requiresUmlTypedParent =
         "Attribute".equals(normalizedType) || "Operation".equals(normalizedType);
@@ -534,6 +557,8 @@ final class BatchMutationExecutor {
     BpmnElementSpec rawBpmn = readOptionalBpmnSpec(params, "bpmn");
     ActivityElementSpec rawActivity = readOptionalActivitySpec(params, "activity");
     StateMachineElementSpec rawStateMachine = readOptionalStateMachineSpec(params, "state_machine");
+    ComponentElementSpec rawComponent = readOptionalComponentSpec(params, "component");
+    DeploymentElementSpec rawDeployment = readOptionalDeploymentSpec(params, "deployment");
 
     UpdateElementRequest probe =
         new UpdateElementRequest(
@@ -548,7 +573,9 @@ final class BatchMutationExecutor {
             rawBaseClassifierId,
             rawBpmn,
             rawActivity,
-            rawStateMachine);
+            rawStateMachine,
+            rawComponent,
+            rawDeployment);
     if (!probe.hasAnyMutation()) {
       throw new VpValidationException("At least one field must be provided for update");
     }
@@ -615,6 +642,21 @@ final class BatchMutationExecutor {
           VpWriteApiGateway.validateStateMachineSpecForModelType(rawStateMachine, targetType);
         }
       }
+      if (rawComponent != null) {
+        validateComponentSpecWithRefs(
+            project,
+            rawComponent,
+            targetType,
+            null,
+            stepIndex,
+            op,
+            declared,
+            allDeclaredAliasSteps,
+            dryRun);
+      }
+      if (rawDeployment != null) {
+        VpWriteApiGateway.validateDeploymentSpecForModelType(rawDeployment, targetType);
+      }
     } else {
       IModelElement element = gateway.findModelElementById(project, targetRef.literalId);
       if (element == null) {
@@ -663,6 +705,21 @@ final class BatchMutationExecutor {
       }
       if (rawStateMachine != null) {
         gateway.validateStateMachineSpecForTargetElement(rawStateMachine, element);
+      }
+      if (rawComponent != null) {
+        validateComponentSpecWithRefs(
+            project,
+            rawComponent,
+            null,
+            element,
+            stepIndex,
+            op,
+            declared,
+            allDeclaredAliasSteps,
+            dryRun);
+      }
+      if (rawDeployment != null) {
+        gateway.validateDeploymentSpecForTargetElement(rawDeployment, element);
       }
     }
   }
@@ -1519,7 +1576,9 @@ final class BatchMutationExecutor {
             substituteRef(readOptionalString(params, "base_classifier_id"), aliases),
             resolveBpmnSpecRefs(readOptionalBpmnSpec(params, "bpmn"), aliases),
             resolveActivitySpecRefs(readOptionalActivitySpec(params, "activity"), aliases),
-            readOptionalStateMachineSpec(params, "state_machine"));
+            readOptionalStateMachineSpec(params, "state_machine"),
+            resolveComponentSpecRefs(readOptionalComponentSpec(params, "component"), aliases),
+            readOptionalDeploymentSpec(params, "deployment"));
 
     ElementDetailsDto created = gateway.createElement(req);
     String elementId = created.getId();
@@ -1559,6 +1618,9 @@ final class BatchMutationExecutor {
     ActivityElementSpec activity =
         resolveActivitySpecRefs(readOptionalActivitySpec(params, "activity"), aliases);
     StateMachineElementSpec stateMachine = readOptionalStateMachineSpec(params, "state_machine");
+    ComponentElementSpec component =
+        resolveComponentSpecRefs(readOptionalComponentSpec(params, "component"), aliases);
+    DeploymentElementSpec deployment = readOptionalDeploymentSpec(params, "deployment");
 
     // Capture pre-update state for rollback.
     IModelElement existing = gateway.findModelElementById(project, elementId);
@@ -1575,7 +1637,9 @@ final class BatchMutationExecutor {
                 baseClassifierId != null,
                 attr != null || opSpec != null || bpmn != null,
                 activity != null,
-                stateMachine != null)
+                stateMachine != null,
+                component != null,
+                deployment != null)
             : null;
 
     ElementDetailsDto updated =
@@ -1593,7 +1657,9 @@ final class BatchMutationExecutor {
                 baseClassifierId,
                 bpmn,
                 activity,
-                stateMachine));
+                stateMachine,
+                component,
+                deployment));
 
     CompensationAction comp =
         warnings -> {
@@ -1657,6 +1723,8 @@ final class BatchMutationExecutor {
                       shape instanceof IShapeUIModel ? ((IShapeUIModel) shape).getParent() : null;
                   if (parentShape != null) {
                     VpWriteApiGateway.syncActivityPartitionContainment(
+                        parentShape, null, shape.getModelElement());
+                    VpWriteApiGateway.syncStructuralContainment(
                         parentShape, null, shape.getModelElement());
                   }
                   VpWriteApiGateway.removeDiagramElementView(diagram, shape);
@@ -1739,6 +1807,8 @@ final class BatchMutationExecutor {
                     snapshot.oldParent.addChild(shape);
                   }
                   VpWriteApiGateway.syncActivityPartitionContainment(
+                      currentParent, snapshot.oldParent, shape.getModelElement());
+                  VpWriteApiGateway.syncStructuralContainment(
                       currentParent, snapshot.oldParent, shape.getModelElement());
                 }
                 if (snapshot.boundsChanged) {
@@ -2540,6 +2610,14 @@ final class BatchMutationExecutor {
                 + " parent must be a BPPool, BPLane, BPSubProcess, or Package, got: "
                 + parentType);
       }
+    } else if ("Port".equals(childType)) {
+      if (!"Component".equals(parentType)
+          && !"Class".equals(parentType)
+          && !"Node".equals(parentType)
+          && !"Port".equals(parentType)) {
+        throw new VpValidationException(
+            "Port parent must be a Component, Class, Node, or Port, got: " + parentType);
+      }
     } else if ("ActivityPartition".equals(parentType)) {
       if (!VpWriteApiGateway.ACTIVITY_PARTITION_CONTAINABLE_TYPES.contains(childType)) {
         throw new VpValidationException("ActivityPartition cannot contain " + childType);
@@ -2580,6 +2658,15 @@ final class BatchMutationExecutor {
                 + " parent must be a BPPool, BPLane, BPSubProcess, or Package, got: "
                 + gateway.sanitizePlain(parent.getModelType()));
       }
+    } else if ("Port".equals(childType)) {
+      if (!(parent instanceof IComponent)
+          && !(parent instanceof IClass)
+          && !(parent instanceof INode)
+          && !(parent instanceof IPort)) {
+        throw new VpValidationException(
+            "Port parent must be a Component, Class, Node, or Port, got: "
+                + gateway.sanitizePlain(parent.getModelType()));
+      }
     } else if (parent instanceof IActivityPartition) {
       if (!VpWriteApiGateway.ACTIVITY_PARTITION_CONTAINABLE_TYPES.contains(childType)) {
         throw new VpValidationException("ActivityPartition cannot contain " + childType);
@@ -2616,7 +2703,9 @@ final class BatchMutationExecutor {
       boolean baseClassifierChanging,
       boolean hasComplexSubObjectUpdate,
       boolean activityChanging,
-      boolean stateMachineChanging) {
+      boolean stateMachineChanging,
+      boolean componentChanging,
+      boolean deploymentChanging) {
     String oldName = nameChanging ? element.getName() : null;
     String oldDoc = docChanging ? element.getDocumentation() : null;
     String oldHtmlDoc = docChanging ? element.getHTMLDocumentation() : null;
@@ -2711,6 +2800,46 @@ final class BatchMutationExecutor {
       }
     }
 
+    boolean oldPortIsService = false;
+    boolean oldPortIsBehavior = false;
+    boolean oldPortIsConjugated = false;
+    IModelElement oldPortTypeModel = null;
+    String oldPortTypeStr = null;
+    String oldPortMultiplicity = null;
+    String oldPortVisibility = null;
+    boolean oldCompIndirectlyInstantiated = false;
+    if (componentChanging) {
+      if (element instanceof IPort) {
+        IPort port = (IPort) element;
+        oldPortIsService = port.isService();
+        oldPortIsBehavior = port.isBehavior();
+        oldPortIsConjugated = port.isConjugated();
+        oldPortTypeModel = port.getTypeAsModel();
+        oldPortTypeStr = port.getTypeAsString();
+        oldPortMultiplicity = port.getMultiplicity();
+        oldPortVisibility = port.getVisibility();
+      } else if (element instanceof IComponent) {
+        oldCompIndirectlyInstantiated = ((IComponent) element).isIndirectlyInstantiated();
+      }
+    }
+
+    boolean oldNodeIsActive = false;
+    String oldFileName = null;
+    String oldDeploymentLocation = null;
+    String oldExecutionLocation = null;
+    if (deploymentChanging) {
+      if (element instanceof INode) {
+        oldNodeIsActive = ((INode) element).isActive();
+      } else if (element instanceof IArtifact) {
+        oldFileName = ((IArtifact) element).getFileName();
+      } else if (element instanceof IDeploymentSpecification) {
+        IDeploymentSpecification depSpec = (IDeploymentSpecification) element;
+        oldFileName = depSpec.getFileName();
+        oldDeploymentLocation = depSpec.getDeploymentLocation();
+        oldExecutionLocation = depSpec.getExecutionLocation();
+      }
+    }
+
     return new ElementSnapshot(
         nameChanging,
         oldName,
@@ -2729,7 +2858,21 @@ final class BatchMutationExecutor {
         oldActivityGuard,
         oldPartitionRepresents,
         stateMachineChanging,
-        oldStateMachineSpec);
+        oldStateMachineSpec,
+        componentChanging,
+        oldPortIsService,
+        oldPortIsBehavior,
+        oldPortIsConjugated,
+        oldPortTypeModel,
+        oldPortTypeStr,
+        oldPortMultiplicity,
+        oldPortVisibility,
+        oldCompIndirectlyInstantiated,
+        deploymentChanging,
+        oldNodeIsActive,
+        oldFileName,
+        oldDeploymentLocation,
+        oldExecutionLocation);
   }
 
   private void restoreElementSnapshot(
@@ -2801,6 +2944,44 @@ final class BatchMutationExecutor {
           if (snap.stateMachineChanging && snap.oldStateMachineSpec != null) {
             VpWriteApiGateway.applyStateMachineSpec(
                 element, snap.oldStateMachineSpec, gateway.requireModelElementFactory());
+          }
+          if (snap.componentChanging) {
+            if (element instanceof IPort) {
+              IPort port = (IPort) element;
+              port.setService(snap.oldPortIsService);
+              port.setBehavior(snap.oldPortIsBehavior);
+              port.setConjugated(snap.oldPortIsConjugated);
+              if (snap.oldPortTypeModel != null) {
+                port.setType(snap.oldPortTypeModel);
+              } else {
+                port.setType((IModelElement) null);
+                port.setType(snap.oldPortTypeStr != null ? snap.oldPortTypeStr : "");
+              }
+              port.setMultiplicity(
+                  snap.oldPortMultiplicity != null
+                      ? snap.oldPortMultiplicity
+                      : IPort.MULTIPLICITY_UNSPECIFIED);
+              port.setVisibility(
+                  snap.oldPortVisibility != null
+                      ? snap.oldPortVisibility
+                      : IPort.VISIBILITY_UNSPECIFIED);
+            } else if (element instanceof IComponent) {
+              ((IComponent) element).setIndirectlyInstantiated(snap.oldCompIndirectlyInstantiated);
+            }
+          }
+          if (snap.deploymentChanging) {
+            if (element instanceof INode) {
+              ((INode) element).setActive(snap.oldNodeIsActive);
+            } else if (element instanceof IArtifact) {
+              ((IArtifact) element).setFileName(snap.oldFileName != null ? snap.oldFileName : "");
+            } else if (element instanceof IDeploymentSpecification) {
+              IDeploymentSpecification depSpec = (IDeploymentSpecification) element;
+              depSpec.setFileName(snap.oldFileName != null ? snap.oldFileName : "");
+              depSpec.setDeploymentLocation(
+                  snap.oldDeploymentLocation != null ? snap.oldDeploymentLocation : "");
+              depSpec.setExecutionLocation(
+                  snap.oldExecutionLocation != null ? snap.oldExecutionLocation : "");
+            }
           }
           return null;
         });
@@ -2925,6 +3106,89 @@ final class BatchMutationExecutor {
       return null;
     }
     return new ActivityElementSpec(spec.getGuard(), substituteRef(spec.getRepresentsId(), aliases));
+  }
+
+  private static ComponentElementSpec resolveComponentSpecRefs(
+      ComponentElementSpec spec, Map<String, String> aliases) {
+    if (spec == null) {
+      return null;
+    }
+    return new ComponentElementSpec(
+        substituteRef(spec.getTypeId(), aliases),
+        spec.getType(),
+        spec.getIsService(),
+        spec.getIsBehavior(),
+        spec.getIsConjugated(),
+        spec.getMultiplicity(),
+        spec.getVisibility(),
+        spec.getIndirectlyInstantiated());
+  }
+
+  private void validateComponentSpecWithRefs(
+      IProject project,
+      ComponentElementSpec rawSpec,
+      String normalizedModelType,
+      IModelElement literalElement,
+      int stepIndex,
+      String op,
+      Map<String, AliasMeta> declared,
+      Map<String, Integer> allDeclaredAliasSteps,
+      boolean dryRun) {
+    if (rawSpec == null) {
+      return;
+    }
+    String rawTypeId = rawSpec.getTypeId();
+    String probeTypeId = rawTypeId;
+    if (rawTypeId != null && !rawTypeId.isEmpty()) {
+      ResolvedRef typeRef =
+          resolveAndCheckRef(
+              rawTypeId,
+              "component.type_id",
+              EnumSet.of(BatchAliasKind.ELEMENT),
+              stepIndex,
+              op,
+              declared,
+              allDeclaredAliasSteps,
+              dryRun);
+      if (typeRef.isAliasRef()) {
+        String refType = typeRef.aliasMeta.modelOrDiagramType;
+        if (!TYPE_CAPABLE_MODEL_TYPES.contains(refType)) {
+          throw new VpValidationException(
+              "component.type_id must reference a Class, Interface, Component, Actor, or DataType,"
+                  + " got: "
+                  + refType);
+        }
+        probeTypeId = REF_PLACEHOLDER_ID;
+      } else {
+        IModelElement target = gateway.findModelElementById(project, typeRef.literalId);
+        if (target == null) {
+          throw new VpNotFoundException(
+              "Type element not found for component.type_id: " + typeRef.literalId);
+        }
+        if (!VpWriteApiGateway.isSupportedTypeElement(target)) {
+          throw new VpValidationException(
+              "component.type_id must reference a Class, Interface, Component, Actor, or DataType,"
+                  + " got: "
+                  + gateway.sanitizePlain(target.getModelType()));
+        }
+        probeTypeId = typeRef.literalId;
+      }
+    }
+    ComponentElementSpec probe =
+        new ComponentElementSpec(
+            probeTypeId,
+            rawSpec.getType(),
+            rawSpec.getIsService(),
+            rawSpec.getIsBehavior(),
+            rawSpec.getIsConjugated(),
+            rawSpec.getMultiplicity(),
+            rawSpec.getVisibility(),
+            rawSpec.getIndirectlyInstantiated());
+    if (literalElement != null) {
+      gateway.validateComponentSpecForTargetElement(probe, literalElement);
+    } else {
+      VpWriteApiGateway.validateComponentSpecForModelType(probe, normalizedModelType);
+    }
   }
 
   // ---- Snake-Case Param Parsers ----
@@ -3139,6 +3403,36 @@ final class BatchMutationExecutor {
         readOptionalString(obj, "kind"));
   }
 
+  private static ComponentElementSpec readOptionalComponentSpec(
+      Map<String, Object> map, String field) {
+    Map<String, Object> obj = readOptionalMap(map, field);
+    if (obj == null) {
+      return null;
+    }
+    return new ComponentElementSpec(
+        readOptionalString(obj, "type_id"),
+        readOptionalString(obj, "type"),
+        readOptionalBoolean(obj, "is_service").orElse(null),
+        readOptionalBoolean(obj, "is_behavior").orElse(null),
+        readOptionalBoolean(obj, "is_conjugated").orElse(null),
+        readOptionalString(obj, "multiplicity"),
+        readOptionalString(obj, "visibility"),
+        readOptionalBoolean(obj, "indirectly_instantiated").orElse(null));
+  }
+
+  private static DeploymentElementSpec readOptionalDeploymentSpec(
+      Map<String, Object> map, String field) {
+    Map<String, Object> obj = readOptionalMap(map, field);
+    if (obj == null) {
+      return null;
+    }
+    return new DeploymentElementSpec(
+        readOptionalBoolean(obj, "is_active").orElse(null),
+        readOptionalString(obj, "file_name"),
+        readOptionalString(obj, "deployment_location"),
+        readOptionalString(obj, "execution_location"));
+  }
+
   @SuppressWarnings("unchecked")
   private static List<CombinedFragmentOperandSpec> readOptionalOperands(
       Map<String, Object> map, String field) {
@@ -3183,6 +3477,54 @@ final class BatchMutationExecutor {
     dto.getActivity().ifPresent(a -> out.put("activity", activityDetailsToSnakeMap(a)));
     dto.getStateMachine()
         .ifPresent(s -> out.put("state_machine", stateMachineDetailsToSnakeMap(s)));
+    dto.getComponent().ifPresent(c -> out.put("component", componentDetailsToSnakeMap(c)));
+    dto.getDeployment().ifPresent(d -> out.put("deployment", deploymentDetailsToSnakeMap(d)));
+    return out;
+  }
+
+  private static Map<String, Object> componentDetailsToSnakeMap(ComponentDetailsDto c) {
+    Map<String, Object> out = new LinkedHashMap<>();
+    c.getIsService().ifPresent(v -> out.put("is_service", v));
+    c.getIsBehavior().ifPresent(v -> out.put("is_behavior", v));
+    c.getIsConjugated().ifPresent(v -> out.put("is_conjugated", v));
+    c.getTypeId().ifPresent(v -> out.put("type_id", v));
+    c.getTypeName().ifPresent(v -> out.put("type_name", v));
+    c.getOwnerId().ifPresent(v -> out.put("owner_id", v));
+    c.getMultiplicity().ifPresent(v -> out.put("multiplicity", v));
+    c.getVisibility().ifPresent(v -> out.put("visibility", v));
+    c.getIndirectlyInstantiated().ifPresent(v -> out.put("indirectly_instantiated", v));
+    return out;
+  }
+
+  private static Map<String, Object> componentNodeSummaryToSnakeMap(ComponentNodeSummaryDto c) {
+    Map<String, Object> out = new LinkedHashMap<>();
+    c.getParentId().ifPresent(v -> out.put("parent_id", v));
+    c.getIsService().ifPresent(v -> out.put("is_service", v));
+    c.getIsBehavior().ifPresent(v -> out.put("is_behavior", v));
+    c.getIsConjugated().ifPresent(v -> out.put("is_conjugated", v));
+    c.getTypeName().ifPresent(v -> out.put("type_name", v));
+    c.getMultiplicity().ifPresent(v -> out.put("multiplicity", v));
+    c.getIndirectlyInstantiated().ifPresent(v -> out.put("indirectly_instantiated", v));
+    return out;
+  }
+
+  private static Map<String, Object> deploymentDetailsToSnakeMap(DeploymentDetailsDto d) {
+    Map<String, Object> out = new LinkedHashMap<>();
+    d.getFileName().ifPresent(v -> out.put("file_name", v));
+    d.getDeploymentLocation().ifPresent(v -> out.put("deployment_location", v));
+    d.getExecutionLocation().ifPresent(v -> out.put("execution_location", v));
+    d.getIsActive().ifPresent(v -> out.put("is_active", v));
+    d.getIsManifestation().ifPresent(v -> out.put("is_manifestation", v));
+    return out;
+  }
+
+  private static Map<String, Object> deploymentNodeSummaryToSnakeMap(DeploymentNodeSummaryDto d) {
+    Map<String, Object> out = new LinkedHashMap<>();
+    d.getParentId().ifPresent(v -> out.put("parent_id", v));
+    d.getFileName().ifPresent(v -> out.put("file_name", v));
+    d.getDeploymentLocation().ifPresent(v -> out.put("deployment_location", v));
+    d.getExecutionLocation().ifPresent(v -> out.put("execution_location", v));
+    d.getIsActive().ifPresent(v -> out.put("is_active", v));
     return out;
   }
 
@@ -3285,6 +3627,8 @@ final class BatchMutationExecutor {
     n.getActivity().ifPresent(a -> out.put("activity", activityNodeSummaryToSnakeMap(a)));
     n.getStateMachine()
         .ifPresent(s -> out.put("state_machine", stateMachineNodeSummaryToSnakeMap(s)));
+    n.getComponent().ifPresent(c -> out.put("component", componentNodeSummaryToSnakeMap(c)));
+    n.getDeployment().ifPresent(d -> out.put("deployment", deploymentNodeSummaryToSnakeMap(d)));
     return out;
   }
 
@@ -3397,6 +3741,7 @@ final class BatchMutationExecutor {
     rel.getActivity().ifPresent(a -> out.put("activity", activityDetailsToSnakeMap(a)));
     rel.getStateMachine()
         .ifPresent(s -> out.put("state_machine", stateMachineDetailsToSnakeMap(s)));
+    rel.getDeployment().ifPresent(d -> out.put("deployment", deploymentDetailsToSnakeMap(d)));
     return out;
   }
 
@@ -3568,6 +3913,20 @@ final class BatchMutationExecutor {
     final IModelElement oldPartitionRepresents;
     final boolean stateMachineChanging;
     final StateMachineElementSpec oldStateMachineSpec;
+    final boolean componentChanging;
+    final boolean oldPortIsService;
+    final boolean oldPortIsBehavior;
+    final boolean oldPortIsConjugated;
+    final IModelElement oldPortTypeModel;
+    final String oldPortTypeStr;
+    final String oldPortMultiplicity;
+    final String oldPortVisibility;
+    final boolean oldCompIndirectlyInstantiated;
+    final boolean deploymentChanging;
+    final boolean oldNodeIsActive;
+    final String oldFileName;
+    final String oldDeploymentLocation;
+    final String oldExecutionLocation;
 
     ElementSnapshot(
         boolean nameChanging,
@@ -3587,7 +3946,21 @@ final class BatchMutationExecutor {
         String oldActivityGuard,
         IModelElement oldPartitionRepresents,
         boolean stateMachineChanging,
-        StateMachineElementSpec oldStateMachineSpec) {
+        StateMachineElementSpec oldStateMachineSpec,
+        boolean componentChanging,
+        boolean oldPortIsService,
+        boolean oldPortIsBehavior,
+        boolean oldPortIsConjugated,
+        IModelElement oldPortTypeModel,
+        String oldPortTypeStr,
+        String oldPortMultiplicity,
+        String oldPortVisibility,
+        boolean oldCompIndirectlyInstantiated,
+        boolean deploymentChanging,
+        boolean oldNodeIsActive,
+        String oldFileName,
+        String oldDeploymentLocation,
+        String oldExecutionLocation) {
       this.nameChanging = nameChanging;
       this.oldName = oldName;
       this.docChanging = docChanging;
@@ -3606,6 +3979,20 @@ final class BatchMutationExecutor {
       this.oldPartitionRepresents = oldPartitionRepresents;
       this.stateMachineChanging = stateMachineChanging;
       this.oldStateMachineSpec = oldStateMachineSpec;
+      this.componentChanging = componentChanging;
+      this.oldPortIsService = oldPortIsService;
+      this.oldPortIsBehavior = oldPortIsBehavior;
+      this.oldPortIsConjugated = oldPortIsConjugated;
+      this.oldPortTypeModel = oldPortTypeModel;
+      this.oldPortTypeStr = oldPortTypeStr;
+      this.oldPortMultiplicity = oldPortMultiplicity;
+      this.oldPortVisibility = oldPortVisibility;
+      this.oldCompIndirectlyInstantiated = oldCompIndirectlyInstantiated;
+      this.deploymentChanging = deploymentChanging;
+      this.oldNodeIsActive = oldNodeIsActive;
+      this.oldFileName = oldFileName;
+      this.oldDeploymentLocation = oldDeploymentLocation;
+      this.oldExecutionLocation = oldExecutionLocation;
     }
   }
 

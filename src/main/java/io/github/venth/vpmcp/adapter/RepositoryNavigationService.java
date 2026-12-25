@@ -3,13 +3,18 @@ package io.github.venth.vpmcp.adapter;
 import com.vp.plugin.diagram.IDiagramElement;
 import com.vp.plugin.diagram.IDiagramUIModel;
 import com.vp.plugin.model.IActivity;
+import com.vp.plugin.model.IArtifact;
+import com.vp.plugin.model.IClass;
+import com.vp.plugin.model.IComponent;
 import com.vp.plugin.model.ICompositeValueSpecification;
 import com.vp.plugin.model.IConstraintElement;
 import com.vp.plugin.model.IGuard;
 import com.vp.plugin.model.IModel;
 import com.vp.plugin.model.IModelElement;
+import com.vp.plugin.model.INode;
 import com.vp.plugin.model.IObjectFlow;
 import com.vp.plugin.model.IPackage;
+import com.vp.plugin.model.IPort;
 import com.vp.plugin.model.IProject;
 import com.vp.plugin.model.IRelationship;
 import com.vp.plugin.model.IRelationshipEnd;
@@ -127,6 +132,9 @@ public final class RepositoryNavigationService {
           "GeneralizationSet",
           "Realization",
           "Usage",
+          "Connector",
+          "ConnectorEnd",
+          "Deployment",
           "Message",
           "Include",
           "Extend",
@@ -696,8 +704,30 @@ public final class RepositoryNavigationService {
         recordAttached(attachedIds, flow.getTrigger());
         recordAttached(attachedIds, flow.getEffect());
       }
+      if (elem instanceof IComponent) {
+        recordAttachedArray(attachedIds, ((IComponent) elem).toPortArray());
+      } else if (elem instanceof IClass) {
+        recordAttachedArray(attachedIds, ((IClass) elem).toPortArray());
+      } else if (elem instanceof INode) {
+        INode node = (INode) elem;
+        recordAttachedArray(attachedIds, node.toPortArray());
+        recordAttachedArray(attachedIds, node.toDeploymentSpecificationArray());
+      } else if (elem instanceof IPort) {
+        recordAttachedArray(attachedIds, ((IPort) elem).toPortArray());
+      } else if (elem instanceof IArtifact) {
+        recordAttachedArray(attachedIds, ((IArtifact) elem).toDeploymentSpecificationArray());
+      }
     }
     return attachedIds;
+  }
+
+  private void recordAttachedArray(Set<String> attachedIds, IModelElement[] subElements) {
+    if (subElements == null) {
+      return;
+    }
+    for (IModelElement sub : subElements) {
+      recordAttached(attachedIds, sub);
+    }
   }
 
   private void recordAttached(Set<String> attachedIds, IModelElement subElement) {

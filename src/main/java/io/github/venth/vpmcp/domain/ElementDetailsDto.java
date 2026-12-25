@@ -33,6 +33,8 @@ public final class ElementDetailsDto {
   private final ElementTraceabilityDto traceability;
   private final ActivityDetailsDto activity;
   private final StateMachineDetailsDto stateMachine;
+  private final ComponentDetailsDto component;
+  private final DeploymentDetailsDto deployment;
 
   public ElementDetailsDto(
       String id,
@@ -387,6 +389,68 @@ public final class ElementDetailsDto {
       Optional<ElementTraceabilityDto> traceability,
       Optional<ActivityDetailsDto> activity,
       Optional<StateMachineDetailsDto> stateMachine) {
+    this(
+        id,
+        name,
+        modelType,
+        parentId,
+        childIds,
+        stereotypes,
+        documentation,
+        children,
+        childrenTruncated,
+        classifierId,
+        relationships,
+        relationshipsTruncated,
+        diagrams,
+        diagramsTruncated,
+        subDiagrams,
+        subDiagramsTruncated,
+        taggedValues,
+        taggedValuesTruncated,
+        operation,
+        attribute,
+        message,
+        useCase,
+        combinedFragment,
+        bpmn,
+        traceability,
+        activity,
+        stateMachine,
+        Optional.empty(),
+        Optional.empty());
+  }
+
+  public ElementDetailsDto(
+      String id,
+      String name,
+      String modelType,
+      String parentId,
+      List<String> childIds,
+      List<String> stereotypes,
+      String documentation,
+      Optional<List<ElementChildSummary>> children,
+      boolean childrenTruncated,
+      Optional<String> classifierId,
+      Optional<List<ModelRelationshipDto>> relationships,
+      boolean relationshipsTruncated,
+      Optional<List<DiagramRefDto>> diagrams,
+      boolean diagramsTruncated,
+      Optional<List<DiagramRefDto>> subDiagrams,
+      boolean subDiagramsTruncated,
+      Optional<List<TaggedValueDto>> taggedValues,
+      boolean taggedValuesTruncated,
+      Optional<OperationDetailsDto> operation,
+      Optional<AttributeDetailsDto> attribute,
+      Optional<MessageDetailsDto> message,
+      Optional<UseCaseDetailsDto> useCase,
+      Optional<CombinedFragmentDetailsDto> combinedFragment,
+      Optional<BpmnDetailsDto> bpmn,
+      Optional<ElementTraceabilityDto> traceability,
+      Optional<ActivityDetailsDto> activity,
+      Optional<StateMachineDetailsDto> stateMachine,
+      Optional<ComponentDetailsDto> component,
+      Optional<DeploymentDetailsDto> deployment) {
     this.id = Objects.requireNonNull(id, "id must not be null");
     this.name = Objects.requireNonNull(name, "name must not be null");
     this.modelType = Objects.requireNonNull(modelType, "modelType must not be null");
@@ -443,6 +507,12 @@ public final class ElementDetailsDto {
     this.activity = (rawActivity != null && !rawActivity.isEmpty()) ? rawActivity : null;
     this.stateMachine =
         Objects.requireNonNull(stateMachine, "stateMachine must not be null").orElse(null);
+    ComponentDetailsDto rawComponent =
+        Objects.requireNonNull(component, "component must not be null").orElse(null);
+    this.component = (rawComponent != null && !rawComponent.isEmpty()) ? rawComponent : null;
+    DeploymentDetailsDto rawDeployment =
+        Objects.requireNonNull(deployment, "deployment must not be null").orElse(null);
+    this.deployment = (rawDeployment != null && !rawDeployment.isEmpty()) ? rawDeployment : null;
   }
 
   public String getId() {
@@ -553,6 +623,14 @@ public final class ElementDetailsDto {
     return Optional.ofNullable(stateMachine);
   }
 
+  public Optional<ComponentDetailsDto> getComponent() {
+    return Optional.ofNullable(component);
+  }
+
+  public Optional<DeploymentDetailsDto> getDeployment() {
+    return Optional.ofNullable(deployment);
+  }
+
   @Override
   public boolean equals(Object o) {
     if (this == o) {
@@ -588,7 +666,9 @@ public final class ElementDetailsDto {
         && Objects.equals(bpmn, that.bpmn)
         && Objects.equals(traceability, that.traceability)
         && Objects.equals(activity, that.activity)
-        && Objects.equals(stateMachine, that.stateMachine);
+        && Objects.equals(stateMachine, that.stateMachine)
+        && Objects.equals(component, that.component)
+        && Objects.equals(deployment, that.deployment);
   }
 
   @Override
@@ -620,7 +700,9 @@ public final class ElementDetailsDto {
         bpmn,
         traceability,
         activity,
-        stateMachine);
+        stateMachine,
+        component,
+        deployment);
   }
 
   @Override
@@ -679,6 +761,10 @@ public final class ElementDetailsDto {
         + Optional.ofNullable(activity)
         + ", stateMachine="
         + Optional.ofNullable(stateMachine)
+        + ", component="
+        + Optional.ofNullable(component)
+        + ", deployment="
+        + Optional.ofNullable(deployment)
         + "}";
   }
 }

@@ -19,6 +19,7 @@ public final class CreatedRelationshipDto {
   private final BpmnDetailsDto bpmn;
   private final ActivityDetailsDto activity;
   private final StateMachineDetailsDto stateMachine;
+  private final DeploymentDetailsDto deployment;
 
   public CreatedRelationshipDto(
       String id,
@@ -115,6 +116,38 @@ public final class CreatedRelationshipDto {
       Optional<BpmnDetailsDto> bpmn,
       Optional<ActivityDetailsDto> activity,
       Optional<StateMachineDetailsDto> stateMachine) {
+    this(
+        id,
+        modelType,
+        name,
+        fromId,
+        toId,
+        stereotypes,
+        documentation,
+        diagramId,
+        connectorId,
+        message,
+        bpmn,
+        activity,
+        stateMachine,
+        Optional.empty());
+  }
+
+  public CreatedRelationshipDto(
+      String id,
+      String modelType,
+      String name,
+      String fromId,
+      String toId,
+      List<String> stereotypes,
+      String documentation,
+      String diagramId,
+      String connectorId,
+      Optional<MessageDetailsDto> message,
+      Optional<BpmnDetailsDto> bpmn,
+      Optional<ActivityDetailsDto> activity,
+      Optional<StateMachineDetailsDto> stateMachine,
+      Optional<DeploymentDetailsDto> deployment) {
     this.id = Objects.requireNonNull(id, "id must not be null");
     this.modelType = Objects.requireNonNull(modelType, "modelType must not be null");
     this.name = Objects.requireNonNull(name, "name must not be null");
@@ -132,6 +165,9 @@ public final class CreatedRelationshipDto {
     this.activity = (rawActivity != null && !rawActivity.isEmpty()) ? rawActivity : null;
     this.stateMachine =
         Objects.requireNonNull(stateMachine, "stateMachine must not be null").orElse(null);
+    DeploymentDetailsDto rawDeployment =
+        Objects.requireNonNull(deployment, "deployment must not be null").orElse(null);
+    this.deployment = (rawDeployment != null && !rawDeployment.isEmpty()) ? rawDeployment : null;
   }
 
   public String getId() {
@@ -186,6 +222,10 @@ public final class CreatedRelationshipDto {
     return Optional.ofNullable(stateMachine);
   }
 
+  public Optional<DeploymentDetailsDto> getDeployment() {
+    return Optional.ofNullable(deployment);
+  }
+
   @Override
   public boolean equals(Object o) {
     if (this == o) {
@@ -207,7 +247,8 @@ public final class CreatedRelationshipDto {
         && Objects.equals(message, that.message)
         && Objects.equals(bpmn, that.bpmn)
         && Objects.equals(activity, that.activity)
-        && Objects.equals(stateMachine, that.stateMachine);
+        && Objects.equals(stateMachine, that.stateMachine)
+        && Objects.equals(deployment, that.deployment);
   }
 
   @Override
@@ -225,7 +266,8 @@ public final class CreatedRelationshipDto {
         message,
         bpmn,
         activity,
-        stateMachine);
+        stateMachine,
+        deployment);
   }
 
   @Override
@@ -256,6 +298,8 @@ public final class CreatedRelationshipDto {
         + Optional.ofNullable(activity)
         + ", stateMachine="
         + Optional.ofNullable(stateMachine)
+        + ", deployment="
+        + Optional.ofNullable(deployment)
         + "}";
   }
 }

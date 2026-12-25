@@ -15,6 +15,7 @@ import io.github.venth.vpmcp.domain.BatchMutateResultDto;
 import io.github.venth.vpmcp.domain.BatchOperationRequest;
 import io.github.venth.vpmcp.domain.BpmnElementSpec;
 import io.github.venth.vpmcp.domain.CombinedFragmentOperandSpec;
+import io.github.venth.vpmcp.domain.ComponentElementSpec;
 import io.github.venth.vpmcp.domain.CreateCombinedFragmentRequest;
 import io.github.venth.vpmcp.domain.CreateDiagramRequest;
 import io.github.venth.vpmcp.domain.CreateElementRequest;
@@ -25,6 +26,7 @@ import io.github.venth.vpmcp.domain.CreatedCombinedFragmentDto;
 import io.github.venth.vpmcp.domain.CreatedRelationshipDto;
 import io.github.venth.vpmcp.domain.DeleteTraceabilityLinkRequest;
 import io.github.venth.vpmcp.domain.DeleteTraceabilityLinkResultDto;
+import io.github.venth.vpmcp.domain.DeploymentElementSpec;
 import io.github.venth.vpmcp.domain.DiagramElementRemovalDto;
 import io.github.venth.vpmcp.domain.DiagramLayoutResultDto;
 import io.github.venth.vpmcp.domain.DiagramSummary;
@@ -221,6 +223,8 @@ final class WriteRequestHandler {
     BpmnElementSpec bpmn = readOptionalBpmnSpec(json, "bpmn");
     ActivityElementSpec activity = readOptionalActivitySpec(json, "activity");
     StateMachineElementSpec stateMachine = readOptionalStateMachineSpec(json, "stateMachine");
+    ComponentElementSpec component = readOptionalComponentSpec(json, "component");
+    DeploymentElementSpec deployment = readOptionalDeploymentSpec(json, "deployment");
 
     ElementDetailsDto created =
         writeGateway.createElement(
@@ -235,7 +239,9 @@ final class WriteRequestHandler {
                 baseClassifierId,
                 bpmn,
                 activity,
-                stateMachine));
+                stateMachine,
+                component,
+                deployment));
     return new WriteResponse(201, "Created", created);
   }
 
@@ -256,6 +262,8 @@ final class WriteRequestHandler {
     BpmnElementSpec bpmn = readOptionalBpmnSpec(json, "bpmn");
     ActivityElementSpec activity = readOptionalActivitySpec(json, "activity");
     StateMachineElementSpec stateMachine = readOptionalStateMachineSpec(json, "stateMachine");
+    ComponentElementSpec component = readOptionalComponentSpec(json, "component");
+    DeploymentElementSpec deployment = readOptionalDeploymentSpec(json, "deployment");
 
     ElementDetailsDto updated =
         writeGateway.updateElement(
@@ -272,7 +280,9 @@ final class WriteRequestHandler {
                 baseClassifierId,
                 bpmn,
                 activity,
-                stateMachine));
+                stateMachine,
+                component,
+                deployment));
     return new WriteResponse(200, "OK", updated);
   }
 
@@ -623,6 +633,42 @@ final class WriteRequestHandler {
         readOptionalString(smObj, "guard"),
         readOptionalString(smObj, "effect"),
         readOptionalString(smObj, "kind"));
+  }
+
+  private static ComponentElementSpec readOptionalComponentSpec(JsonObject obj, String field) {
+    if (!obj.has(field) || obj.get(field).isJsonNull()) {
+      return null;
+    }
+    JsonElement element = obj.get(field);
+    if (!element.isJsonObject()) {
+      throw new VpValidationException("Field '" + field + "' must be a JSON object");
+    }
+    JsonObject compObj = element.getAsJsonObject();
+    return new ComponentElementSpec(
+        readOptionalString(compObj, "typeId"),
+        readOptionalString(compObj, "type"),
+        readOptionalBoolean(compObj, "isService").orElse(null),
+        readOptionalBoolean(compObj, "isBehavior").orElse(null),
+        readOptionalBoolean(compObj, "isConjugated").orElse(null),
+        readOptionalString(compObj, "multiplicity"),
+        readOptionalString(compObj, "visibility"),
+        readOptionalBoolean(compObj, "indirectlyInstantiated").orElse(null));
+  }
+
+  private static DeploymentElementSpec readOptionalDeploymentSpec(JsonObject obj, String field) {
+    if (!obj.has(field) || obj.get(field).isJsonNull()) {
+      return null;
+    }
+    JsonElement element = obj.get(field);
+    if (!element.isJsonObject()) {
+      throw new VpValidationException("Field '" + field + "' must be a JSON object");
+    }
+    JsonObject depObj = element.getAsJsonObject();
+    return new DeploymentElementSpec(
+        readOptionalBoolean(depObj, "isActive").orElse(null),
+        readOptionalString(depObj, "fileName"),
+        readOptionalString(depObj, "deploymentLocation"),
+        readOptionalString(depObj, "executionLocation"));
   }
 
   private static AttributeSpec readOptionalAttributeSpec(JsonObject obj, String field) {
