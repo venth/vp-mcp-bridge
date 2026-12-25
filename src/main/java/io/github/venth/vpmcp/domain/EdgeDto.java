@@ -15,6 +15,8 @@ public final class EdgeDto {
   private final String documentation;
   private final MessageDetailsDto message;
   private final BpmnEdgeSummaryDto bpmn;
+  private final ActivityEdgeSummaryDto activity;
+  private final StateMachineEdgeSummaryDto stateMachine;
 
   public EdgeDto(
       String id,
@@ -71,6 +73,34 @@ public final class EdgeDto {
       Optional<String> documentation,
       Optional<MessageDetailsDto> message,
       Optional<BpmnEdgeSummaryDto> bpmn) {
+    this(
+        id,
+        modelElementId,
+        name,
+        shapeType,
+        modelType,
+        sourceId,
+        targetId,
+        documentation,
+        message,
+        bpmn,
+        Optional.empty(),
+        Optional.empty());
+  }
+
+  public EdgeDto(
+      String id,
+      String modelElementId,
+      String name,
+      String shapeType,
+      String modelType,
+      String sourceId,
+      String targetId,
+      Optional<String> documentation,
+      Optional<MessageDetailsDto> message,
+      Optional<BpmnEdgeSummaryDto> bpmn,
+      Optional<ActivityEdgeSummaryDto> activity,
+      Optional<StateMachineEdgeSummaryDto> stateMachine) {
     this.id = Objects.requireNonNull(id, "id must not be null");
     this.modelElementId = Objects.requireNonNull(modelElementId, "modelElementId must not be null");
     this.name = Objects.requireNonNull(name, "name must not be null");
@@ -82,6 +112,13 @@ public final class EdgeDto {
         Objects.requireNonNull(documentation, "documentation must not be null").orElse(null);
     this.message = Objects.requireNonNull(message, "message must not be null").orElse(null);
     this.bpmn = Objects.requireNonNull(bpmn, "bpmn must not be null").orElse(null);
+    ActivityEdgeSummaryDto rawActivity =
+        Objects.requireNonNull(activity, "activity must not be null").orElse(null);
+    this.activity = (rawActivity != null && !rawActivity.isEmpty()) ? rawActivity : null;
+    StateMachineEdgeSummaryDto rawStateMachine =
+        Objects.requireNonNull(stateMachine, "stateMachine must not be null").orElse(null);
+    this.stateMachine =
+        (rawStateMachine != null && !rawStateMachine.isEmpty()) ? rawStateMachine : null;
   }
 
   public String getId() {
@@ -128,6 +165,14 @@ public final class EdgeDto {
     return Optional.ofNullable(bpmn);
   }
 
+  public Optional<ActivityEdgeSummaryDto> getActivity() {
+    return Optional.ofNullable(activity);
+  }
+
+  public Optional<StateMachineEdgeSummaryDto> getStateMachine() {
+    return Optional.ofNullable(stateMachine);
+  }
+
   @Override
   public boolean equals(Object o) {
     if (this == o) {
@@ -146,7 +191,9 @@ public final class EdgeDto {
         && targetId.equals(that.targetId)
         && Objects.equals(documentation, that.documentation)
         && Objects.equals(message, that.message)
-        && Objects.equals(bpmn, that.bpmn);
+        && Objects.equals(bpmn, that.bpmn)
+        && Objects.equals(activity, that.activity)
+        && Objects.equals(stateMachine, that.stateMachine);
   }
 
   @Override
@@ -161,7 +208,9 @@ public final class EdgeDto {
         targetId,
         documentation,
         message,
-        bpmn);
+        bpmn,
+        activity,
+        stateMachine);
   }
 
   @Override
@@ -186,6 +235,10 @@ public final class EdgeDto {
         + Optional.ofNullable(message)
         + ", bpmn="
         + Optional.ofNullable(bpmn)
+        + ", activity="
+        + Optional.ofNullable(activity)
+        + ", stateMachine="
+        + Optional.ofNullable(stateMachine)
         + "}";
   }
 }

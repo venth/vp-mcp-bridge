@@ -18,6 +18,8 @@ public final class UpdateElementRequest {
   private final OperationSpec operation;
   private final String baseClassifierId;
   private final BpmnElementSpec bpmn;
+  private final ActivityElementSpec activity;
+  private final StateMachineElementSpec stateMachine;
 
   public UpdateElementRequest(
       String name,
@@ -33,6 +35,8 @@ public final class UpdateElementRequest {
         removeStereotypes,
         setTaggedValues,
         removeTaggedValues,
+        null,
+        null,
         null,
         null,
         null,
@@ -59,6 +63,8 @@ public final class UpdateElementRequest {
         attribute,
         operation,
         baseClassifierId,
+        null,
+        null,
         null);
   }
 
@@ -73,6 +79,34 @@ public final class UpdateElementRequest {
       OperationSpec operation,
       String baseClassifierId,
       BpmnElementSpec bpmn) {
+    this(
+        name,
+        documentation,
+        addStereotypes,
+        removeStereotypes,
+        setTaggedValues,
+        removeTaggedValues,
+        attribute,
+        operation,
+        baseClassifierId,
+        bpmn,
+        null,
+        null);
+  }
+
+  public UpdateElementRequest(
+      String name,
+      String documentation,
+      List<String> addStereotypes,
+      List<String> removeStereotypes,
+      Map<String, String> setTaggedValues,
+      List<String> removeTaggedValues,
+      AttributeSpec attribute,
+      OperationSpec operation,
+      String baseClassifierId,
+      BpmnElementSpec bpmn,
+      ActivityElementSpec activity,
+      StateMachineElementSpec stateMachine) {
     this.name = name;
     this.documentation = documentation;
     this.addStereotypes = addStereotypes != null ? List.copyOf(addStereotypes) : List.of();
@@ -87,6 +121,8 @@ public final class UpdateElementRequest {
     this.operation = operation;
     this.baseClassifierId = baseClassifierId;
     this.bpmn = bpmn;
+    this.activity = activity;
+    this.stateMachine = stateMachine;
   }
 
   public String getName() {
@@ -129,6 +165,14 @@ public final class UpdateElementRequest {
     return bpmn;
   }
 
+  public ActivityElementSpec getActivity() {
+    return activity;
+  }
+
+  public StateMachineElementSpec getStateMachine() {
+    return stateMachine;
+  }
+
   public boolean hasAnyMutation() {
     return name != null
         || documentation != null
@@ -139,7 +183,9 @@ public final class UpdateElementRequest {
         || (attribute != null && attribute.hasAnyField())
         || (operation != null && operation.hasAnyField())
         || baseClassifierId != null
-        || (bpmn != null && bpmn.hasAnyField());
+        || (bpmn != null && bpmn.hasAnyField())
+        || (activity != null && activity.hasAnyField())
+        || (stateMachine != null && stateMachine.hasAnyField());
   }
 
   @Override
@@ -160,7 +206,9 @@ public final class UpdateElementRequest {
         && Objects.equals(attribute, that.attribute)
         && Objects.equals(operation, that.operation)
         && Objects.equals(baseClassifierId, that.baseClassifierId)
-        && Objects.equals(bpmn, that.bpmn);
+        && Objects.equals(bpmn, that.bpmn)
+        && Objects.equals(activity, that.activity)
+        && Objects.equals(stateMachine, that.stateMachine);
   }
 
   @Override
@@ -175,7 +223,9 @@ public final class UpdateElementRequest {
         attribute,
         operation,
         baseClassifierId,
-        bpmn);
+        bpmn,
+        activity,
+        stateMachine);
   }
 
   @Override
@@ -200,6 +250,10 @@ public final class UpdateElementRequest {
         + baseClassifierId
         + "', bpmn="
         + bpmn
+        + ", activity="
+        + activity
+        + ", stateMachine="
+        + stateMachine
         + "}";
   }
 }

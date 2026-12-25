@@ -20,6 +20,8 @@ public final class NodeDto {
   private final String classifierId;
   private final List<String> subDiagramIds;
   private final BpmnNodeSummaryDto bpmn;
+  private final ActivityNodeSummaryDto activity;
+  private final StateMachineNodeSummaryDto stateMachine;
 
   public NodeDto(
       String id,
@@ -148,6 +150,42 @@ public final class NodeDto {
       Optional<String> classifierId,
       List<String> subDiagramIds,
       Optional<BpmnNodeSummaryDto> bpmn) {
+    this(
+        id,
+        modelElementId,
+        name,
+        shapeType,
+        modelType,
+        parentId,
+        stereotypes,
+        documentation,
+        bounds,
+        operator,
+        guard,
+        classifierId,
+        subDiagramIds,
+        bpmn,
+        Optional.empty(),
+        Optional.empty());
+  }
+
+  public NodeDto(
+      String id,
+      String modelElementId,
+      String name,
+      String shapeType,
+      String modelType,
+      String parentId,
+      List<String> stereotypes,
+      Optional<String> documentation,
+      Optional<BoundsDto> bounds,
+      Optional<String> operator,
+      Optional<String> guard,
+      Optional<String> classifierId,
+      List<String> subDiagramIds,
+      Optional<BpmnNodeSummaryDto> bpmn,
+      Optional<ActivityNodeSummaryDto> activity,
+      Optional<StateMachineNodeSummaryDto> stateMachine) {
     this.id = Objects.requireNonNull(id, "id must not be null");
     this.modelElementId = Objects.requireNonNull(modelElementId, "modelElementId must not be null");
     this.name = Objects.requireNonNull(name, "name must not be null");
@@ -166,6 +204,11 @@ public final class NodeDto {
         Objects.requireNonNull(subDiagramIds, "subDiagramIds must not be null");
     this.subDiagramIds = safeSubDiagramIds.isEmpty() ? null : List.copyOf(safeSubDiagramIds);
     this.bpmn = Objects.requireNonNull(bpmn, "bpmn must not be null").orElse(null);
+    ActivityNodeSummaryDto rawActivity =
+        Objects.requireNonNull(activity, "activity must not be null").orElse(null);
+    this.activity = (rawActivity != null && !rawActivity.isEmpty()) ? rawActivity : null;
+    this.stateMachine =
+        Objects.requireNonNull(stateMachine, "stateMachine must not be null").orElse(null);
   }
 
   private static String normalizeOptionalNonEmpty(Optional<String> value, String fieldName) {
@@ -229,6 +272,14 @@ public final class NodeDto {
     return Optional.ofNullable(bpmn);
   }
 
+  public Optional<ActivityNodeSummaryDto> getActivity() {
+    return Optional.ofNullable(activity);
+  }
+
+  public Optional<StateMachineNodeSummaryDto> getStateMachine() {
+    return Optional.ofNullable(stateMachine);
+  }
+
   @Override
   public boolean equals(Object o) {
     if (this == o) {
@@ -251,7 +302,9 @@ public final class NodeDto {
         && Objects.equals(guard, that.guard)
         && Objects.equals(classifierId, that.classifierId)
         && Objects.equals(subDiagramIds, that.subDiagramIds)
-        && Objects.equals(bpmn, that.bpmn);
+        && Objects.equals(bpmn, that.bpmn)
+        && Objects.equals(activity, that.activity)
+        && Objects.equals(stateMachine, that.stateMachine);
   }
 
   @Override
@@ -270,7 +323,9 @@ public final class NodeDto {
         guard,
         classifierId,
         subDiagramIds,
-        bpmn);
+        bpmn,
+        activity,
+        stateMachine);
   }
 
   @Override
@@ -303,6 +358,10 @@ public final class NodeDto {
         + getSubDiagramIds()
         + ", bpmn="
         + Optional.ofNullable(bpmn)
+        + ", activity="
+        + Optional.ofNullable(activity)
+        + ", stateMachine="
+        + Optional.ofNullable(stateMachine)
         + "}";
   }
 }

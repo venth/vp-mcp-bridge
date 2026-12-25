@@ -30,7 +30,8 @@ public final class CreateDiagramRequest {
   public static final Map<String, String> DIAGRAM_TYPE_ALIASES =
       Map.of(
           "BPMNDiagram", "BusinessProcessDiagram",
-          "SequenceDiagram", "InteractionDiagram");
+          "SequenceDiagram", "InteractionDiagram",
+          "StateMachineDiagram", "StateDiagram");
 
   private final String diagramType;
   private final String name;

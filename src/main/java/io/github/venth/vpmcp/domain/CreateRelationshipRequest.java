@@ -22,6 +22,8 @@ public final class CreateRelationshipRequest {
   private final String operationId;
   private final String guard;
   private final BpmnElementSpec bpmn;
+  private final ActivityElementSpec activity;
+  private final StateMachineElementSpec stateMachine;
 
   public CreateRelationshipRequest(
       String relationshipType,
@@ -43,6 +45,8 @@ public final class CreateRelationshipRequest {
         diagramId,
         fromShapeId,
         toShapeId,
+        null,
+        null,
         null,
         null,
         null,
@@ -75,6 +79,8 @@ public final class CreateRelationshipRequest {
         messageKind,
         operationId,
         guard,
+        null,
+        null,
         null);
   }
 
@@ -92,6 +98,40 @@ public final class CreateRelationshipRequest {
       String operationId,
       String guard,
       BpmnElementSpec bpmn) {
+    this(
+        relationshipType,
+        fromId,
+        toId,
+        name,
+        documentation,
+        stereotypes,
+        diagramId,
+        fromShapeId,
+        toShapeId,
+        messageKind,
+        operationId,
+        guard,
+        bpmn,
+        null,
+        null);
+  }
+
+  public CreateRelationshipRequest(
+      String relationshipType,
+      String fromId,
+      String toId,
+      String name,
+      String documentation,
+      List<String> stereotypes,
+      String diagramId,
+      String fromShapeId,
+      String toShapeId,
+      String messageKind,
+      String operationId,
+      String guard,
+      BpmnElementSpec bpmn,
+      ActivityElementSpec activity,
+      StateMachineElementSpec stateMachine) {
     this.relationshipType = relationshipType;
     this.fromId = fromId;
     this.toId = toId;
@@ -105,6 +145,8 @@ public final class CreateRelationshipRequest {
     this.operationId = operationId;
     this.guard = guard;
     this.bpmn = bpmn;
+    this.activity = activity;
+    this.stateMachine = stateMachine;
   }
 
   public static String normalizeRelationshipType(String relationshipType) {
@@ -116,6 +158,8 @@ public final class CreateRelationshipRequest {
         return "BPSequenceFlow";
       case "MessageFlow":
         return "BPMessageFlow";
+      case "Transition":
+        return "Transition2";
       default:
         return relationshipType;
     }
@@ -177,6 +221,14 @@ public final class CreateRelationshipRequest {
     return bpmn;
   }
 
+  public ActivityElementSpec getActivity() {
+    return activity;
+  }
+
+  public StateMachineElementSpec getStateMachine() {
+    return stateMachine;
+  }
+
   @Override
   public boolean equals(Object o) {
     if (this == o) {
@@ -198,7 +250,9 @@ public final class CreateRelationshipRequest {
         && Objects.equals(messageKind, that.messageKind)
         && Objects.equals(operationId, that.operationId)
         && Objects.equals(guard, that.guard)
-        && Objects.equals(bpmn, that.bpmn);
+        && Objects.equals(bpmn, that.bpmn)
+        && Objects.equals(activity, that.activity)
+        && Objects.equals(stateMachine, that.stateMachine);
   }
 
   @Override
@@ -216,7 +270,9 @@ public final class CreateRelationshipRequest {
         messageKind,
         operationId,
         guard,
-        bpmn);
+        bpmn,
+        activity,
+        stateMachine);
   }
 
   @Override
@@ -247,6 +303,10 @@ public final class CreateRelationshipRequest {
         + guard
         + "', bpmn="
         + bpmn
+        + ", activity="
+        + activity
+        + ", stateMachine="
+        + stateMachine
         + "}";
   }
 }

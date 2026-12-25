@@ -14,6 +14,8 @@ public final class CreateElementRequest {
   private final OperationSpec operation;
   private final String baseClassifierId;
   private final BpmnElementSpec bpmn;
+  private final ActivityElementSpec activity;
+  private final StateMachineElementSpec stateMachine;
 
   public CreateElementRequest(
       String modelType,
@@ -21,7 +23,7 @@ public final class CreateElementRequest {
       String parentId,
       String documentation,
       List<String> stereotypes) {
-    this(modelType, name, parentId, documentation, stereotypes, null, null, null, null);
+    this(modelType, name, parentId, documentation, stereotypes, null, null, null, null, null, null);
   }
 
   public CreateElementRequest(
@@ -42,6 +44,8 @@ public final class CreateElementRequest {
         attribute,
         operation,
         baseClassifierId,
+        null,
+        null,
         null);
   }
 
@@ -55,6 +59,32 @@ public final class CreateElementRequest {
       OperationSpec operation,
       String baseClassifierId,
       BpmnElementSpec bpmn) {
+    this(
+        modelType,
+        name,
+        parentId,
+        documentation,
+        stereotypes,
+        attribute,
+        operation,
+        baseClassifierId,
+        bpmn,
+        null,
+        null);
+  }
+
+  public CreateElementRequest(
+      String modelType,
+      String name,
+      String parentId,
+      String documentation,
+      List<String> stereotypes,
+      AttributeSpec attribute,
+      OperationSpec operation,
+      String baseClassifierId,
+      BpmnElementSpec bpmn,
+      ActivityElementSpec activity,
+      StateMachineElementSpec stateMachine) {
     this.modelType = modelType;
     this.name = name;
     this.parentId = parentId;
@@ -64,6 +94,8 @@ public final class CreateElementRequest {
     this.operation = operation;
     this.baseClassifierId = baseClassifierId;
     this.bpmn = bpmn;
+    this.activity = activity;
+    this.stateMachine = stateMachine;
   }
 
   public static String normalizeModelType(String rawType) {
@@ -89,6 +121,26 @@ public final class CreateElementRequest {
         return "BPEndEvent";
       case "Gateway":
         return "BPGateway";
+      case "Action":
+        return "ActivityAction";
+      case "State":
+        return "State2";
+      case "FinalState":
+        return "FinalState2";
+      case "ChoicePseudoState":
+        return "Choice";
+      case "JunctionPseudoState":
+        return "Junction";
+      case "ShallowHistoryPseudoState":
+        return "ShallowHistory";
+      case "DeepHistoryPseudoState":
+        return "DeepHistory";
+      case "TerminatePseudoState":
+        return "Terminate";
+      case "ForkPseudoState":
+        return "Fork";
+      case "JoinPseudoState":
+        return "Join";
       default:
         return rawType;
     }
@@ -130,6 +182,14 @@ public final class CreateElementRequest {
     return bpmn;
   }
 
+  public ActivityElementSpec getActivity() {
+    return activity;
+  }
+
+  public StateMachineElementSpec getStateMachine() {
+    return stateMachine;
+  }
+
   @Override
   public boolean equals(Object o) {
     if (this == o) {
@@ -147,7 +207,9 @@ public final class CreateElementRequest {
         && Objects.equals(attribute, that.attribute)
         && Objects.equals(operation, that.operation)
         && Objects.equals(baseClassifierId, that.baseClassifierId)
-        && Objects.equals(bpmn, that.bpmn);
+        && Objects.equals(bpmn, that.bpmn)
+        && Objects.equals(activity, that.activity)
+        && Objects.equals(stateMachine, that.stateMachine);
   }
 
   @Override
@@ -161,7 +223,9 @@ public final class CreateElementRequest {
         attribute,
         operation,
         baseClassifierId,
-        bpmn);
+        bpmn,
+        activity,
+        stateMachine);
   }
 
   @Override
@@ -184,6 +248,10 @@ public final class CreateElementRequest {
         + baseClassifierId
         + "', bpmn="
         + bpmn
+        + ", activity="
+        + activity
+        + ", stateMachine="
+        + stateMachine
         + "}";
   }
 }

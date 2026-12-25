@@ -2,12 +2,20 @@ package io.github.venth.vpmcp.adapter;
 
 import com.vp.plugin.diagram.IDiagramElement;
 import com.vp.plugin.diagram.IDiagramUIModel;
+import com.vp.plugin.model.IActivity;
+import com.vp.plugin.model.ICompositeValueSpecification;
+import com.vp.plugin.model.IConstraintElement;
+import com.vp.plugin.model.IGuard;
 import com.vp.plugin.model.IModel;
 import com.vp.plugin.model.IModelElement;
+import com.vp.plugin.model.IObjectFlow;
 import com.vp.plugin.model.IPackage;
 import com.vp.plugin.model.IProject;
 import com.vp.plugin.model.IRelationship;
 import com.vp.plugin.model.IRelationshipEnd;
+import com.vp.plugin.model.IState2;
+import com.vp.plugin.model.ITransition2;
+import com.vp.plugin.model.ITrigger;
 import io.github.venth.vpmcp.domain.DuplicateElementRefDto;
 import io.github.venth.vpmcp.domain.DuplicateGroupDto;
 import io.github.venth.vpmcp.domain.IdValidator;
@@ -100,7 +108,6 @@ public final class RepositoryNavigationService {
           "TemplateParameter",
           "EnumerationLiteral",
           "Region",
-          "Trigger",
           "ActivityParameterNode",
           "Pin",
           "InputPin",
@@ -126,6 +133,10 @@ public final class RepositoryNavigationService {
           "Anchor",
           "NoteLink",
           "Relationship",
+          "ControlFlow",
+          "ObjectFlow",
+          "ActivityObjectFlow",
+          "Transition2",
           "BPSequenceFlow",
           "BPMessageFlow",
           "BPAssociation",
@@ -329,6 +340,10 @@ public final class RepositoryNavigationService {
       return new OrphanAuditResultDto(0, 0, List.of(), includeDuplicates ? List.of() : null);
     }
 
+    List<IModelElement> allProjectElements = collectAllElements(project);
+    Set<String> attachedBehavioralSubElementIds =
+        collectAttachedBehavioralSubElementIds(allProjectElements);
+
     List<IModelElement> candidates;
     if (normalizedRootId != null) {
       IModelElement root = findModelElementById(project, normalizedRootId);
@@ -337,7 +352,7 @@ public final class RepositoryNavigationService {
       }
       candidates = collectSubtreeElements(root);
     } else {
-      candidates = collectAllElements(project);
+      candidates = allProjectElements;
     }
 
     int scannedCount = 0;
@@ -355,7 +370,8 @@ public final class RepositoryNavigationService {
         if (!typeFilter.contains(modelType)) {
           continue;
         }
-      } else if (isExcludedFromOrphanAudit(element, modelType)) {
+      } else if (attachedBehavioralSubElementIds.contains(id)
+          || isExcludedFromOrphanAudit(element, modelType)) {
         continue;
       }
 
@@ -633,6 +649,78 @@ public final class RepositoryNavigationService {
     }
     String type = element.getModelType();
     return type != null && PACKAGE_CONTAINER_TYPES.contains(type.trim());
+  }
+
+  private Set<String> collectAttachedBehavioralSubElementIds(List<IModelElement> elements) {
+    Set<String> attachedIds = new HashSet<>();
+    for (IModelElement elem : elements) {
+      if (elem instanceof IState2) {
+        IState2 state = (IState2) elem;
+        recordAttached(attachedIds, state.getEntry());
+        recordAttached(attachedIds, state.getDoActivity());
+        recordAttached(attachedIds, state.getExit());
+        IModelElement[] deferrables = state.toDeferrableTriggerArray();
+        if (deferrables != null) {
+          for (IModelElement t : deferrables) {
+            recordAttached(attachedIds, t);
+          }
+        }
+      } else if (elem instanceof ITransition2) {
+        ITransition2 transition = (ITransition2) elem;
+        IConstraintElement guard = transition.getGuard();
+        if (guard != null) {
+          recordAttached(attachedIds, guard);
+          ICompositeValueSpecification spec = guard.getSpecification();
+          recordAttached(attachedIds, spec);
+        }
+        recordAttached(attachedIds, transition.getEffect());
+        ITrigger[] triggers2 = transition.toTriggers2Array();
+        if (triggers2 != null) {
+          for (ITrigger t : triggers2) {
+            recordAttached(attachedIds, t);
+            if (t != null) {
+              recordAttached(attachedIds, t.getEvent());
+            }
+          }
+        }
+        IModelElement[] triggers = transition.toTriggerArray();
+        if (triggers != null) {
+          for (IModelElement t : triggers) {
+            recordAttached(attachedIds, t);
+          }
+        }
+      } else if (elem instanceof IObjectFlow) {
+        IObjectFlow flow = (IObjectFlow) elem;
+        IGuard guard = flow.getGuard();
+        recordAttached(attachedIds, guard);
+        recordAttached(attachedIds, flow.getTrigger());
+        recordAttached(attachedIds, flow.getEffect());
+      }
+    }
+    return attachedIds;
+  }
+
+  private void recordAttached(Set<String> attachedIds, IModelElement subElement) {
+    if (subElement == null) {
+      return;
+    }
+    String id = sanitizeTrim(subElement.getId());
+    if (!id.isEmpty()) {
+      attachedIds.add(id);
+    }
+    if (subElement instanceof IActivity) {
+      IModelElement[] children = subElement.toChildArray();
+      if (children != null) {
+        for (IModelElement child : children) {
+          if (child != null) {
+            String childId = sanitizeTrim(child.getId());
+            if (!childId.isEmpty()) {
+              attachedIds.add(childId);
+            }
+          }
+        }
+      }
+    }
   }
 
   private static boolean isExcludedFromOrphanAudit(IModelElement element, String modelType) {

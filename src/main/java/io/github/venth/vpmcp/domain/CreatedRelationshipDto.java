@@ -17,6 +17,8 @@ public final class CreatedRelationshipDto {
   private final String connectorId;
   private final MessageDetailsDto message;
   private final BpmnDetailsDto bpmn;
+  private final ActivityDetailsDto activity;
+  private final StateMachineDetailsDto stateMachine;
 
   public CreatedRelationshipDto(
       String id,
@@ -38,6 +40,8 @@ public final class CreatedRelationshipDto {
         documentation,
         diagramId,
         connectorId,
+        Optional.empty(),
+        Optional.empty(),
         Optional.empty(),
         Optional.empty());
   }
@@ -64,6 +68,8 @@ public final class CreatedRelationshipDto {
         diagramId,
         connectorId,
         message,
+        Optional.empty(),
+        Optional.empty(),
         Optional.empty());
   }
 
@@ -79,6 +85,36 @@ public final class CreatedRelationshipDto {
       String connectorId,
       Optional<MessageDetailsDto> message,
       Optional<BpmnDetailsDto> bpmn) {
+    this(
+        id,
+        modelType,
+        name,
+        fromId,
+        toId,
+        stereotypes,
+        documentation,
+        diagramId,
+        connectorId,
+        message,
+        bpmn,
+        Optional.empty(),
+        Optional.empty());
+  }
+
+  public CreatedRelationshipDto(
+      String id,
+      String modelType,
+      String name,
+      String fromId,
+      String toId,
+      List<String> stereotypes,
+      String documentation,
+      String diagramId,
+      String connectorId,
+      Optional<MessageDetailsDto> message,
+      Optional<BpmnDetailsDto> bpmn,
+      Optional<ActivityDetailsDto> activity,
+      Optional<StateMachineDetailsDto> stateMachine) {
     this.id = Objects.requireNonNull(id, "id must not be null");
     this.modelType = Objects.requireNonNull(modelType, "modelType must not be null");
     this.name = Objects.requireNonNull(name, "name must not be null");
@@ -91,6 +127,11 @@ public final class CreatedRelationshipDto {
     this.connectorId = (connectorId == null || connectorId.isEmpty()) ? null : connectorId;
     this.message = Objects.requireNonNull(message, "message must not be null").orElse(null);
     this.bpmn = Objects.requireNonNull(bpmn, "bpmn must not be null").orElse(null);
+    ActivityDetailsDto rawActivity =
+        Objects.requireNonNull(activity, "activity must not be null").orElse(null);
+    this.activity = (rawActivity != null && !rawActivity.isEmpty()) ? rawActivity : null;
+    this.stateMachine =
+        Objects.requireNonNull(stateMachine, "stateMachine must not be null").orElse(null);
   }
 
   public String getId() {
@@ -137,6 +178,14 @@ public final class CreatedRelationshipDto {
     return Optional.ofNullable(bpmn);
   }
 
+  public Optional<ActivityDetailsDto> getActivity() {
+    return Optional.ofNullable(activity);
+  }
+
+  public Optional<StateMachineDetailsDto> getStateMachine() {
+    return Optional.ofNullable(stateMachine);
+  }
+
   @Override
   public boolean equals(Object o) {
     if (this == o) {
@@ -156,7 +205,9 @@ public final class CreatedRelationshipDto {
         && Objects.equals(diagramId, that.diagramId)
         && Objects.equals(connectorId, that.connectorId)
         && Objects.equals(message, that.message)
-        && Objects.equals(bpmn, that.bpmn);
+        && Objects.equals(bpmn, that.bpmn)
+        && Objects.equals(activity, that.activity)
+        && Objects.equals(stateMachine, that.stateMachine);
   }
 
   @Override
@@ -172,7 +223,9 @@ public final class CreatedRelationshipDto {
         diagramId,
         connectorId,
         message,
-        bpmn);
+        bpmn,
+        activity,
+        stateMachine);
   }
 
   @Override
@@ -199,6 +252,10 @@ public final class CreatedRelationshipDto {
         + Optional.ofNullable(message)
         + ", bpmn="
         + Optional.ofNullable(bpmn)
+        + ", activity="
+        + Optional.ofNullable(activity)
+        + ", stateMachine="
+        + Optional.ofNullable(stateMachine)
         + "}";
   }
 }

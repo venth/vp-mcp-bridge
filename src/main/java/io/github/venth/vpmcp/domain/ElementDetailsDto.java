@@ -31,6 +31,8 @@ public final class ElementDetailsDto {
   private final CombinedFragmentDetailsDto combinedFragment;
   private final BpmnDetailsDto bpmn;
   private final ElementTraceabilityDto traceability;
+  private final ActivityDetailsDto activity;
+  private final StateMachineDetailsDto stateMachine;
 
   public ElementDetailsDto(
       String id,
@@ -327,6 +329,64 @@ public final class ElementDetailsDto {
       Optional<CombinedFragmentDetailsDto> combinedFragment,
       Optional<BpmnDetailsDto> bpmn,
       Optional<ElementTraceabilityDto> traceability) {
+    this(
+        id,
+        name,
+        modelType,
+        parentId,
+        childIds,
+        stereotypes,
+        documentation,
+        children,
+        childrenTruncated,
+        classifierId,
+        relationships,
+        relationshipsTruncated,
+        diagrams,
+        diagramsTruncated,
+        subDiagrams,
+        subDiagramsTruncated,
+        taggedValues,
+        taggedValuesTruncated,
+        operation,
+        attribute,
+        message,
+        useCase,
+        combinedFragment,
+        bpmn,
+        traceability,
+        Optional.empty(),
+        Optional.empty());
+  }
+
+  public ElementDetailsDto(
+      String id,
+      String name,
+      String modelType,
+      String parentId,
+      List<String> childIds,
+      List<String> stereotypes,
+      String documentation,
+      Optional<List<ElementChildSummary>> children,
+      boolean childrenTruncated,
+      Optional<String> classifierId,
+      Optional<List<ModelRelationshipDto>> relationships,
+      boolean relationshipsTruncated,
+      Optional<List<DiagramRefDto>> diagrams,
+      boolean diagramsTruncated,
+      Optional<List<DiagramRefDto>> subDiagrams,
+      boolean subDiagramsTruncated,
+      Optional<List<TaggedValueDto>> taggedValues,
+      boolean taggedValuesTruncated,
+      Optional<OperationDetailsDto> operation,
+      Optional<AttributeDetailsDto> attribute,
+      Optional<MessageDetailsDto> message,
+      Optional<UseCaseDetailsDto> useCase,
+      Optional<CombinedFragmentDetailsDto> combinedFragment,
+      Optional<BpmnDetailsDto> bpmn,
+      Optional<ElementTraceabilityDto> traceability,
+      Optional<ActivityDetailsDto> activity,
+      Optional<StateMachineDetailsDto> stateMachine) {
     this.id = Objects.requireNonNull(id, "id must not be null");
     this.name = Objects.requireNonNull(name, "name must not be null");
     this.modelType = Objects.requireNonNull(modelType, "modelType must not be null");
@@ -378,6 +438,11 @@ public final class ElementDetailsDto {
         Objects.requireNonNull(traceability, "traceability must not be null").orElse(null);
     this.traceability =
         (rawTraceability != null && !rawTraceability.isEmpty()) ? rawTraceability : null;
+    ActivityDetailsDto rawActivity =
+        Objects.requireNonNull(activity, "activity must not be null").orElse(null);
+    this.activity = (rawActivity != null && !rawActivity.isEmpty()) ? rawActivity : null;
+    this.stateMachine =
+        Objects.requireNonNull(stateMachine, "stateMachine must not be null").orElse(null);
   }
 
   public String getId() {
@@ -480,6 +545,14 @@ public final class ElementDetailsDto {
     return Optional.ofNullable(traceability);
   }
 
+  public Optional<ActivityDetailsDto> getActivity() {
+    return Optional.ofNullable(activity);
+  }
+
+  public Optional<StateMachineDetailsDto> getStateMachine() {
+    return Optional.ofNullable(stateMachine);
+  }
+
   @Override
   public boolean equals(Object o) {
     if (this == o) {
@@ -513,7 +586,9 @@ public final class ElementDetailsDto {
         && Objects.equals(useCase, that.useCase)
         && Objects.equals(combinedFragment, that.combinedFragment)
         && Objects.equals(bpmn, that.bpmn)
-        && Objects.equals(traceability, that.traceability);
+        && Objects.equals(traceability, that.traceability)
+        && Objects.equals(activity, that.activity)
+        && Objects.equals(stateMachine, that.stateMachine);
   }
 
   @Override
@@ -543,7 +618,9 @@ public final class ElementDetailsDto {
         useCase,
         combinedFragment,
         bpmn,
-        traceability);
+        traceability,
+        activity,
+        stateMachine);
   }
 
   @Override
@@ -598,6 +675,10 @@ public final class ElementDetailsDto {
         + Optional.ofNullable(bpmn)
         + ", traceability="
         + Optional.ofNullable(traceability)
+        + ", activity="
+        + Optional.ofNullable(activity)
+        + ", stateMachine="
+        + Optional.ofNullable(stateMachine)
         + "}";
   }
 }
