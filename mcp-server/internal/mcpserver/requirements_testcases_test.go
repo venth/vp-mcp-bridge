@@ -191,8 +191,8 @@ func TestRequirementsAndTestCasesToolWiringAndReadOnlyExposure(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListTools: %v", err)
 	}
-	if len(tools.Tools) != 27 {
-		t.Fatalf("expected 27 tools, got %d", len(tools.Tools))
+	if len(tools.Tools) != 28 {
+		t.Fatalf("expected 28 tools, got %d", len(tools.Tools))
 	}
 
 	// Verify tool descriptions mention Requirement, TestCase, RequirementDerive, and link_kinds 'requirement'.
@@ -302,7 +302,7 @@ func TestRequirementsAndTestCasesToolWiringAndReadOnlyExposure(t *testing.T) {
 		t.Fatalf("unexpected relationship JSON: %+v", capturedCreateRel)
 	}
 
-	// Read-only mode: verify 12 tools, requirement/testCase projections, and link_kinds=["requirement"].
+	// Read-only mode: verify 13 tools, requirement/testCase projections, and link_kinds=["requirement"].
 	roSrv := mcpserver.New(client, "0.4.0-test", mcpserver.Options{ReadOnly: true})
 	rt1, rt2 := mcp.NewInMemoryTransports()
 	if _, err := roSrv.Connect(ctx, rt1, nil); err != nil {
@@ -319,8 +319,8 @@ func TestRequirementsAndTestCasesToolWiringAndReadOnlyExposure(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ro ListTools: %v", err)
 	}
-	if len(roTools.Tools) != 12 {
-		t.Fatalf("expected 12 read-only tools, got %d", len(roTools.Tools))
+	if len(roTools.Tools) != 13 {
+		t.Fatalf("expected 13 read-only tools, got %d", len(roTools.Tools))
 	}
 
 	diagRes, err := roSession.CallTool(ctx, &mcp.CallToolParams{

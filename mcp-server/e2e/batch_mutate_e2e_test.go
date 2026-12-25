@@ -676,8 +676,8 @@ func TestBatchMutateE2E(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ListTools(--read-only) failed: %v", err)
 		}
-		if len(listRes.Tools) != 12 {
-			t.Errorf("got %d tools in --read-only mode, want 12", len(listRes.Tools))
+		if len(listRes.Tools) != 13 {
+			t.Errorf("got %d tools in --read-only mode, want 13", len(listRes.Tools))
 		}
 		for _, tool := range listRes.Tools {
 			if tool.Name == "vp_batch_mutate" {

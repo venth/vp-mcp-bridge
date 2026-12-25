@@ -372,8 +372,8 @@ func TestServerRegistersAndRendersPrompts(t *testing.T) {
 				}
 			}
 
-			assertPrompt("vp_review_diagram", nil, []string{"vp_get_active_diagram", "vp_get_element", "vp_export_diagram_image", "Why It Violates"})
-			assertPrompt("vp_review_diagram", map[string]string{"diagram_id": "diag-123"}, []string{"vp_get_diagram", "diag-123", "vp_get_element", "vp_export_diagram_image"})
+			assertPrompt("vp_review_diagram", nil, []string{"vp_get_active_diagram", "vp_validate_diagram", "vp_get_element", "vp_export_diagram_image", "Why It Violates"})
+			assertPrompt("vp_review_diagram", map[string]string{"diagram_id": "diag-123"}, []string{"vp_validate_diagram", "vp_get_diagram", "diag-123", "vp_get_element", "vp_export_diagram_image"})
 
 			assertPrompt("vp_bpmn_to_spec", nil, []string{"vp_get_active_diagram", "vp_get_element", "vp_get_traceability", "Pools", "Gateways", "Message Flows"})
 			assertPrompt("vp_bpmn_to_spec", map[string]string{"diagram_id": "bpmn-42"}, []string{"vp_get_diagram", "bpmn-42", "vp_get_traceability"})
@@ -397,8 +397,8 @@ func TestReadOnlyModePreservesResourcesPromptsAndReadToolsOnly(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListTools failed: %v", err)
 	}
-	if len(tools.Tools) != 12 {
-		t.Fatalf("read-only mode exposed %d tools, want 12", len(tools.Tools))
+	if len(tools.Tools) != 13 {
+		t.Fatalf("read-only mode exposed %d tools, want 13", len(tools.Tools))
 	}
 
 	resources, err := session.ListResources(context.Background(), nil)

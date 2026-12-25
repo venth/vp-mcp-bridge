@@ -119,7 +119,7 @@ func TestTraceabilityToolsSchemasAndReadOnlyFiltering(t *testing.T) {
 		t.Fatalf("unexpected delete result: %+v", deleted)
 	}
 
-	// 2. Read-only mode: vp_get_traceability present (12 total), create/delete excluded.
+	// 2. Read-only mode: vp_get_traceability present (13 total), create/delete excluded.
 	roSession, roCleanup := connectInMemoryWithOptions(t, vpClient, mcpserver.Options{ReadOnly: true})
 	defer roCleanup()
 
@@ -127,8 +127,8 @@ func TestTraceabilityToolsSchemasAndReadOnlyFiltering(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListTools(--read-only) failed: %v", err)
 	}
-	if len(roList.Tools) != 12 {
-		t.Errorf("got %d read-only tools, want 12", len(roList.Tools))
+	if len(roList.Tools) != 13 {
+		t.Errorf("got %d read-only tools, want 13", len(roList.Tools))
 	}
 	roSeen := make(map[string]bool, len(roList.Tools))
 	for _, tool := range roList.Tools {

@@ -42,7 +42,7 @@ func TestBatchMutateToolSchemaExecutionAndReadOnlyFiltering(t *testing.T) {
 	}
 	ctx := context.Background()
 
-	// 1. Default mode: 27 tools total, vp_batch_mutate exposes InputSchema and OutputSchema.
+	// 1. Default mode: 28 tools total, vp_batch_mutate exposes InputSchema and OutputSchema.
 	session, cleanup := connectInMemory(t, vpClient)
 	defer cleanup()
 
@@ -50,8 +50,8 @@ func TestBatchMutateToolSchemaExecutionAndReadOnlyFiltering(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListTools failed: %v", err)
 	}
-	if len(listRes.Tools) != 27 {
-		t.Fatalf("got %d total tools, want 27 (12 read-only + 15 write)", len(listRes.Tools))
+	if len(listRes.Tools) != 28 {
+		t.Fatalf("got %d total tools, want 28 (13 read-only + 15 write)", len(listRes.Tools))
 	}
 	var batchTool *mcp.Tool
 	for _, tool := range listRes.Tools {
@@ -130,7 +130,7 @@ func TestBatchMutateToolSchemaExecutionAndReadOnlyFiltering(t *testing.T) {
 		t.Errorf("expected structured 400 error details, got: %s", errText)
 	}
 
-	// 5. Read-only mode: 12 read-only tools, vp_batch_mutate excluded
+	// 5. Read-only mode: 13 read-only tools, vp_batch_mutate excluded
 	roSession, roCleanup := connectInMemoryWithOptions(t, vpClient, mcpserver.Options{ReadOnly: true})
 	defer roCleanup()
 
@@ -138,8 +138,8 @@ func TestBatchMutateToolSchemaExecutionAndReadOnlyFiltering(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListTools(--read-only) failed: %v", err)
 	}
-	if len(roList.Tools) != 12 {
-		t.Errorf("got %d read-only tools, want 12", len(roList.Tools))
+	if len(roList.Tools) != 13 {
+		t.Errorf("got %d read-only tools, want 13", len(roList.Tools))
 	}
 	for _, tool := range roList.Tools {
 		if tool.Name == "vp_batch_mutate" {

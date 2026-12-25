@@ -278,6 +278,12 @@ type ExportDiagramImageInput struct {
 	Scale     *float64 `json:"scale,omitempty" jsonschema:"Optional rendering scale factor between 0.25 and 4.0 (default: 1.0)."`
 }
 
+// ValidateDiagramInput defines the parameters for the vp_validate_diagram tool.
+type ValidateDiagramInput struct {
+	DiagramID   string `json:"diagram_id" jsonschema:"Target diagram ID to validate (obtained from vp_list_diagrams or vp_get_active_diagram)."`
+	MinSeverity string `json:"min_severity,omitempty" jsonschema:"Optional minimum violation severity to include in violations: 'error', 'warning', or 'info' (default: 'info')."`
+}
+
 // CreateDiagramInput defines the parameters for the vp_create_diagram tool.
 type CreateDiagramInput struct {
 	DiagramType   string `json:"diagram_type" jsonschema:"Visual Paradigm diagram type (e.g. ClassDiagram, SequenceDiagram, UseCaseDiagram, ComponentDiagram, ActivityDiagram, StateMachineDiagram, StateDiagram, BusinessProcessDiagram, DeploymentDiagram, RequirementDiagram, PackageDiagram)."`
@@ -639,6 +645,29 @@ func New(client *vpclient.Client, version string, opts ...Options) *mcp.Server {
 		default:
 			return nil, nil, fmt.Errorf("unexpected export format %q returned by bridge", res.Format)
 		}
+	})
+
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "vp_validate_diagram",
+		Description: "Run deterministic UML and BPMN 2.0 notation and structural validation on a Visual Paradigm diagram, returning violations with rule ID, severity, rationale, and remediation suggestion.",
+		Annotations: readOnly,
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in ValidateDiagramInput) (*mcp.CallToolResult, *vpclient.DiagramValidationResult, error) {
+		if strings.TrimSpace(in.DiagramID) == "" {
+			return nil, nil, fmt.Errorf("diagram_id must not be empty")
+		}
+		minSev := strings.ToLower(strings.TrimSpace(in.MinSeverity))
+		if minSev == "" {
+			minSev = "info"
+		}
+		if minSev != "error" && minSev != "warning" && minSev != "info" {
+			return nil, nil, fmt.Errorf("invalid min_severity %q: must be one of \"error\", \"warning\", or \"info\"", in.MinSeverity)
+		}
+
+		res, err := client.ValidateDiagram(ctx, in.DiagramID, minSev)
+		if err != nil {
+			return nil, nil, err
+		}
+		return nil, res, nil
 	})
 
 	registerResources(server, client)

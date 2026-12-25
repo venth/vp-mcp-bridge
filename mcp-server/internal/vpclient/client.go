@@ -447,6 +447,29 @@ func (c *Client) ExportDiagramImage(ctx context.Context, diagramID string, opts 
 	return &out, nil
 }
 
+// ValidateDiagram calls GET /diagrams/{id}/validate with optional minSeverity filter.
+func (c *Client) ValidateDiagram(ctx context.Context, diagramID string, minSeverity string) (*DiagramValidationResult, error) {
+	id := strings.TrimSpace(diagramID)
+	if id == "" {
+		return nil, errors.New("diagram_id must not be empty")
+	}
+
+	query := url.Values{}
+	if sev := strings.TrimSpace(minSeverity); sev != "" {
+		query.Set("minSeverity", sev)
+	}
+
+	var out DiagramValidationResult
+	path := "/diagrams/" + url.PathEscape(id) + "/validate"
+	if err := c.getJSON(ctx, path, query, &out); err != nil {
+		return nil, err
+	}
+	if out.Violations == nil {
+		out.Violations = []DiagramViolation{}
+	}
+	return &out, nil
+}
+
 func normalizeElementDetails(out *ElementDetails) {
 	if out.ChildIDs == nil {
 		out.ChildIDs = []string{}

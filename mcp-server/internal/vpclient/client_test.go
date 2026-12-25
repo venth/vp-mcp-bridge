@@ -2634,3 +2634,107 @@ func TestClientBpmnFlowsWriteMarshaling(t *testing.T) {
 		t.Fatalf("expected explicit empty messageName, got ok=%v val=%#v", ok, val)
 	}
 }
+
+func TestValidateDiagram(t *testing.T) {
+	var seenPaths []string
+	var seenMinSeverities []string
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		seenPaths = append(seenPaths, r.URL.Path)
+		seenMinSeverities = append(seenMinSeverities, r.URL.Query().Get("minSeverity"))
+
+		switch r.URL.Path {
+		case "/diagrams/diag-1/validate":
+			_, _ = w.Write([]byte(`{
+				"diagramId": "diag-1",
+				"diagramName": "Order Process",
+				"diagramType": "BusinessProcessDiagram",
+				"valid": false,
+				"summary": {
+					"totalCount": 3,
+					"errorCount": 1,
+					"warningCount": 1,
+					"infoCount": 1,
+					"filteredCount": 2,
+					"rulesEvaluated": 12
+				},
+				"violations": [
+					{
+						"ruleId": "BPMN-001",
+						"severity": "error",
+						"category": "notation",
+						"message": "Missing end event",
+						"rationale": "Every process flow must terminate cleanly.",
+						"suggestion": "Add an End Event and connect outgoing flows.",
+						"diagramElementId": "sh-1",
+						"modelElementId": "el-1",
+						"elementName": "Process Order",
+						"elementType": "BPTask"
+					}
+				]
+			}`))
+		case "/diagrams/diag-empty/validate":
+			_, _ = w.Write([]byte(`{
+				"diagramId": "diag-empty",
+				"diagramName": "Clean Class Diagram",
+				"diagramType": "ClassDiagram",
+				"valid": true,
+				"summary": {
+					"totalCount": 0,
+					"errorCount": 0,
+					"warningCount": 0,
+					"infoCount": 0,
+					"rulesEvaluated": 8
+				},
+				"violations": null
+			}`))
+		case "/diagrams/missing/validate":
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"error":"Not Found","message":"Diagram not found: missing"}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	client, err := vpclient.NewClient(srv.URL, srv.Client())
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+	ctx := context.Background()
+
+	if _, err := client.ValidateDiagram(ctx, "   ", "info"); err == nil {
+		t.Fatal("expected error for blank diagram_id")
+	}
+
+	res, err := client.ValidateDiagram(ctx, "diag-1", " warning ")
+	if err != nil {
+		t.Fatalf("ValidateDiagram failed: %v", err)
+	}
+	if res.DiagramID != "diag-1" || res.DiagramName != "Order Process" || res.DiagramType != "BusinessProcessDiagram" || res.Valid {
+		t.Fatalf("unexpected DiagramValidationResult header: %+v", res)
+	}
+	if res.Summary.TotalCount != 3 || res.Summary.ErrorCount != 1 || res.Summary.WarningCount != 1 || res.Summary.InfoCount != 1 || res.Summary.FilteredCount != 2 || res.Summary.RulesEvaluated != 12 {
+		t.Fatalf("unexpected ValidationSummary: %+v", res.Summary)
+	}
+	if len(res.Violations) != 1 || res.Violations[0].RuleID != "BPMN-001" || res.Violations[0].DiagramElementID != "sh-1" {
+		t.Fatalf("unexpected Violations: %+v", res.Violations)
+	}
+
+	clean, err := client.ValidateDiagram(ctx, "diag-empty", "")
+	if err != nil {
+		t.Fatalf("ValidateDiagram(diag-empty) failed: %v", err)
+	}
+	if !clean.Valid || clean.Violations == nil || len(clean.Violations) != 0 {
+		t.Fatalf("expected non-nil empty violations slice and valid=true, got %+v", clean)
+	}
+
+	if _, err := client.ValidateDiagram(ctx, "missing", "error"); err == nil {
+		t.Fatal("expected 404 error for missing diagram")
+	}
+
+	if len(seenPaths) != 3 || seenMinSeverities[0] != "warning" || seenMinSeverities[1] != "" || seenMinSeverities[2] != "error" {
+		t.Fatalf("unexpected requests: paths=%v minSeverities=%v", seenPaths, seenMinSeverities)
+	}
+}

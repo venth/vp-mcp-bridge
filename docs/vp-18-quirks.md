@@ -182,6 +182,13 @@ Visual Paradigm splits associations between model elements across three independ
 
 ---
 
-## 13. Document Maintenance Rule
+## 13. Deterministic Linter & Connector Matrix Quirks (`DiagramLinter`, `TestDiagramLinterE2E`)
+
+- **Partial Connector-Matrix Enforcement in `DiagramManager.createConnector` (Verified in Headless E2E):** Visual Paradigm 18.1 blocks certain invalid connectors at creation time with `IllegalArgumentException: Invalid connection` (mapped to HTTP `409 Conflict`), including incoming `ControlFlow` targeting `InitialNode`, outgoing `Transition2` originating from `FinalState2`, and `BPMessageFlow` originating from catching `BPStartEvent` or non-message `BPTask` endpoints. However, `DiagramManager.createConnector` permits many other notation violations at write time — including incoming `BPSequenceFlow` targeting `BPStartEvent` (`BPMN-001`), outgoing `BPSequenceFlow` from `BPEndEvent` (`BPMN-002`), cross-Pool `BPSequenceFlow` (`BPMN-004`), intra-Pool `BPMessageFlow` after reparenting a connected shape into the same `IBPPool` (`BPMN-005`), `InitialPseudoState` with `0` or `>= 2` outgoing `Transition2`s (`UML-SM-001`), cyclic `IGeneralization` hierarchies (`UML-CLS-001`), and `IRealization` targeting a non-Interface `IClass` (`UML-CLS-002`) — all of which are caught deterministically by `DiagramLinter`.
+- **`IModelElement.delete()` `StackOverflowError` on Active `IGeneralization` Cycles (Verified in Headless E2E):** Calling `.delete()` directly on an `IClass` participating in a cyclic `IGeneralization` graph (`A -> B -> A`) triggers an unguarded recursive `fromRelationshipIterator` traversal (`StackOverflowError`) inside Visual Paradigm 18.1. Deleting at least one `IGeneralization` relationship in the cycle before deleting the participating `IClass` elements avoids the recursion cleanly.
+
+---
+
+## 14. Document Maintenance Rule
 
 Whenever a new Open API surprise, inconsistency, or workaround is verified in E2E tests (live or headless) or in `openapi.jar`, add a short, concrete entry to the appropriate section of this file, citing the verified class/method names and the corresponding implementation in this repository.
