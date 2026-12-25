@@ -129,6 +129,58 @@ type StateMachineDetails struct {
 	Kind            string `json:"kind,omitempty"`
 }
 
+// ComponentNodeSummary mirrors io.github.venth.vpmcp.domain.ComponentNodeSummaryDto.
+type ComponentNodeSummary struct {
+	ParentID               string `json:"parentId,omitempty"`
+	IsService              *bool  `json:"isService,omitempty"`
+	IsBehavior             *bool  `json:"isBehavior,omitempty"`
+	IsConjugated           *bool  `json:"isConjugated,omitempty"`
+	TypeName               string `json:"typeName,omitempty"`
+	Multiplicity           string `json:"multiplicity,omitempty"`
+	IndirectlyInstantiated *bool  `json:"indirectlyInstantiated,omitempty"`
+}
+
+// ComponentEdgeSummary mirrors io.github.venth.vpmcp.domain.ComponentEdgeSummaryDto.
+type ComponentEdgeSummary struct {
+	Kind string `json:"kind,omitempty"`
+}
+
+// ComponentDetails mirrors io.github.venth.vpmcp.domain.ComponentDetailsDto.
+type ComponentDetails struct {
+	IsService              *bool  `json:"isService,omitempty"`
+	IsBehavior             *bool  `json:"isBehavior,omitempty"`
+	IsConjugated           *bool  `json:"isConjugated,omitempty"`
+	TypeID                 string `json:"typeId,omitempty"`
+	TypeName               string `json:"typeName,omitempty"`
+	OwnerID                string `json:"ownerId,omitempty"`
+	Multiplicity           string `json:"multiplicity,omitempty"`
+	Visibility             string `json:"visibility,omitempty"`
+	IndirectlyInstantiated *bool  `json:"indirectlyInstantiated,omitempty"`
+}
+
+// DeploymentNodeSummary mirrors io.github.venth.vpmcp.domain.DeploymentNodeSummaryDto.
+type DeploymentNodeSummary struct {
+	ParentID           string `json:"parentId,omitempty"`
+	FileName           string `json:"fileName,omitempty"`
+	DeploymentLocation string `json:"deploymentLocation,omitempty"`
+	ExecutionLocation  string `json:"executionLocation,omitempty"`
+	IsActive           *bool  `json:"isActive,omitempty"`
+}
+
+// DeploymentEdgeSummary mirrors io.github.venth.vpmcp.domain.DeploymentEdgeSummaryDto.
+type DeploymentEdgeSummary struct {
+	IsManifestation *bool `json:"isManifestation,omitempty"`
+}
+
+// DeploymentDetails mirrors io.github.venth.vpmcp.domain.DeploymentDetailsDto.
+type DeploymentDetails struct {
+	FileName           string `json:"fileName,omitempty"`
+	DeploymentLocation string `json:"deploymentLocation,omitempty"`
+	ExecutionLocation  string `json:"executionLocation,omitempty"`
+	IsActive           *bool  `json:"isActive,omitempty"`
+	IsManifestation    *bool  `json:"isManifestation,omitempty"`
+}
+
 // Node mirrors io.github.venth.vpmcp.domain.NodeDto.
 type Node struct {
 	ID             string                   `json:"id"`
@@ -147,6 +199,8 @@ type Node struct {
 	Bpmn           *BpmnNodeSummary         `json:"bpmn,omitempty"`
 	Activity       *ActivityNodeSummary     `json:"activity,omitempty"`
 	StateMachine   *StateMachineNodeSummary `json:"stateMachine,omitempty"`
+	Component      *ComponentNodeSummary    `json:"component,omitempty"`
+	Deployment     *DeploymentNodeSummary   `json:"deployment,omitempty"`
 }
 
 // Edge mirrors io.github.venth.vpmcp.domain.EdgeDto.
@@ -163,6 +217,8 @@ type Edge struct {
 	Bpmn           *BpmnEdgeSummary         `json:"bpmn,omitempty"`
 	Activity       *ActivityEdgeSummary     `json:"activity,omitempty"`
 	StateMachine   *StateMachineEdgeSummary `json:"stateMachine,omitempty"`
+	Component      *ComponentEdgeSummary    `json:"component,omitempty"`
+	Deployment     *DeploymentEdgeSummary   `json:"deployment,omitempty"`
 }
 
 // DiagramGraph mirrors io.github.venth.vpmcp.domain.DiagramGraph.
@@ -394,6 +450,8 @@ type ElementDetails struct {
 	Traceability           *ElementTraceability     `json:"traceability,omitempty"`
 	Activity               *ActivityDetails         `json:"activity,omitempty"`
 	StateMachine           *StateMachineDetails     `json:"stateMachine,omitempty"`
+	Component              *ComponentDetails        `json:"component,omitempty"`
+	Deployment             *DeploymentDetails       `json:"deployment,omitempty"`
 }
 
 // GetDiagramOptions controls optional payload fields returned by GET /diagrams/{id}.
@@ -490,6 +548,26 @@ type StateMachineSpec struct {
 	Kind       *string `json:"kind,omitempty"`
 }
 
+// ComponentSpec is the JSON specification for UML Port and Component properties.
+type ComponentSpec struct {
+	TypeID                 *string `json:"typeId,omitempty"`
+	Type                   *string `json:"type,omitempty"`
+	IsService              *bool   `json:"isService,omitempty"`
+	IsBehavior             *bool   `json:"isBehavior,omitempty"`
+	IsConjugated           *bool   `json:"isConjugated,omitempty"`
+	Multiplicity           *string `json:"multiplicity,omitempty"`
+	Visibility             *string `json:"visibility,omitempty"`
+	IndirectlyInstantiated *bool   `json:"indirectlyInstantiated,omitempty"`
+}
+
+// DeploymentSpec is the JSON specification for UML Node, Artifact, and DeploymentSpecification properties.
+type DeploymentSpec struct {
+	IsActive           *bool   `json:"isActive,omitempty"`
+	FileName           *string `json:"fileName,omitempty"`
+	DeploymentLocation *string `json:"deploymentLocation,omitempty"`
+	ExecutionLocation  *string `json:"executionLocation,omitempty"`
+}
+
 // UpdateElementRequest is the JSON request body for PATCH /elements/{id}.
 type UpdateElementRequest struct {
 	Name               *string           `json:"name,omitempty"`
@@ -504,6 +582,8 @@ type UpdateElementRequest struct {
 	Bpmn               *BpmnSpec         `json:"bpmn,omitempty"`
 	Activity           *ActivitySpec     `json:"activity,omitempty"`
 	StateMachine       *StateMachineSpec `json:"stateMachine,omitempty"`
+	Component          *ComponentSpec    `json:"component,omitempty"`
+	Deployment         *DeploymentSpec   `json:"deployment,omitempty"`
 }
 
 // CreateElementRequest is the JSON request body for POST /elements.
@@ -519,6 +599,8 @@ type CreateElementRequest struct {
 	Bpmn             *BpmnSpec         `json:"bpmn,omitempty"`
 	Activity         *ActivitySpec     `json:"activity,omitempty"`
 	StateMachine     *StateMachineSpec `json:"stateMachine,omitempty"`
+	Component        *ComponentSpec    `json:"component,omitempty"`
+	Deployment       *DeploymentSpec   `json:"deployment,omitempty"`
 }
 
 // AddDiagramNodeRequest is the JSON request body for POST /diagrams/{id}/nodes.
@@ -567,6 +649,7 @@ type CreatedRelationship struct {
 	Bpmn          *BpmnDetails         `json:"bpmn,omitempty"`
 	Activity      *ActivityDetails     `json:"activity,omitempty"`
 	StateMachine  *StateMachineDetails `json:"stateMachine,omitempty"`
+	Deployment    *DeploymentDetails   `json:"deployment,omitempty"`
 }
 
 // CombinedFragmentOperandSpec defines an operand when creating a CombinedFragment.
