@@ -163,6 +163,25 @@ Visual Paradigm splits associations between model elements across three independ
 
 ---
 
-## 12. Document Maintenance Rule
+## 12. Requirements & Test Cases (`RequirementDetailExtractor`, `VpWriteApiGateway`, `TraceabilityService`, `RepositoryNavigationService`)
+
+- **`ITestCase.setModel(...)` Silently Ignores Non-Behavioral Targets (Verified in Headless E2E):** In Visual Paradigm 18.1, `ITestCase.setModel(IModelElement)` silently ignores `IRequirement`, `IUseCase`, `IClass`, `IPackage`, `IModel`, and `ITestCaseStep` (accepting only behavioral elements such as `IActivity` per SysML 1.6), leaving `getModel() == null` without throwing an exception. Accordingly, write-side `test_case` payloads carry only `steps`, and agents bind `TestCase -> Requirement` via the `Verify` relationship (`IVerify`), while read projections (`TestCaseDetailsDto`, `TestCaseNodeSummaryDto`, `RequirementDetailExtractor`, and `TraceabilityService` `TestCaseModel` traversal) preserve visibility into pre-existing `getModel()` links authored in the Visual Paradigm UI.
+- **`IUseCase.addRequirement(IRequirement)` Is Non-Owning (Verified in Headless E2E):** Calling `IUseCase.addRequirement(req)` in Visual Paradigm 18.1 populates a non-owning reference list while leaving `req.getParent() == null` and `uc.toChildArray()` empty — unlike `IRequirement.addRequirement(childReq)`, which establishes true parent/child ownership (`childReq.getParent() == parentReq`). `VpWriteApiGateway` and `BatchMutationExecutor` therefore reject `UseCase` as `parent_id` for `Requirement` (HTTP `400`) with an explicit message pointing to `RQRefine` (`UseCase -> Requirement`), allowing only `IRequirement` and standard packages/models to parent nested requirements.
+- **Verified Endpoint Directions for Requirement Relationships (`VpWriteApiGateway.createRelationship`):** Verified at runtime in headless Visual Paradigm 18.1:
+  - `RequirementDerive` (`IRequirementDerive`): `Requirement -> Requirement`
+  - `RQRefine` (`IRQRefine`): `UseCase -> Requirement`
+  - `RQTrace` (`IRQTrace`): `Class -> Requirement` (reversed `Requirement -> Class` throws `IllegalArgumentException`, mapped to HTTP `409 Conflict`)
+  - `Satisfy` (`ISatisfy`): `Component -> Requirement`
+  - `Verify` (`IVerify`): `TestCase -> Requirement`
+  - `SysMLCopy` (`ISysMLCopy`): `Requirement -> Requirement`
+- **Recursive `ITestCaseStep` Lifecycle, UI-Only `IContainment`, Orphan Audit & Edition Gating:**
+  - `ITestCaseStep` implements `INoChildrenNoRelationshipBaseModelElement` and is managed exclusively via `ITestCase.addStep`/`removeStep` and `ITestCaseStep.addStep`/`removeStep`. Attached `ITestCaseStep` instances are not indexed at top level by `IProject.allLevelModelElementIterator()` (similar to `ITrigger` on `ITransition2`). Replacing steps, clearing with `steps: []`, deleting a `TestCase`, or rolling back a failed `vp_batch_mutate` step must detach and recursively call `.delete()` on every removed `ITestCaseStep` subtree so zero detached `TestCaseStep` instances leak into the repository.
+  - `IContainment` in Visual Paradigm 18.1 is a UI-only relationship without a standalone model-level containment API; nested requirement containment is modeled via `parent_id` (`IRequirement.addRequirement`).
+  - `RepositoryNavigationService.findOrphanElements(...)` excludes `"TestCaseStep"` and all requirement relationships, and exempts off-diagram `ITestCase` elements connected via `Verify`, `RQTrace`, `«trace»`, or pre-existing `getModel() != null`, while still flagging truly isolated off-diagram `ITestCase` elements.
+  - `RequirementDiagram` (`IDiagramTypeConstants.DIAGRAM_TYPE_REQUIREMENT_DIAGRAM`) can throw `UnsupportedOperationException` on editions without SysML Requirements support; headless E2E tests gracefully skip only when that edition-gating exception is returned.
+
+---
+
+## 13. Document Maintenance Rule
 
 Whenever a new Open API surprise, inconsistency, or workaround is verified in E2E tests (live or headless) or in `openapi.jar`, add a short, concrete entry to the appropriate section of this file, citing the verified class/method names and the corresponding implementation in this repository.

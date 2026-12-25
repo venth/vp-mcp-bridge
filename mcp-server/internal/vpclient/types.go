@@ -181,6 +181,48 @@ type DeploymentDetails struct {
 	IsManifestation    *bool  `json:"isManifestation,omitempty"`
 }
 
+// RequirementNodeSummary mirrors io.github.venth.vpmcp.domain.RequirementNodeSummaryDto.
+type RequirementNodeSummary struct {
+	ParentID      string `json:"parentId,omitempty"`
+	RequirementID string `json:"requirementId,omitempty"`
+	Text          string `json:"text,omitempty"`
+	Kind          string `json:"kind,omitempty"`
+	VerifyMethod  string `json:"verifyMethod,omitempty"`
+	Risk          string `json:"risk,omitempty"`
+}
+
+// TestCaseNodeSummary mirrors io.github.venth.vpmcp.domain.TestCaseNodeSummaryDto.
+type TestCaseNodeSummary struct {
+	ModelID   string `json:"modelId,omitempty"`
+	StepCount *int   `json:"stepCount,omitempty"`
+}
+
+// RequirementDetails mirrors io.github.venth.vpmcp.domain.RequirementDetailsDto.
+type RequirementDetails struct {
+	RequirementID       string `json:"requirementId,omitempty"`
+	Text                string `json:"text,omitempty"`
+	Source              string `json:"source,omitempty"`
+	Kind                string `json:"kind,omitempty"`
+	VerifyMethod        string `json:"verifyMethod,omitempty"`
+	Risk                string `json:"risk,omitempty"`
+	ParentRequirementID string `json:"parentRequirementId,omitempty"`
+}
+
+// TestCaseStep mirrors io.github.venth.vpmcp.domain.TestCaseStepDto.
+type TestCaseStep struct {
+	Name            string         `json:"name,omitempty"`
+	Procedure       string         `json:"procedure,omitempty"`
+	ExpectedResults string         `json:"expectedResults,omitempty"`
+	Steps           []TestCaseStep `json:"steps,omitempty"`
+}
+
+// TestCaseDetails mirrors io.github.venth.vpmcp.domain.TestCaseDetailsDto.
+type TestCaseDetails struct {
+	ModelID   string         `json:"modelId,omitempty"`
+	ModelName string         `json:"modelName,omitempty"`
+	Steps     []TestCaseStep `json:"steps,omitempty"`
+}
+
 // Node mirrors io.github.venth.vpmcp.domain.NodeDto.
 type Node struct {
 	ID             string                   `json:"id"`
@@ -201,6 +243,8 @@ type Node struct {
 	StateMachine   *StateMachineNodeSummary `json:"stateMachine,omitempty"`
 	Component      *ComponentNodeSummary    `json:"component,omitempty"`
 	Deployment     *DeploymentNodeSummary   `json:"deployment,omitempty"`
+	Requirement    *RequirementNodeSummary  `json:"requirement,omitempty"`
+	TestCase       *TestCaseNodeSummary     `json:"testCase,omitempty"`
 }
 
 // Edge mirrors io.github.venth.vpmcp.domain.EdgeDto.
@@ -408,11 +452,12 @@ type ElementSearchResult struct {
 
 // ElementTraceabilityLink mirrors io.github.venth.vpmcp.domain.ElementTraceabilityLinkDto.
 type ElementTraceabilityLink struct {
-	Kind           string `json:"kind"`
-	ElementID      string `json:"element_id"`
-	ElementName    string `json:"element_name"`
-	ElementType    string `json:"element_type"`
-	RelationshipID string `json:"relationship_id,omitempty"`
+	Kind             string `json:"kind"`
+	ElementID        string `json:"element_id"`
+	ElementName      string `json:"element_name"`
+	ElementType      string `json:"element_type"`
+	RelationshipID   string `json:"relationship_id,omitempty"`
+	RelationshipType string `json:"relationship_type,omitempty"`
 }
 
 // ElementTraceability mirrors io.github.venth.vpmcp.domain.ElementTraceabilityDto.
@@ -452,6 +497,8 @@ type ElementDetails struct {
 	StateMachine           *StateMachineDetails     `json:"stateMachine,omitempty"`
 	Component              *ComponentDetails        `json:"component,omitempty"`
 	Deployment             *DeploymentDetails       `json:"deployment,omitempty"`
+	Requirement            *RequirementDetails      `json:"requirement,omitempty"`
+	TestCase               *TestCaseDetails         `json:"testCase,omitempty"`
 }
 
 // GetDiagramOptions controls optional payload fields returned by GET /diagrams/{id}.
@@ -568,6 +615,31 @@ type DeploymentSpec struct {
 	ExecutionLocation  *string `json:"executionLocation,omitempty"`
 }
 
+// RequirementSpec is the JSON specification for SysML/VP Requirement properties.
+type RequirementSpec struct {
+	RequirementID *string `json:"requirementId,omitempty"`
+	Text          *string `json:"text,omitempty"`
+	Source        *string `json:"source,omitempty"`
+	Kind          *string `json:"kind,omitempty"`
+	VerifyMethod  *string `json:"verifyMethod,omitempty"`
+	Risk          *string `json:"risk,omitempty"`
+}
+
+// TestCaseStepSpec is the JSON specification for a recursive TestCase step.
+type TestCaseStepSpec struct {
+	Name            *string            `json:"name,omitempty"`
+	Procedure       *string            `json:"procedure,omitempty"`
+	ExpectedResults *string            `json:"expectedResults,omitempty"`
+	Steps           []TestCaseStepSpec `json:"steps,omitempty"`
+}
+
+// TestCaseSpec is the JSON specification for TestCase ordered steps.
+// Steps uses a pointer to a slice so nil omits the field (preserves existing steps on update)
+// while an empty slice pointer serializes as "steps":[] (clears all steps).
+type TestCaseSpec struct {
+	Steps *[]TestCaseStepSpec `json:"steps,omitempty"`
+}
+
 // UpdateElementRequest is the JSON request body for PATCH /elements/{id}.
 type UpdateElementRequest struct {
 	Name               *string           `json:"name,omitempty"`
@@ -584,6 +656,8 @@ type UpdateElementRequest struct {
 	StateMachine       *StateMachineSpec `json:"stateMachine,omitempty"`
 	Component          *ComponentSpec    `json:"component,omitempty"`
 	Deployment         *DeploymentSpec   `json:"deployment,omitempty"`
+	Requirement        *RequirementSpec  `json:"requirement,omitempty"`
+	TestCase           *TestCaseSpec     `json:"testCase,omitempty"`
 }
 
 // CreateElementRequest is the JSON request body for POST /elements.
@@ -601,6 +675,8 @@ type CreateElementRequest struct {
 	StateMachine     *StateMachineSpec `json:"stateMachine,omitempty"`
 	Component        *ComponentSpec    `json:"component,omitempty"`
 	Deployment       *DeploymentSpec   `json:"deployment,omitempty"`
+	Requirement      *RequirementSpec  `json:"requirement,omitempty"`
+	TestCase         *TestCaseSpec     `json:"testCase,omitempty"`
 }
 
 // AddDiagramNodeRequest is the JSON request body for POST /diagrams/{id}/nodes.
@@ -908,12 +984,13 @@ type TraceabilityNode struct {
 
 // TraceabilityLink mirrors io.github.venth.vpmcp.domain.TraceabilityLinkDto.
 type TraceabilityLink struct {
-	Kind           string `json:"kind"`
-	SourceID       string `json:"source_id"`
-	TargetID       string `json:"target_id"`
-	RelationshipID string `json:"relationship_id,omitempty"`
-	Name           string `json:"name,omitempty"`
-	Stereotype     string `json:"stereotype,omitempty"`
+	Kind             string `json:"kind"`
+	SourceID         string `json:"source_id"`
+	TargetID         string `json:"target_id"`
+	RelationshipID   string `json:"relationship_id,omitempty"`
+	Name             string `json:"name,omitempty"`
+	Stereotype       string `json:"stereotype,omitempty"`
+	RelationshipType string `json:"relationship_type,omitempty"`
 }
 
 // TraceabilityGraph mirrors io.github.venth.vpmcp.domain.TraceabilityGraphDto.

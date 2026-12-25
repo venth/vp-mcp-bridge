@@ -42,7 +42,7 @@ type GetElementInput struct {
 // SearchElementsInput defines the parameters for the vp_search_elements tool.
 type SearchElementsInput struct {
 	Q          string `json:"q,omitempty" jsonschema:"Optional case-insensitive substring to match against element names."`
-	ModelType  string `json:"model_type,omitempty" jsonschema:"Optional exact Visual Paradigm modelType filter (e.g. Class, Interface, UseCase, Actor, Component, Port, Node, Artifact, DeploymentSpecification, Operation, Attribute)."`
+	ModelType  string `json:"model_type,omitempty" jsonschema:"Optional exact Visual Paradigm modelType filter (e.g. Class, Interface, UseCase, Actor, Component, Port, Node, Artifact, DeploymentSpecification, Requirement, TestCase, Operation, Attribute)."`
 	Stereotype string `json:"stereotype,omitempty" jsonschema:"Optional case-insensitive stereotype filter (e.g. entity, service, boundary)."`
 	Limit      int    `json:"limit,omitempty" jsonschema:"Maximum number of results to return (1-200, default: 50)."`
 	Offset     int    `json:"offset,omitempty" jsonschema:"Number of matching results to skip for pagination (default: 0)."`
@@ -162,6 +162,31 @@ type DeploymentInput struct {
 	ExecutionLocation  *string `json:"execution_location,omitempty" jsonschema:"Optional execution location path on a DeploymentSpecification (valid only for DeploymentSpecification)."`
 }
 
+// RequirementInput defines SysML/VP Requirement properties for vp_create_element and vp_update_element.
+type RequirementInput struct {
+	RequirementID *string `json:"requirement_id,omitempty" jsonschema:"Optional requirement identifier (e.g. REQ-001). Pass empty string \"\" on update to clear."`
+	Text          *string `json:"text,omitempty" jsonschema:"Optional requirement specification text. Pass empty string \"\" on update to clear."`
+	Source        *string `json:"source,omitempty" jsonschema:"Optional requirement source/origin. Pass empty string \"\" on update to clear."`
+	Kind          *string `json:"kind,omitempty" jsonschema:"Optional requirement kind/category (e.g. Functional, Security, Performance). Pass empty string \"\" on update to clear."`
+	VerifyMethod  *string `json:"verify_method,omitempty" jsonschema:"Optional verification method (e.g. Analysis, Demonstration, Inspection, Test). Pass empty string \"\" on update to clear."`
+	Risk          *string `json:"risk,omitempty" jsonschema:"Optional risk level (e.g. High, Medium, Low). Pass empty string \"\" on update to clear."`
+}
+
+// TestCaseStepInput defines an ordered step (with optional recursive sub-steps) on a TestCase.
+// Nested sub-steps use []map[string]any to keep MCP JSON Schema generation acyclic while supporting
+// arbitrary nesting of {name?, procedure?, expected_results?, steps?}.
+type TestCaseStepInput struct {
+	Name            *string          `json:"name,omitempty" jsonschema:"Optional step name/title."`
+	Procedure       *string          `json:"procedure,omitempty" jsonschema:"Optional test procedure/action."`
+	ExpectedResults *string          `json:"expected_results,omitempty" jsonschema:"Optional expected outcome/assertion."`
+	Steps           []map[string]any `json:"steps,omitempty" jsonschema:"Optional nested sub-steps; each item is an object with optional name, procedure, expected_results, and nested steps array."`
+}
+
+// TestCaseInput defines TestCase ordered steps for vp_create_element and vp_update_element.
+type TestCaseInput struct {
+	Steps *[]TestCaseStepInput `json:"steps,omitempty" jsonschema:"Optional ordered list of test steps (supporting recursive sub-steps). Omit on update to preserve existing steps; pass an array to replace atomically or [] to clear all steps (recursively deleting removed TestCaseStep instances). To link a TestCase to a Requirement, create a Verify relationship (TestCase -> Requirement) via vp_create_relationship."`
+}
+
 // UpdateElementInput defines the parameters for the vp_update_element tool.
 type UpdateElementInput struct {
 	ElementID          string             `json:"element_id" jsonschema:"ID of the model element to update."`
@@ -179,13 +204,15 @@ type UpdateElementInput struct {
 	StateMachine       *StateMachineInput `json:"state_machine,omitempty" jsonschema:"Optional State Machine properties to update (entry/do_activity/exit for State; trigger/guard/effect/kind for Transition; pass empty string \"\" to clear and delete underlying sub-elements without orphans)."`
 	Component          *ComponentInput    `json:"component,omitempty" jsonschema:"Optional Component/Port properties to update (type_id/type, is_service, is_behavior, is_conjugated, multiplicity, visibility for Port; indirectly_instantiated for Component; pass empty string \"\" to clear Port type/multiplicity/visibility)."`
 	Deployment         *DeploymentInput   `json:"deployment,omitempty" jsonschema:"Optional Deployment properties to update (is_active for Node; file_name for Artifact; file_name/deployment_location/execution_location for DeploymentSpecification)."`
+	Requirement        *RequirementInput  `json:"requirement,omitempty" jsonschema:"Optional Requirement properties to update (requirement_id, text, source, kind, verify_method, risk; pass empty string \"\" to clear any field)."`
+	TestCase           *TestCaseInput     `json:"test_case,omitempty" jsonschema:"Optional TestCase properties to update (steps; omit steps to preserve existing steps, pass [] to clear all steps cleanly). Connect TestCase -> Requirement via Verify relationship."`
 }
 
 // CreateElementInput defines the parameters for the vp_create_element tool.
 type CreateElementInput struct {
-	ModelType        string             `json:"model_type" jsonschema:"Visual Paradigm model element type. Supported UML types: Package, Class, Interface, Actor, UseCase, Component, Port, Node, Artifact, DeploymentSpecification, Attribute, Operation, InteractionLifeLine, NOTE. Note: Visual Paradigm 18.1 has no separate Device or ExecutionEnvironment model types — model them as Node with stereotypes [\"device\"] or [\"executionEnvironment\"]. Supported Activity types: Action (ActivityAction), InitialNode, ActivityFinalNode, FlowFinalNode, DecisionNode, MergeNode, ForkNode, JoinNode, ActivityPartition, ObjectNode. Supported State Machine types: State (State2), Region, InitialPseudoState, FinalState (FinalState2), ChoicePseudoState (Choice), JunctionPseudoState (Junction), ShallowHistoryPseudoState (ShallowHistory), DeepHistoryPseudoState (DeepHistory), TerminatePseudoState (Terminate), ForkPseudoState (Fork), JoinPseudoState (Join). Supported BPMN 2.0 types: BPPool (alias Pool), BPLane (alias Lane, requires parent_id), BPTask (alias Task), BPSubProcess (alias SubProcess), BPStartEvent (alias StartEvent), BPIntermediateEvent (alias IntermediateEvent), BPEndEvent (alias EndEvent), BPGateway (alias Gateway)."`
+	ModelType        string             `json:"model_type" jsonschema:"Visual Paradigm model element type. Supported UML types: Package, Class, Interface, Actor, UseCase, Component, Port, Node, Artifact, DeploymentSpecification, Attribute, Operation, InteractionLifeLine, NOTE. Note: Visual Paradigm 18.1 has no separate Device or ExecutionEnvironment model types — model them as Node with stereotypes [\"device\"] or [\"executionEnvironment\"]. Supported Requirements & Testing types: Requirement (supports requirement payload and nesting via parent_id under Requirement or Package/Model; use RQRefine for UseCase -> Requirement), TestCase (supports test_case.steps recursive step tree; connect TestCase -> Requirement via Verify relationship). Supported Activity types: Action (ActivityAction), InitialNode, ActivityFinalNode, FlowFinalNode, DecisionNode, MergeNode, ForkNode, JoinNode, ActivityPartition, ObjectNode. Supported State Machine types: State (State2), Region, InitialPseudoState, FinalState (FinalState2), ChoicePseudoState (Choice), JunctionPseudoState (Junction), ShallowHistoryPseudoState (ShallowHistory), DeepHistoryPseudoState (DeepHistory), TerminatePseudoState (Terminate), ForkPseudoState (Fork), JoinPseudoState (Join). Supported BPMN 2.0 types: BPPool (alias Pool), BPLane (alias Lane, requires parent_id), BPTask (alias Task), BPSubProcess (alias SubProcess), BPStartEvent (alias StartEvent), BPIntermediateEvent (alias IntermediateEvent), BPEndEvent (alias EndEvent), BPGateway (alias Gateway)."`
 	Name             string             `json:"name,omitempty" jsonschema:"Optional name for the new model element."`
-	ParentID         string             `json:"parent_id,omitempty" jsonschema:"Optional ID of the parent container element (e.g. Package, Class, Component, Node, Artifact, DeploymentSpecification, Port, ActivityPartition, State, Region, BPPool, BPLane, or BPSubProcess). Required for Attribute, Operation, and BPLane/Lane (must reference a BPPool or BPLane). For Port, parent_id (when provided) must reference a Component, Class, Node, or Port. For Boundary BPIntermediateEvent, use bpmn.attached_to_id instead of a different parent_id."`
+	ParentID         string             `json:"parent_id,omitempty" jsonschema:"Optional ID of the parent container element (e.g. Package, Class, Component, Node, Artifact, DeploymentSpecification, Port, Requirement, ActivityPartition, State, Region, BPPool, BPLane, or BPSubProcess). Required for Attribute, Operation, and BPLane/Lane (must reference a BPPool or BPLane). For Requirement, parent_id on a Requirement (or Package/Model) models containment; UseCase is rejected as parent_id (use RQRefine UseCase -> Requirement instead). For TestCase, parent_id sets package/container ownership (connect TestCase -> Requirement via Verify relationship). For Port, parent_id (when provided) must reference a Component, Class, Node, or Port. For Boundary BPIntermediateEvent, use bpmn.attached_to_id instead of a different parent_id."`
 	Documentation    string             `json:"documentation,omitempty" jsonschema:"Optional documentation text for the new element."`
 	Stereotypes      []string           `json:"stereotypes,omitempty" jsonschema:"Optional list of stereotypes to apply to the new element (e.g. [\"device\"] or [\"executionEnvironment\"] on Node)."`
 	Attribute        *AttributeInput    `json:"attribute,omitempty" jsonschema:"Optional UML Attribute properties (valid when model_type is Attribute): visibility, type or type_id, multiplicity, initial_value, is_static."`
@@ -196,6 +223,8 @@ type CreateElementInput struct {
 	StateMachine     *StateMachineInput `json:"state_machine,omitempty" jsonschema:"Optional State Machine properties (entry, do_activity, exit for State/State2)."`
 	Component        *ComponentInput    `json:"component,omitempty" jsonschema:"Optional Component/Port properties (type_id/type, is_service, is_behavior, is_conjugated, multiplicity, visibility for Port; indirectly_instantiated for Component)."`
 	Deployment       *DeploymentInput   `json:"deployment,omitempty" jsonschema:"Optional Deployment properties (is_active for Node; file_name for Artifact; file_name, deployment_location, execution_location for DeploymentSpecification)."`
+	Requirement      *RequirementInput  `json:"requirement,omitempty" jsonschema:"Optional Requirement properties (valid when model_type is Requirement): requirement_id, text, source, kind, verify_method, risk."`
+	TestCase         *TestCaseInput     `json:"test_case,omitempty" jsonschema:"Optional TestCase properties (valid when model_type is TestCase): steps (ordered recursive step tree). Connect TestCase -> Requirement via Verify relationship."`
 }
 
 // AddNodeToDiagramInput defines the parameters for the vp_add_node_to_diagram tool.
@@ -206,14 +235,14 @@ type AddNodeToDiagramInput struct {
 	Y                      *int   `json:"y,omitempty" jsonschema:"Optional Y coordinate for the diagram shape."`
 	Width                  *int   `json:"width,omitempty" jsonschema:"Optional width for the diagram shape."`
 	Height                 *int   `json:"height,omitempty" jsonschema:"Optional height for the diagram shape."`
-	ParentDiagramElementID string `json:"parent_diagram_element_id,omitempty" jsonschema:"Optional container or host diagram element (shape) ID on the same diagram (e.g. Component, Node, Artifact, DeploymentSpecification, ActivityPartition, composite State, Region, Pool, Lane, SubProcess, UML Package, or host Task/SubProcess/CallActivity shape for a Boundary IntermediateEvent) to nest or attach the new shape directly inside (synchronized with model parenting for Ports, nested Components, Nodes, Artifacts, and DeploymentSpecifications)."`
+	ParentDiagramElementID string `json:"parent_diagram_element_id,omitempty" jsonschema:"Optional container or host diagram element (shape) ID on the same diagram (e.g. Requirement, Component, Node, Artifact, DeploymentSpecification, ActivityPartition, composite State, Region, Pool, Lane, SubProcess, UML Package, or host Task/SubProcess/CallActivity shape for a Boundary IntermediateEvent) to nest or attach the new shape directly inside (synchronized with model parenting for nested Requirements, Ports, nested Components, Nodes, Artifacts, and DeploymentSpecifications)."`
 	Collapsed              *bool  `json:"collapsed,omitempty" jsonschema:"Optional BPMN SubProcess collapsed presentation state (valid only for BPSubProcess shapes)."`
 	BlackBox               *bool  `json:"black_box,omitempty" jsonschema:"Optional BPMN Pool black-box presentation state (valid only for BPPool shapes)."`
 }
 
 // CreateRelationshipInput defines the parameters for the vp_create_relationship tool.
 type CreateRelationshipInput struct {
-	RelationshipType string             `json:"relationship_type" jsonschema:"Relationship type. Supported UML types: Association (also used for Deployment communication paths between Nodes), Dependency, Generalization, Realization (provided interface on Component diagrams), Usage (required interface on Component diagrams), Connector (Port/Component/Interface wiring; no kind property in VP 18.1), Deployment (Node -> Artifact; VP 18.1 requires Node as from_id and Artifact as to_id), Manifestation (creates IDependency with stereotype \"manifest\", typically Artifact -> Component), Message, ControlFlow, ObjectFlow, Transition (Transition2). Supported BPMN 2.0 types: BPSequenceFlow (alias SequenceFlow), BPMessageFlow (alias MessageFlow)."`
+	RelationshipType string             `json:"relationship_type" jsonschema:"Relationship type. Supported UML types: Association (also used for Deployment communication paths between Nodes), Dependency, Generalization, Realization (provided interface on Component diagrams), Usage (required interface on Component diagrams), Connector (Port/Component/Interface wiring; no kind property in VP 18.1), Deployment (Node -> Artifact; VP 18.1 requires Node as from_id and Artifact as to_id), Manifestation (creates IDependency with stereotype \"manifest\", typically Artifact -> Component), Message, ControlFlow, ObjectFlow, Transition (Transition2). Supported Requirements types (VP 18.1 endpoint directions): RequirementDerive (Requirement -> Requirement), RQRefine (UseCase -> Requirement), RQTrace (Class -> Requirement; reversed Requirement -> Class fails with 409 Conflict), Satisfy (Component -> Requirement), Verify (TestCase -> Requirement), SysMLCopy (Requirement -> Requirement). Model nested requirement containment via parent_id on Requirement, not as a relationship. Supported BPMN 2.0 types: BPSequenceFlow (alias SequenceFlow), BPMessageFlow (alias MessageFlow)."`
 	FromID           string             `json:"from_id" jsonschema:"ID of the source model element."`
 	ToID             string             `json:"to_id" jsonschema:"ID of the target model element."`
 	Name             string             `json:"name,omitempty" jsonschema:"Optional name/label for the relationship."`
@@ -251,7 +280,7 @@ type ExportDiagramImageInput struct {
 
 // CreateDiagramInput defines the parameters for the vp_create_diagram tool.
 type CreateDiagramInput struct {
-	DiagramType   string `json:"diagram_type" jsonschema:"Visual Paradigm diagram type (e.g. ClassDiagram, SequenceDiagram, UseCaseDiagram, ComponentDiagram, ActivityDiagram, StateMachineDiagram, StateDiagram, BusinessProcessDiagram, DeploymentDiagram, PackageDiagram)."`
+	DiagramType   string `json:"diagram_type" jsonschema:"Visual Paradigm diagram type (e.g. ClassDiagram, SequenceDiagram, UseCaseDiagram, ComponentDiagram, ActivityDiagram, StateMachineDiagram, StateDiagram, BusinessProcessDiagram, DeploymentDiagram, RequirementDiagram, PackageDiagram)."`
 	Name          string `json:"name" jsonschema:"Name for the new diagram."`
 	Documentation string `json:"documentation,omitempty" jsonschema:"Optional documentation text describing the diagram's purpose."`
 }
@@ -310,7 +339,7 @@ type GetTraceabilityInput struct {
 	ElementID string   `json:"element_id" jsonschema:"Root model element ID to start traceability traversal from."`
 	Direction string   `json:"direction,omitempty" jsonschema:"Traversal direction: 'upstream' (links where element is target), 'downstream' (links where element is source), or 'both' (default)."`
 	MaxDepth  int      `json:"max_depth,omitempty" jsonschema:"Maximum traversal depth in hops (1-5, default: 1)."`
-	LinkKinds []string `json:"link_kinds,omitempty" jsonschema:"Optional subset of link kinds to traverse: 'transit' (VP Model Transitor) and/or 'trace' (UML trace relationship). Defaults to both."`
+	LinkKinds []string `json:"link_kinds,omitempty" jsonschema:"Optional subset of link kinds to traverse: 'transit' (VP Model Transitor), 'trace' (UML <<trace>> and RQTrace relationships), and/or 'requirement' (RequirementDerive, RQRefine, Satisfy, Verify, SysMLCopy, and TestCase.getModel links). Defaults to all three."`
 	MaxNodes  int      `json:"max_nodes,omitempty" jsonschema:"Hard cap on total returned nodes (1-1000, default: 200)."`
 }
 
@@ -443,7 +472,7 @@ func New(client *vpclient.Client, version string, opts ...Options) *mcp.Server {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vp_get_traceability",
-		Description: "Traverse upstream and/or downstream traceability links ('transit' via Visual Paradigm Model Transitor and UML 'trace' relationships) from a root model element up to max_depth hops with cycle protection. Returns a flat graph of nodes and links.",
+		Description: "Traverse upstream and/or downstream traceability links ('transit' via Visual Paradigm Model Transitor, 'trace' via UML <<trace>> / RQTrace relationships, and 'requirement' via RequirementDerive, RQRefine, Satisfy, Verify, SysMLCopy, and TestCase.getModel links) from a root model element up to max_depth hops with cycle protection. Returns a flat graph of nodes and links.",
 		Annotations: readOnly,
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in GetTraceabilityInput) (*mcp.CallToolResult, *vpclient.TraceabilityGraph, error) {
 		res, err := client.GetTraceability(ctx, in.ElementID, vpclient.GetTraceabilityOptions{
@@ -472,7 +501,7 @@ func New(client *vpclient.Client, version string, opts ...Options) *mcp.Server {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vp_get_active_diagram",
-		Description: "Read the semantic graph (nodes, containers via parentId, edges) of the currently open/active diagram in Visual Paradigm. Use this as the first step whenever the user asks about the current or open diagram. For InteractionDiagram, edges are sorted chronologically from top to bottom. For ActivityDiagram, nodes/edges include lightweight activity metadata (nodeKind, guard). For StateDiagram/StateMachineDiagram, nodes/edges include lightweight stateMachine metadata (entry, doActivity, exit, isComposite, pseudoStateKind, trigger, guard, effect, non-default kind). For ComponentDiagram, nodes/edges include lightweight component metadata (parentId, isService, isBehavior, isConjugated, typeName, multiplicity, indirectlyInstantiated, kind). For DeploymentDiagram, nodes/edges include lightweight deployment metadata (parentId, fileName, deploymentLocation, executionLocation, isActive, isManifestation). For BPMN 2.0 BusinessProcessDiagram, nodes and edges include lightweight bpmn metadata. Keep include_bounds and include_docs false (default) to save context, and call vp_get_element only for specific elements of interest.",
+		Description: "Read the semantic graph (nodes, containers via parentId, edges) of the currently open/active diagram in Visual Paradigm. Use this as the first step whenever the user asks about the current or open diagram. For InteractionDiagram, edges are sorted chronologically from top to bottom. For ActivityDiagram, nodes/edges include lightweight activity metadata (nodeKind, guard). For StateDiagram/StateMachineDiagram, nodes/edges include lightweight stateMachine metadata (entry, doActivity, exit, isComposite, pseudoStateKind, trigger, guard, effect, non-default kind). For ComponentDiagram, nodes/edges include lightweight component metadata (parentId, isService, isBehavior, isConjugated, typeName, multiplicity, indirectlyInstantiated, kind). For DeploymentDiagram, nodes/edges include lightweight deployment metadata (parentId, fileName, deploymentLocation, executionLocation, isActive, isManifestation). For RequirementDiagram, nodes include lightweight requirement/testCase metadata (parentId, requirementId, text, kind, verifyMethod, risk, modelId, stepCount). For BPMN 2.0 BusinessProcessDiagram, nodes and edges include lightweight bpmn metadata. Keep include_bounds and include_docs false (default) to save context, and call vp_get_element only for specific elements of interest.",
 		Annotations: readOnly,
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in GetActiveDiagramInput) (*mcp.CallToolResult, *vpclient.DiagramGraph, error) {
 		graph, err := client.GetActiveDiagram(ctx, in.IncludeBounds, in.IncludeDocs)
@@ -484,7 +513,7 @@ func New(client *vpclient.Client, version string, opts ...Options) *mcp.Server {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vp_get_diagram",
-		Description: "Read the semantic graph (nodes, containers via parentId, edges) of a Visual Paradigm diagram. For InteractionDiagram, edges are sorted chronologically from top to bottom. For ActivityDiagram, nodes/edges include lightweight activity metadata (nodeKind, guard). For StateDiagram/StateMachineDiagram, nodes/edges include lightweight stateMachine metadata (entry, doActivity, exit, isComposite, pseudoStateKind, trigger, guard, effect, non-default kind). For ComponentDiagram, nodes/edges include lightweight component metadata (parentId, isService, isBehavior, isConjugated, typeName, multiplicity, indirectlyInstantiated, kind). For DeploymentDiagram, nodes/edges include lightweight deployment metadata (parentId, fileName, deploymentLocation, executionLocation, isActive, isManifestation). For BPMN 2.0 BusinessProcessDiagram, nodes and edges include lightweight bpmn metadata. Keep include_bounds and include_docs false (default) to save context, and call vp_get_element only for specific elements of interest.",
+		Description: "Read the semantic graph (nodes, containers via parentId, edges) of a Visual Paradigm diagram. For InteractionDiagram, edges are sorted chronologically from top to bottom. For ActivityDiagram, nodes/edges include lightweight activity metadata (nodeKind, guard). For StateDiagram/StateMachineDiagram, nodes/edges include lightweight stateMachine metadata (entry, doActivity, exit, isComposite, pseudoStateKind, trigger, guard, effect, non-default kind). For ComponentDiagram, nodes/edges include lightweight component metadata (parentId, isService, isBehavior, isConjugated, typeName, multiplicity, indirectlyInstantiated, kind). For DeploymentDiagram, nodes/edges include lightweight deployment metadata (parentId, fileName, deploymentLocation, executionLocation, isActive, isManifestation). For RequirementDiagram, nodes include lightweight requirement/testCase metadata (parentId, requirementId, text, kind, verifyMethod, risk, modelId, stepCount). For BPMN 2.0 BusinessProcessDiagram, nodes and edges include lightweight bpmn metadata. Keep include_bounds and include_docs false (default) to save context, and call vp_get_element only for specific elements of interest.",
 		Annotations: readOnly,
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in GetDiagramInput) (*mcp.CallToolResult, *vpclient.DiagramGraph, error) {
 		graph, err := client.GetDiagram(ctx, in.DiagramID, vpclient.GetDiagramOptions{
@@ -499,7 +528,7 @@ func New(client *vpclient.Client, version string, opts ...Options) *mcp.Server {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vp_get_element",
-		Description: "Read full details (name, modelType, parentId, childIds, stereotypes, cleaned documentation, semantic operation/attribute/message/Activity/StateMachine/Component/Deployment/BPMN 2.0 details, optional 1-hop traceability summary when direct transit/trace links exist, and by default resolved children summaries, model-level relationships, where-used diagrams, attached sub-diagrams, tagged values, and use case scenarios/flows) of a single Visual Paradigm model element by ID. Use for impact analysis (where an element is used across diagrams and what it connects to in the model) and for drilling down into sub-diagrams.",
+		Description: "Read full details (name, modelType, parentId, childIds, stereotypes, cleaned documentation, semantic operation/attribute/message/Requirement/TestCase/Activity/StateMachine/Component/Deployment/BPMN 2.0 details, optional 1-hop traceability summary when direct transit/trace/requirement links exist, and by default resolved children summaries, model-level relationships, where-used diagrams, attached sub-diagrams, tagged values, and use case scenarios/flows) of a single Visual Paradigm model element by ID. Use for impact analysis (where an element is used across diagrams and what it connects to in the model) and for drilling down into sub-diagrams.",
 		Annotations: readOnly,
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in GetElementInput) (*mcp.CallToolResult, any, error) {
 		opts := vpclient.GetElementOptions{
@@ -625,13 +654,17 @@ func New(client *vpclient.Client, version string, opts ...Options) *mcp.Server {
 func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vp_update_element",
-		Description: "Update an existing Visual Paradigm model element's name, documentation (pass empty string to clear), stereotypes (add/remove), tagged values (set/remove), UML Attribute/Operation properties, InteractionLifeLine base_classifier_id (pass \"\" to detach), Component/Port properties (component sub-object: type_id/type, is_service, is_behavior, is_conjugated, multiplicity, visibility for Port; indirectly_instantiated for Component; pass \"\" to clear Port type), Deployment properties (deployment sub-object: is_active for Node; file_name for Artifact; file_name/deployment_location/execution_location for DeploymentSpecification), Activity flow/partition properties (activity sub-object: guard, represents_id; pass \"\" to clear without orphans), State Machine State/Transition properties (state_machine sub-object: entry/do_activity/exit for State, trigger/guard/effect/kind for Transition; pass \"\" to clear without orphans), or BPMN 2.0 Task/SubProcess/Event/Gateway/SequenceFlow/MessageFlow properties (bpmn sub-object). Pool black_box and SubProcess collapsed are diagram view properties configured via vp_add_node_to_diagram / vp_update_diagram_element.",
+		Description: "Update an existing Visual Paradigm model element's name, documentation (pass empty string to clear), stereotypes (add/remove), tagged values (set/remove), UML Attribute/Operation properties, InteractionLifeLine base_classifier_id (pass \"\" to detach), Requirement properties (requirement sub-object: requirement_id, text, source, kind, verify_method, risk; pass \"\" to clear), TestCase properties (test_case sub-object: ordered recursive steps; omit steps to preserve, pass [] to clear all steps cleanly; connect TestCase -> Requirement via Verify relationship), Component/Port properties (component sub-object: type_id/type, is_service, is_behavior, is_conjugated, multiplicity, visibility for Port; indirectly_instantiated for Component; pass \"\" to clear Port type), Deployment properties (deployment sub-object: is_active for Node; file_name for Artifact; file_name/deployment_location/execution_location for DeploymentSpecification), Activity flow/partition properties (activity sub-object: guard, represents_id; pass \"\" to clear without orphans), State Machine State/Transition properties (state_machine sub-object: entry/do_activity/exit for State, trigger/guard/effect/kind for Transition; pass \"\" to clear without orphans), or BPMN 2.0 Task/SubProcess/Event/Gateway/SequenceFlow/MessageFlow properties (bpmn sub-object). Pool black_box and SubProcess collapsed are diagram view properties configured via vp_add_node_to_diagram / vp_update_diagram_element.",
 		Annotations: &mcp.ToolAnnotations{
 			ReadOnlyHint:    false,
 			DestructiveHint: boolPtr(false),
 			IdempotentHint:  true,
 		},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in UpdateElementInput) (*mcp.CallToolResult, any, error) {
+		tcSpec, err := toTestCaseSpec(in.TestCase)
+		if err != nil {
+			return nil, nil, err
+		}
 		elem, err := client.UpdateElement(ctx, in.ElementID, vpclient.UpdateElementRequest{
 			Name:               in.Name,
 			Documentation:      in.Documentation,
@@ -647,6 +680,8 @@ func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 			StateMachine:       toStateMachineSpec(in.StateMachine),
 			Component:          toComponentSpec(in.Component),
 			Deployment:         toDeploymentSpec(in.Deployment),
+			Requirement:        toRequirementSpec(in.Requirement),
+			TestCase:           tcSpec,
 		})
 		if err != nil {
 			return nil, nil, err
@@ -656,13 +691,17 @@ func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vp_create_element",
-		Description: "Create a new model element in the active Visual Paradigm project. Supported UML types: Package, Class, Interface, Actor, UseCase, Component (supports component.indirectly_instantiated), Port (supports component type_id/type, is_service, is_behavior, is_conjugated, multiplicity, visibility), Node (supports deployment.is_active; model devices/execution environments via stereotypes [\"device\"] or [\"executionEnvironment\"]), Artifact (supports deployment.file_name), DeploymentSpecification (supports deployment file_name, deployment_location, execution_location), Attribute, Operation, InteractionLifeLine, NOTE. Supported Activity types: Action (ActivityAction), InitialNode, ActivityFinalNode, FlowFinalNode, DecisionNode, MergeNode, ForkNode, JoinNode, ActivityPartition, ObjectNode. Supported State Machine types: State (State2; supports state_machine entry/do_activity/exit), Region, InitialPseudoState, FinalState (FinalState2), ChoicePseudoState, JunctionPseudoState, ShallowHistoryPseudoState, DeepHistoryPseudoState, TerminatePseudoState, ForkPseudoState, JoinPseudoState. Supported BPMN 2.0 types: BPPool (Pool), BPLane (Lane), BPTask (Task), BPSubProcess (SubProcess), BPStartEvent, BPIntermediateEvent, BPEndEvent, BPGateway.",
+		Description: "Create a new model element in the active Visual Paradigm project. Supported UML types: Package, Class, Interface, Actor, UseCase, Component (supports component.indirectly_instantiated), Port (supports component type_id/type, is_service, is_behavior, is_conjugated, multiplicity, visibility), Node (supports deployment.is_active; model devices/execution environments via stereotypes [\"device\"] or [\"executionEnvironment\"]), Artifact (supports deployment.file_name), DeploymentSpecification (supports deployment file_name, deployment_location, execution_location), Attribute, Operation, InteractionLifeLine, NOTE. Supported Requirements & Testing types: Requirement (supports requirement payload and parent_id nesting under Requirement or Package/Model; use RQRefine for UseCase -> Requirement), TestCase (supports test_case.steps recursive step tree; TestCaseStep is managed via test_case.steps; connect TestCase -> Requirement via Verify relationship). Supported Activity types: Action (ActivityAction), InitialNode, ActivityFinalNode, FlowFinalNode, DecisionNode, MergeNode, ForkNode, JoinNode, ActivityPartition, ObjectNode. Supported State Machine types: State (State2; supports state_machine entry/do_activity/exit), Region, InitialPseudoState, FinalState (FinalState2), ChoicePseudoState, JunctionPseudoState, ShallowHistoryPseudoState, DeepHistoryPseudoState, TerminatePseudoState, ForkPseudoState, JoinPseudoState. Supported BPMN 2.0 types: BPPool (Pool), BPLane (Lane), BPTask (Task), BPSubProcess (SubProcess), BPStartEvent, BPIntermediateEvent, BPEndEvent, BPGateway.",
 		Annotations: &mcp.ToolAnnotations{
 			ReadOnlyHint:    false,
 			DestructiveHint: boolPtr(false),
 			IdempotentHint:  false,
 		},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in CreateElementInput) (*mcp.CallToolResult, any, error) {
+		tcSpec, err := toTestCaseSpec(in.TestCase)
+		if err != nil {
+			return nil, nil, err
+		}
 		elem, err := client.CreateElement(ctx, vpclient.CreateElementRequest{
 			ModelType:        in.ModelType,
 			Name:             in.Name,
@@ -677,6 +716,8 @@ func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 			StateMachine:     toStateMachineSpec(in.StateMachine),
 			Component:        toComponentSpec(in.Component),
 			Deployment:       toDeploymentSpec(in.Deployment),
+			Requirement:      toRequirementSpec(in.Requirement),
+			TestCase:         tcSpec,
 		})
 		if err != nil {
 			return nil, nil, err
@@ -711,7 +752,7 @@ func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vp_create_relationship",
-		Description: "Create a model relationship between two elements (and optionally draw a connector on a diagram). Supported UML relationship_type values: Association (also used for Deployment communication paths between Nodes), Dependency, Generalization, Realization (provided interface on Component diagrams), Usage (required interface on Component diagrams), Connector (connects Port/Component/Interface endpoints; no kind property in VP 18.1), Deployment (Node -> Artifact; VP 18.1 requires Node as from_id and Artifact as to_id), Manifestation (creates IDependency with stereotype \"manifest\", typically Artifact -> Component), Message (with message_kind, operation_id, guard), ControlFlow (with guard or activity.guard), ObjectFlow (with guard or activity.guard), Transition (alias Transition2; with state_machine trigger/guard/effect/kind or guard). Supported BPMN 2.0 relationship_type values: BPSequenceFlow (alias SequenceFlow) and BPMessageFlow (alias MessageFlow).",
+		Description: "Create a model relationship between two elements (and optionally draw a connector on a diagram). Supported UML relationship_type values: Association (also used for Deployment communication paths between Nodes), Dependency, Generalization, Realization (provided interface on Component diagrams), Usage (required interface on Component diagrams), Connector (connects Port/Component/Interface endpoints; no kind property in VP 18.1), Deployment (Node -> Artifact; VP 18.1 requires Node as from_id and Artifact as to_id), Manifestation (creates IDependency with stereotype \"manifest\", typically Artifact -> Component), Message (with message_kind, operation_id, guard), ControlFlow (with guard or activity.guard), ObjectFlow (with guard or activity.guard), Transition (alias Transition2; with state_machine trigger/guard/effect/kind or guard). Supported Requirements relationship_type values (verified VP 18.1 endpoint directions): RequirementDerive (Requirement -> Requirement), RQRefine (UseCase -> Requirement), RQTrace (Class -> Requirement; reversed Requirement -> Class fails with 409 Conflict), Satisfy (Component -> Requirement), Verify (TestCase -> Requirement), SysMLCopy (Requirement -> Requirement). Model nested requirement containment via parent_id on Requirement, not as a relationship. Supported BPMN 2.0 relationship_type values: BPSequenceFlow (alias SequenceFlow) and BPMessageFlow (alias MessageFlow).",
 		Annotations: &mcp.ToolAnnotations{
 			ReadOnlyHint:    false,
 			DestructiveHint: boolPtr(false),
@@ -1086,6 +1127,117 @@ func toDeploymentSpec(in *DeploymentInput) *vpclient.DeploymentSpec {
 		DeploymentLocation: in.DeploymentLocation,
 		ExecutionLocation:  in.ExecutionLocation,
 	}
+}
+
+func toRequirementSpec(in *RequirementInput) *vpclient.RequirementSpec {
+	if in == nil {
+		return nil
+	}
+	return &vpclient.RequirementSpec{
+		RequirementID: in.RequirementID,
+		Text:          in.Text,
+		Source:        in.Source,
+		Kind:          in.Kind,
+		VerifyMethod:  in.VerifyMethod,
+		Risk:          in.Risk,
+	}
+}
+
+func toTestCaseSpec(in *TestCaseInput) (*vpclient.TestCaseSpec, error) {
+	if in == nil {
+		return nil, nil
+	}
+	spec := &vpclient.TestCaseSpec{}
+	if in.Steps != nil {
+		steps, err := toTestCaseStepSpecs(*in.Steps)
+		if err != nil {
+			return nil, err
+		}
+		spec.Steps = &steps
+	}
+	return spec, nil
+}
+
+func toTestCaseStepSpecs(in []TestCaseStepInput) ([]vpclient.TestCaseStepSpec, error) {
+	out := make([]vpclient.TestCaseStepSpec, len(in))
+	for i, s := range in {
+		subSteps, err := toNestedTestCaseStepSpecs(s.Steps, 2)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = vpclient.TestCaseStepSpec{
+			Name:            s.Name,
+			Procedure:       s.Procedure,
+			ExpectedResults: s.ExpectedResults,
+			Steps:           subSteps,
+		}
+	}
+	return out, nil
+}
+
+func toNestedTestCaseStepSpecs(in []map[string]any, depth int) ([]vpclient.TestCaseStepSpec, error) {
+	if len(in) == 0 {
+		return nil, nil
+	}
+	if depth > 10 {
+		return nil, fmt.Errorf("test_case.steps exceeds maximum nesting depth of 10")
+	}
+	out := make([]vpclient.TestCaseStepSpec, len(in))
+	for i, m := range in {
+		if m == nil {
+			return nil, fmt.Errorf("test_case.steps nested item %d must be an object", i)
+		}
+		name, err := optionalStringFromMap(m, "name")
+		if err != nil {
+			return nil, err
+		}
+		procedure, err := optionalStringFromMap(m, "procedure")
+		if err != nil {
+			return nil, err
+		}
+		expectedResults, err := optionalStringFromMap(m, "expected_results")
+		if err != nil {
+			return nil, err
+		}
+		var subSteps []vpclient.TestCaseStepSpec
+		if rawSub, ok := m["steps"]; ok && rawSub != nil {
+			rawSlice, ok := rawSub.([]any)
+			if !ok {
+				return nil, fmt.Errorf("test_case.steps[].steps must be an array")
+			}
+			subMaps := make([]map[string]any, len(rawSlice))
+			for j, item := range rawSlice {
+				subMap, ok := item.(map[string]any)
+				if !ok {
+					return nil, fmt.Errorf("test_case.steps[].steps[%d] must be an object", j)
+				}
+				subMaps[j] = subMap
+			}
+			subSteps, err = toNestedTestCaseStepSpecs(subMaps, depth+1)
+			if err != nil {
+				return nil, err
+			}
+		}
+		out[i] = vpclient.TestCaseStepSpec{
+			Name:            name,
+			Procedure:       procedure,
+			ExpectedResults: expectedResults,
+			Steps:           subSteps,
+		}
+	}
+	return out, nil
+}
+
+func optionalStringFromMap(m map[string]any, key string) (*string, error) {
+	raw, ok := m[key]
+	if !ok || raw == nil {
+		return nil, nil
+	}
+	str, ok := raw.(string)
+	if !ok {
+		return nil, fmt.Errorf("test_case.steps[].%s must be a string", key)
+	}
+	return &str, nil
 }
 
 func toCombinedFragmentOperandSpecs(in []CombinedFragmentOperandInput) []vpclient.CombinedFragmentOperandSpec {

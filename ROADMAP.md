@@ -124,8 +124,8 @@ This document outlines the planned evolution of `vp-mcp-bridge` after the initia
 ### Package 3: Requirements & Test Cases
 - **Goal & Outcome:** Extend end-to-end modeling and traceability from business requirements down to architecture, processes, and verification test cases.
 - **Scope & Deliverables:**
-  - [ ] Read/write support for `Requirement`, `RequirementDerive`, and `TestCase` (`IRequirement`, `IRequirementDerive`, `ITestCase`).
-  - [ ] Integration with existing traceability traversal and linking (`vp_get_traceability`, `vp_create_traceability_link`, `vp_delete_traceability_link`) and headless E2E verification.
+  - [x] Read/write support for `Requirement`, `RequirementDerive`, and `TestCase` (`IRequirement`, `IRequirementDerive`, `ITestCase`).
+  - [x] Integration with existing traceability traversal and linking (`vp_get_traceability`, `vp_create_traceability_link`, `vp_delete_traceability_link`) and headless E2E verification.
 
 ### Package 4: Built-In Deterministic UML & BPMN 2.0 Linter (Core + MCP)
 - **Goal & Outcome:** Offload mechanical notation checks from LLMs to a fast, deterministic, domain-pure rule engine inside the plugin that reports structural/notation violations alongside clear explanations of *why* each rule exists (without risky auto-rewrites).
