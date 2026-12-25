@@ -107,10 +107,11 @@ class PluginXmlManifestTest {
   @Test
   void activeDiagramActionUpdateShouldNotThrowWhenApplicationManagerUnavailable() {
     LintActiveDiagramAction controller = new LintActiveDiagramAction();
-    AtomicBoolean enabled = new AtomicBoolean(false);
+    AtomicBoolean enabled = new AtomicBoolean(true);
     VPAction action = stubVpAction(enabled);
 
     assertThatCode(() -> controller.update(action)).doesNotThrowAnyException();
+    assertThat(enabled.get()).isFalse();
   }
 
   private static Object assertPublicNoArgConstructorAndType(
