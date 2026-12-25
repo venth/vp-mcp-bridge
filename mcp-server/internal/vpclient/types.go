@@ -81,36 +81,88 @@ type BpmnDetails struct {
 	MessageName         string `json:"messageName,omitempty"`
 }
 
+// ActivityNodeSummary mirrors io.github.venth.vpmcp.domain.ActivityNodeSummaryDto.
+type ActivityNodeSummary struct {
+	NodeKind string `json:"nodeKind,omitempty"`
+}
+
+// ActivityEdgeSummary mirrors io.github.venth.vpmcp.domain.ActivityEdgeSummaryDto.
+type ActivityEdgeSummary struct {
+	Guard string `json:"guard,omitempty"`
+}
+
+// ActivityDetails mirrors io.github.venth.vpmcp.domain.ActivityDetailsDto.
+type ActivityDetails struct {
+	PartitionID         string   `json:"partitionId,omitempty"`
+	RepresentsID        string   `json:"representsId,omitempty"`
+	ContainedElementIDs []string `json:"containedElementIds,omitempty"`
+	Guard               string   `json:"guard,omitempty"`
+}
+
+// StateMachineNodeSummary mirrors io.github.venth.vpmcp.domain.StateMachineNodeSummaryDto.
+type StateMachineNodeSummary struct {
+	Entry           string `json:"entry,omitempty"`
+	DoActivity      string `json:"doActivity,omitempty"`
+	Exit            string `json:"exit,omitempty"`
+	IsComposite     *bool  `json:"isComposite,omitempty"`
+	PseudoStateKind string `json:"pseudoStateKind,omitempty"`
+}
+
+// StateMachineEdgeSummary mirrors io.github.venth.vpmcp.domain.StateMachineEdgeSummaryDto.
+type StateMachineEdgeSummary struct {
+	Trigger string `json:"trigger,omitempty"`
+	Guard   string `json:"guard,omitempty"`
+	Effect  string `json:"effect,omitempty"`
+	Kind    string `json:"kind,omitempty"`
+}
+
+// StateMachineDetails mirrors io.github.venth.vpmcp.domain.StateMachineDetailsDto.
+type StateMachineDetails struct {
+	Entry           string `json:"entry,omitempty"`
+	DoActivity      string `json:"doActivity,omitempty"`
+	Exit            string `json:"exit,omitempty"`
+	PseudoStateKind string `json:"pseudoStateKind,omitempty"`
+	IsComposite     *bool  `json:"isComposite,omitempty"`
+	Trigger         string `json:"trigger,omitempty"`
+	Guard           string `json:"guard,omitempty"`
+	Effect          string `json:"effect,omitempty"`
+	Kind            string `json:"kind,omitempty"`
+}
+
 // Node mirrors io.github.venth.vpmcp.domain.NodeDto.
 type Node struct {
-	ID             string           `json:"id"`
-	ModelElementID string           `json:"modelElementId"`
-	Name           string           `json:"name"`
-	ShapeType      string           `json:"shapeType"`
-	ModelType      string           `json:"modelType"`
-	ParentID       string           `json:"parentId"`
-	Stereotypes    []string         `json:"stereotypes"`
-	Documentation  *string          `json:"documentation,omitempty"`
-	Bounds         *Bounds          `json:"bounds,omitempty"`
-	Operator       *string          `json:"operator,omitempty"`
-	Guard          *string          `json:"guard,omitempty"`
-	ClassifierID   string           `json:"classifierId,omitempty"`
-	SubDiagramIDs  []string         `json:"subDiagramIds,omitempty"`
-	Bpmn           *BpmnNodeSummary `json:"bpmn,omitempty"`
+	ID             string                   `json:"id"`
+	ModelElementID string                   `json:"modelElementId"`
+	Name           string                   `json:"name"`
+	ShapeType      string                   `json:"shapeType"`
+	ModelType      string                   `json:"modelType"`
+	ParentID       string                   `json:"parentId"`
+	Stereotypes    []string                 `json:"stereotypes"`
+	Documentation  *string                  `json:"documentation,omitempty"`
+	Bounds         *Bounds                  `json:"bounds,omitempty"`
+	Operator       *string                  `json:"operator,omitempty"`
+	Guard          *string                  `json:"guard,omitempty"`
+	ClassifierID   string                   `json:"classifierId,omitempty"`
+	SubDiagramIDs  []string                 `json:"subDiagramIds,omitempty"`
+	Bpmn           *BpmnNodeSummary         `json:"bpmn,omitempty"`
+	Activity       *ActivityNodeSummary     `json:"activity,omitempty"`
+	StateMachine   *StateMachineNodeSummary `json:"stateMachine,omitempty"`
 }
 
 // Edge mirrors io.github.venth.vpmcp.domain.EdgeDto.
 type Edge struct {
-	ID             string           `json:"id"`
-	ModelElementID string           `json:"modelElementId"`
-	Name           string           `json:"name"`
-	ShapeType      string           `json:"shapeType"`
-	ModelType      string           `json:"modelType"`
-	SourceID       string           `json:"sourceId"`
-	TargetID       string           `json:"targetId"`
-	Documentation  *string          `json:"documentation,omitempty"`
-	Message        *MessageDetails  `json:"message,omitempty"`
-	Bpmn           *BpmnEdgeSummary `json:"bpmn,omitempty"`
+	ID             string                   `json:"id"`
+	ModelElementID string                   `json:"modelElementId"`
+	Name           string                   `json:"name"`
+	ShapeType      string                   `json:"shapeType"`
+	ModelType      string                   `json:"modelType"`
+	SourceID       string                   `json:"sourceId"`
+	TargetID       string                   `json:"targetId"`
+	Documentation  *string                  `json:"documentation,omitempty"`
+	Message        *MessageDetails          `json:"message,omitempty"`
+	Bpmn           *BpmnEdgeSummary         `json:"bpmn,omitempty"`
+	Activity       *ActivityEdgeSummary     `json:"activity,omitempty"`
+	StateMachine   *StateMachineEdgeSummary `json:"stateMachine,omitempty"`
 }
 
 // DiagramGraph mirrors io.github.venth.vpmcp.domain.DiagramGraph.
@@ -340,6 +392,8 @@ type ElementDetails struct {
 	CombinedFragment       *CombinedFragmentDetails `json:"combinedFragment,omitempty"`
 	Bpmn                   *BpmnDetails             `json:"bpmn,omitempty"`
 	Traceability           *ElementTraceability     `json:"traceability,omitempty"`
+	Activity               *ActivityDetails         `json:"activity,omitempty"`
+	StateMachine           *StateMachineDetails     `json:"stateMachine,omitempty"`
 }
 
 // GetDiagramOptions controls optional payload fields returned by GET /diagrams/{id}.
@@ -419,6 +473,23 @@ type BpmnSpec struct {
 	MessageName         *string `json:"messageName,omitempty"`
 }
 
+// ActivitySpec is the JSON specification for UML Activity flow/partition properties.
+type ActivitySpec struct {
+	Guard        *string `json:"guard,omitempty"`
+	RepresentsID *string `json:"representsId,omitempty"`
+}
+
+// StateMachineSpec is the JSON specification for UML State and Transition properties.
+type StateMachineSpec struct {
+	Entry      *string `json:"entry,omitempty"`
+	DoActivity *string `json:"doActivity,omitempty"`
+	Exit       *string `json:"exit,omitempty"`
+	Trigger    *string `json:"trigger,omitempty"`
+	Guard      *string `json:"guard,omitempty"`
+	Effect     *string `json:"effect,omitempty"`
+	Kind       *string `json:"kind,omitempty"`
+}
+
 // UpdateElementRequest is the JSON request body for PATCH /elements/{id}.
 type UpdateElementRequest struct {
 	Name               *string           `json:"name,omitempty"`
@@ -431,19 +502,23 @@ type UpdateElementRequest struct {
 	Operation          *OperationSpec    `json:"operation,omitempty"`
 	BaseClassifierID   *string           `json:"baseClassifierId,omitempty"`
 	Bpmn               *BpmnSpec         `json:"bpmn,omitempty"`
+	Activity           *ActivitySpec     `json:"activity,omitempty"`
+	StateMachine       *StateMachineSpec `json:"stateMachine,omitempty"`
 }
 
 // CreateElementRequest is the JSON request body for POST /elements.
 type CreateElementRequest struct {
-	ModelType        string         `json:"modelType"`
-	Name             string         `json:"name,omitempty"`
-	ParentID         string         `json:"parentId,omitempty"`
-	Documentation    string         `json:"documentation,omitempty"`
-	Stereotypes      []string       `json:"stereotypes,omitempty"`
-	Attribute        *AttributeSpec `json:"attribute,omitempty"`
-	Operation        *OperationSpec `json:"operation,omitempty"`
-	BaseClassifierID string         `json:"baseClassifierId,omitempty"`
-	Bpmn             *BpmnSpec      `json:"bpmn,omitempty"`
+	ModelType        string            `json:"modelType"`
+	Name             string            `json:"name,omitempty"`
+	ParentID         string            `json:"parentId,omitempty"`
+	Documentation    string            `json:"documentation,omitempty"`
+	Stereotypes      []string          `json:"stereotypes,omitempty"`
+	Attribute        *AttributeSpec    `json:"attribute,omitempty"`
+	Operation        *OperationSpec    `json:"operation,omitempty"`
+	BaseClassifierID string            `json:"baseClassifierId,omitempty"`
+	Bpmn             *BpmnSpec         `json:"bpmn,omitempty"`
+	Activity         *ActivitySpec     `json:"activity,omitempty"`
+	StateMachine     *StateMachineSpec `json:"stateMachine,omitempty"`
 }
 
 // AddDiagramNodeRequest is the JSON request body for POST /diagrams/{id}/nodes.
@@ -460,34 +535,38 @@ type AddDiagramNodeRequest struct {
 
 // CreateRelationshipRequest is the JSON request body for POST /relationships.
 type CreateRelationshipRequest struct {
-	RelationshipType string    `json:"relationshipType"`
-	FromID           string    `json:"fromId"`
-	ToID             string    `json:"toId"`
-	Name             string    `json:"name,omitempty"`
-	Documentation    string    `json:"documentation,omitempty"`
-	Stereotypes      []string  `json:"stereotypes,omitempty"`
-	DiagramID        string    `json:"diagramId,omitempty"`
-	FromShapeID      string    `json:"fromShapeId,omitempty"`
-	ToShapeID        string    `json:"toShapeId,omitempty"`
-	MessageKind      string    `json:"messageKind,omitempty"`
-	OperationID      string    `json:"operationId,omitempty"`
-	Guard            string    `json:"guard,omitempty"`
-	Bpmn             *BpmnSpec `json:"bpmn,omitempty"`
+	RelationshipType string            `json:"relationshipType"`
+	FromID           string            `json:"fromId"`
+	ToID             string            `json:"toId"`
+	Name             string            `json:"name,omitempty"`
+	Documentation    string            `json:"documentation,omitempty"`
+	Stereotypes      []string          `json:"stereotypes,omitempty"`
+	DiagramID        string            `json:"diagramId,omitempty"`
+	FromShapeID      string            `json:"fromShapeId,omitempty"`
+	ToShapeID        string            `json:"toShapeId,omitempty"`
+	MessageKind      string            `json:"messageKind,omitempty"`
+	OperationID      string            `json:"operationId,omitempty"`
+	Guard            string            `json:"guard,omitempty"`
+	Bpmn             *BpmnSpec         `json:"bpmn,omitempty"`
+	Activity         *ActivitySpec     `json:"activity,omitempty"`
+	StateMachine     *StateMachineSpec `json:"stateMachine,omitempty"`
 }
 
 // CreatedRelationship mirrors the JSON response for POST /relationships.
 type CreatedRelationship struct {
-	ID            string          `json:"id"`
-	ModelType     string          `json:"modelType"`
-	Name          string          `json:"name"`
-	FromID        string          `json:"fromId"`
-	ToID          string          `json:"toId"`
-	Stereotypes   []string        `json:"stereotypes"`
-	Documentation string          `json:"documentation,omitempty"`
-	DiagramID     string          `json:"diagramId,omitempty"`
-	ConnectorID   string          `json:"connectorId,omitempty"`
-	Message       *MessageDetails `json:"message,omitempty"`
-	Bpmn          *BpmnDetails    `json:"bpmn,omitempty"`
+	ID            string               `json:"id"`
+	ModelType     string               `json:"modelType"`
+	Name          string               `json:"name"`
+	FromID        string               `json:"fromId"`
+	ToID          string               `json:"toId"`
+	Stereotypes   []string             `json:"stereotypes"`
+	Documentation string               `json:"documentation,omitempty"`
+	DiagramID     string               `json:"diagramId,omitempty"`
+	ConnectorID   string               `json:"connectorId,omitempty"`
+	Message       *MessageDetails      `json:"message,omitempty"`
+	Bpmn          *BpmnDetails         `json:"bpmn,omitempty"`
+	Activity      *ActivityDetails     `json:"activity,omitempty"`
+	StateMachine  *StateMachineDetails `json:"stateMachine,omitempty"`
 }
 
 // CombinedFragmentOperandSpec defines an operand when creating a CombinedFragment.

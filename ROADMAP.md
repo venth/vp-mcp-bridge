@@ -110,10 +110,10 @@ This document outlines the planned evolution of `vp-mcp-bridge` after the initia
 ### Package 1: Behavioral Rich UML (Activity & State Machine Diagrams)
 - **Goal & Outcome:** Enable full read/write modeling for Activity and State Machine diagrams within the existing MCP tool surface (including swimlane partitions, composite states, internal behaviors, triggers/guards/effects, and atomic `vp_batch_mutate` support).
 - **Scope & Deliverables:**
-  - [ ] Diagram creation and read/write support for `ActivityDiagram` (`Action`, `InitialNode`, `ActivityFinalNode`, `FlowFinalNode`, `DecisionNode`, `MergeNode`, `ForkNode`, `JoinNode`, `ActivityPartition`, `ObjectNode`, `ControlFlow`, `ObjectFlow`).
-  - [ ] Diagram creation and read/write support for `StateMachineDiagram` (`State` with `entry`/`do_activity`/`exit` and composite nesting, pseudo-states, `FinalState`, `Transition` with `trigger`/`guard`/`effect`, and `Region` where required by VP 18.1).
-  - [ ] Context-scoped read projections (`activity` / `stateMachine`) with zero noise on other diagram types, plus `vp_batch_mutate` validation, `dry_run`, `$ref`, and orphan-free rollback.
-  - [ ] Headless E2E verification (`mcp-server/e2e/activity_state_e2e_test.go`) covering round-trips, orphan-free behavior/guard updates, batch rollback, and `--read-only` mode.
+  - [x] Diagram creation and read/write support for `ActivityDiagram` (`Action`, `InitialNode`, `ActivityFinalNode`, `FlowFinalNode`, `DecisionNode`, `MergeNode`, `ForkNode`, `JoinNode`, `ActivityPartition`, `ObjectNode`, `ControlFlow`, `ObjectFlow`).
+  - [x] Diagram creation and read/write support for `StateMachineDiagram` (`State` with `entry`/`do_activity`/`exit` and composite nesting, pseudo-states, `FinalState`, `Transition` with `trigger`/`guard`/`effect`, and `Region` where required by VP 18.1).
+  - [x] Context-scoped read projections (`activity` / `stateMachine`) with zero noise on other diagram types, plus `vp_batch_mutate` validation, `dry_run`, `$ref`, and orphan-free rollback.
+  - [x] Headless E2E verification (`mcp-server/e2e/activity_state_e2e_test.go`) covering round-trips, orphan-free behavior/guard updates, batch rollback, and `--read-only` mode.
 
 ### Package 2: Structural Rich UML (Component & Deployment Diagrams)
 - **Goal & Outcome:** Complete core UML structural modeling with components, ports, provided/required interfaces, deployment nodes, artifacts, and deployment/manifestation links.

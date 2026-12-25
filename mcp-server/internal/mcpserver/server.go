@@ -125,32 +125,53 @@ type BpmnInput struct {
 	MessageName         *string `json:"message_name,omitempty" jsonschema:"Optional BPMN 2.0 MessageFlow message name backed by IBPMessage (valid only for BPMessageFlow/MessageFlow). Pass empty string \"\" on update to detach and delete the attached IBPMessage."`
 }
 
+// ActivityInput defines UML Activity Diagram flow and partition properties for vp_create_element, vp_create_relationship, and vp_update_element.
+type ActivityInput struct {
+	Guard        *string `json:"guard,omitempty" jsonschema:"Optional guard expression for ControlFlow or ObjectFlow. Pass empty string \"\" on update to clear (and delete the underlying IGuard for ObjectFlow without orphans)."`
+	RepresentsID *string `json:"represents_id,omitempty" jsonschema:"Optional model element ID represented by an ActivityPartition. Pass empty string \"\" on update to clear."`
+}
+
+// StateMachineInput defines UML State Machine properties for State (entry, do_activity, exit) and Transition (trigger, guard, effect, kind).
+type StateMachineInput struct {
+	Entry      *string `json:"entry,omitempty" jsonschema:"Optional State entry behavior text backed by IActivity (valid only for State/State2). Pass empty string \"\" on update to clear and delete the underlying IActivity without orphans."`
+	DoActivity *string `json:"do_activity,omitempty" jsonschema:"Optional State doActivity behavior text backed by IActivity (valid only for State/State2). Pass empty string \"\" on update to clear and delete the underlying IActivity without orphans."`
+	Exit       *string `json:"exit,omitempty" jsonschema:"Optional State exit behavior text backed by IActivity (valid only for State/State2). Pass empty string \"\" on update to clear and delete the underlying IActivity without orphans."`
+	Trigger    *string `json:"trigger,omitempty" jsonschema:"Optional Transition trigger event text backed by ITrigger (valid only for Transition/Transition2). Pass empty string \"\" on update to clear and delete the underlying ITrigger without orphans."`
+	Guard      *string `json:"guard,omitempty" jsonschema:"Optional Transition guard condition backed by IConstraintElement (valid only for Transition/Transition2). Pass empty string \"\" on update to clear and delete the underlying IConstraintElement without orphans."`
+	Effect     *string `json:"effect,omitempty" jsonschema:"Optional Transition effect behavior text backed by IActivity (valid only for Transition/Transition2). Pass empty string \"\" on update to clear and delete the underlying IActivity without orphans."`
+	Kind       *string `json:"kind,omitempty" jsonschema:"Optional Transition kind (valid only for Transition/Transition2): external (default), internal, or local."`
+}
+
 // UpdateElementInput defines the parameters for the vp_update_element tool.
 type UpdateElementInput struct {
-	ElementID          string            `json:"element_id" jsonschema:"ID of the model element to update."`
-	Name               *string           `json:"name,omitempty" jsonschema:"Optional new name for the element."`
-	Documentation      *string           `json:"documentation,omitempty" jsonschema:"Optional new documentation text. Pass an empty string to clear documentation."`
-	AddStereotypes     []string          `json:"add_stereotypes,omitempty" jsonschema:"Optional list of stereotypes to add to the element."`
-	RemoveStereotypes  []string          `json:"remove_stereotypes,omitempty" jsonschema:"Optional list of stereotypes to remove from the element."`
-	SetTaggedValues    map[string]string `json:"set_tagged_values,omitempty" jsonschema:"Optional map of tagged value names to string values to create or update."`
-	RemoveTaggedValues []string          `json:"remove_tagged_values,omitempty" jsonschema:"Optional list of tagged value names to remove."`
-	Attribute          *AttributeInput   `json:"attribute,omitempty" jsonschema:"Optional UML Attribute properties to update (valid only when target element is an Attribute)."`
-	Operation          *OperationInput   `json:"operation,omitempty" jsonschema:"Optional UML Operation properties to update (valid only when target element is an Operation)."`
-	BaseClassifierID   *string           `json:"base_classifier_id,omitempty" jsonschema:"Optional classifier model element ID to bind to an InteractionLifeLine. Omit to leave unchanged, or pass empty string \"\" to detach the base classifier."`
-	Bpmn               *BpmnInput        `json:"bpmn,omitempty" jsonschema:"Optional BPMN 2.0 properties to partially update (valid for BPTask, BPSubProcess, BPStartEvent, BPIntermediateEvent, BPEndEvent, BPGateway, BPSequenceFlow, and BPMessageFlow; omitted fields stay unchanged, \"none\" or false clears markers, attached_to_id=\"\" detaches a Boundary Event, condition_expression=\"\" clears flow condition, message_name=\"\" detaches and deletes the attached IBPMessage). Pool black_box and SubProcess collapsed are diagram view properties configured via vp_add_node_to_diagram / vp_update_diagram_element."`
+	ElementID          string             `json:"element_id" jsonschema:"ID of the model element to update."`
+	Name               *string            `json:"name,omitempty" jsonschema:"Optional new name for the element."`
+	Documentation      *string            `json:"documentation,omitempty" jsonschema:"Optional new documentation text. Pass an empty string to clear documentation."`
+	AddStereotypes     []string           `json:"add_stereotypes,omitempty" jsonschema:"Optional list of stereotypes to add to the element."`
+	RemoveStereotypes  []string           `json:"remove_stereotypes,omitempty" jsonschema:"Optional list of stereotypes to remove from the element."`
+	SetTaggedValues    map[string]string  `json:"set_tagged_values,omitempty" jsonschema:"Optional map of tagged value names to string values to create or update."`
+	RemoveTaggedValues []string           `json:"remove_tagged_values,omitempty" jsonschema:"Optional list of tagged value names to remove."`
+	Attribute          *AttributeInput    `json:"attribute,omitempty" jsonschema:"Optional UML Attribute properties to update (valid only when target element is an Attribute)."`
+	Operation          *OperationInput    `json:"operation,omitempty" jsonschema:"Optional UML Operation properties to update (valid only when target element is an Operation)."`
+	BaseClassifierID   *string            `json:"base_classifier_id,omitempty" jsonschema:"Optional classifier model element ID to bind to an InteractionLifeLine. Omit to leave unchanged, or pass empty string \"\" to detach the base classifier."`
+	Bpmn               *BpmnInput         `json:"bpmn,omitempty" jsonschema:"Optional BPMN 2.0 properties to partially update (valid for BPTask, BPSubProcess, BPStartEvent, BPIntermediateEvent, BPEndEvent, BPGateway, BPSequenceFlow, and BPMessageFlow; omitted fields stay unchanged, \"none\" or false clears markers, attached_to_id=\"\" detaches a Boundary Event, condition_expression=\"\" clears flow condition, message_name=\"\" detaches and deletes the attached IBPMessage). Pool black_box and SubProcess collapsed are diagram view properties configured via vp_add_node_to_diagram / vp_update_diagram_element."`
+	Activity           *ActivityInput     `json:"activity,omitempty" jsonschema:"Optional Activity Diagram properties to update (guard for ControlFlow/ObjectFlow, represents_id for ActivityPartition; pass empty string \"\" to clear without orphans)."`
+	StateMachine       *StateMachineInput `json:"state_machine,omitempty" jsonschema:"Optional State Machine properties to update (entry/do_activity/exit for State; trigger/guard/effect/kind for Transition; pass empty string \"\" to clear and delete underlying sub-elements without orphans)."`
 }
 
 // CreateElementInput defines the parameters for the vp_create_element tool.
 type CreateElementInput struct {
-	ModelType        string          `json:"model_type" jsonschema:"Visual Paradigm model element type. Supported UML types: Package, Class, Interface, Actor, UseCase, Component, Attribute, Operation, InteractionLifeLine, NOTE. Supported BPMN 2.0 types: BPPool (alias Pool), BPLane (alias Lane, requires parent_id), BPTask (alias Task), BPSubProcess (alias SubProcess), BPStartEvent (alias StartEvent), BPIntermediateEvent (alias IntermediateEvent), BPEndEvent (alias EndEvent), BPGateway (alias Gateway)."`
-	Name             string          `json:"name,omitempty" jsonschema:"Optional name for the new model element."`
-	ParentID         string          `json:"parent_id,omitempty" jsonschema:"Optional ID of the parent container element (e.g. Package, Class, BPPool, BPLane, or BPSubProcess). Required for Attribute, Operation, and BPLane/Lane (must reference a BPPool or BPLane). For Boundary BPIntermediateEvent, use bpmn.attached_to_id instead of a different parent_id."`
-	Documentation    string          `json:"documentation,omitempty" jsonschema:"Optional documentation text for the new element."`
-	Stereotypes      []string        `json:"stereotypes,omitempty" jsonschema:"Optional list of stereotypes to apply to the new element."`
-	Attribute        *AttributeInput `json:"attribute,omitempty" jsonschema:"Optional UML Attribute properties (valid when model_type is Attribute): visibility, type or type_id, multiplicity, initial_value, is_static."`
-	Operation        *OperationInput `json:"operation,omitempty" jsonschema:"Optional UML Operation properties (valid when model_type is Operation): visibility, return_type or return_type_id, is_static, is_abstract, parameters."`
-	BaseClassifierID string          `json:"base_classifier_id,omitempty" jsonschema:"Optional classifier model element ID (Class, Interface, Component, Actor) to bind as the base classifier when model_type is InteractionLifeLine."`
-	Bpmn             *BpmnInput      `json:"bpmn,omitempty" jsonschema:"Optional BPMN 2.0 properties (valid for BPTask/Task, BPSubProcess/SubProcess, BPStartEvent/StartEvent, BPIntermediateEvent/IntermediateEvent, BPEndEvent/EndEvent, and BPGateway/Gateway). Pool black_box and SubProcess collapsed are diagram view properties configured via vp_add_node_to_diagram / vp_update_diagram_element."`
+	ModelType        string             `json:"model_type" jsonschema:"Visual Paradigm model element type. Supported UML types: Package, Class, Interface, Actor, UseCase, Component, Attribute, Operation, InteractionLifeLine, NOTE. Supported Activity types: Action (ActivityAction), InitialNode, ActivityFinalNode, FlowFinalNode, DecisionNode, MergeNode, ForkNode, JoinNode, ActivityPartition, ObjectNode. Supported State Machine types: State (State2), Region, InitialPseudoState, FinalState (FinalState2), ChoicePseudoState (Choice), JunctionPseudoState (Junction), ShallowHistoryPseudoState (ShallowHistory), DeepHistoryPseudoState (DeepHistory), TerminatePseudoState (Terminate), ForkPseudoState (Fork), JoinPseudoState (Join). Supported BPMN 2.0 types: BPPool (alias Pool), BPLane (alias Lane, requires parent_id), BPTask (alias Task), BPSubProcess (alias SubProcess), BPStartEvent (alias StartEvent), BPIntermediateEvent (alias IntermediateEvent), BPEndEvent (alias EndEvent), BPGateway (alias Gateway)."`
+	Name             string             `json:"name,omitempty" jsonschema:"Optional name for the new model element."`
+	ParentID         string             `json:"parent_id,omitempty" jsonschema:"Optional ID of the parent container element (e.g. Package, Class, ActivityPartition, State, Region, BPPool, BPLane, or BPSubProcess). Required for Attribute, Operation, and BPLane/Lane (must reference a BPPool or BPLane). For Boundary BPIntermediateEvent, use bpmn.attached_to_id instead of a different parent_id."`
+	Documentation    string             `json:"documentation,omitempty" jsonschema:"Optional documentation text for the new element."`
+	Stereotypes      []string           `json:"stereotypes,omitempty" jsonschema:"Optional list of stereotypes to apply to the new element."`
+	Attribute        *AttributeInput    `json:"attribute,omitempty" jsonschema:"Optional UML Attribute properties (valid when model_type is Attribute): visibility, type or type_id, multiplicity, initial_value, is_static."`
+	Operation        *OperationInput    `json:"operation,omitempty" jsonschema:"Optional UML Operation properties (valid when model_type is Operation): visibility, return_type or return_type_id, is_static, is_abstract, parameters."`
+	BaseClassifierID string             `json:"base_classifier_id,omitempty" jsonschema:"Optional classifier model element ID (Class, Interface, Component, Actor) to bind as the base classifier when model_type is InteractionLifeLine."`
+	Bpmn             *BpmnInput         `json:"bpmn,omitempty" jsonschema:"Optional BPMN 2.0 properties (valid for BPTask/Task, BPSubProcess/SubProcess, BPStartEvent/StartEvent, BPIntermediateEvent/IntermediateEvent, BPEndEvent/EndEvent, and BPGateway/Gateway). Pool black_box and SubProcess collapsed are diagram view properties configured via vp_add_node_to_diagram / vp_update_diagram_element."`
+	Activity         *ActivityInput     `json:"activity,omitempty" jsonschema:"Optional Activity Diagram properties (represents_id for ActivityPartition)."`
+	StateMachine     *StateMachineInput `json:"state_machine,omitempty" jsonschema:"Optional State Machine properties (entry, do_activity, exit for State/State2)."`
 }
 
 // AddNodeToDiagramInput defines the parameters for the vp_add_node_to_diagram tool.
@@ -161,26 +182,28 @@ type AddNodeToDiagramInput struct {
 	Y                      *int   `json:"y,omitempty" jsonschema:"Optional Y coordinate for the diagram shape."`
 	Width                  *int   `json:"width,omitempty" jsonschema:"Optional width for the diagram shape."`
 	Height                 *int   `json:"height,omitempty" jsonschema:"Optional height for the diagram shape."`
-	ParentDiagramElementID string `json:"parent_diagram_element_id,omitempty" jsonschema:"Optional container or host diagram element (shape) ID on the same diagram (e.g. Pool, Lane, SubProcess, UML Package, or host Task/SubProcess/CallActivity shape for a Boundary IntermediateEvent) to nest or attach the new shape directly inside."`
+	ParentDiagramElementID string `json:"parent_diagram_element_id,omitempty" jsonschema:"Optional container or host diagram element (shape) ID on the same diagram (e.g. ActivityPartition, composite State, Region, Pool, Lane, SubProcess, UML Package, or host Task/SubProcess/CallActivity shape for a Boundary IntermediateEvent) to nest or attach the new shape directly inside."`
 	Collapsed              *bool  `json:"collapsed,omitempty" jsonschema:"Optional BPMN SubProcess collapsed presentation state (valid only for BPSubProcess shapes)."`
 	BlackBox               *bool  `json:"black_box,omitempty" jsonschema:"Optional BPMN Pool black-box presentation state (valid only for BPPool shapes)."`
 }
 
 // CreateRelationshipInput defines the parameters for the vp_create_relationship tool.
 type CreateRelationshipInput struct {
-	RelationshipType string     `json:"relationship_type" jsonschema:"Relationship type. Supported UML types: Association, Dependency, Generalization, Realization, Usage, Message. Supported BPMN 2.0 types: BPSequenceFlow (alias SequenceFlow), BPMessageFlow (alias MessageFlow)."`
-	FromID           string     `json:"from_id" jsonschema:"ID of the source model element."`
-	ToID             string     `json:"to_id" jsonschema:"ID of the target model element."`
-	Name             string     `json:"name,omitempty" jsonschema:"Optional name/label for the relationship."`
-	Documentation    string     `json:"documentation,omitempty" jsonschema:"Optional documentation text for the relationship."`
-	Stereotypes      []string   `json:"stereotypes,omitempty" jsonschema:"Optional list of stereotypes to apply to the relationship."`
-	DiagramID        string     `json:"diagram_id,omitempty" jsonschema:"Optional diagram ID on which to also create a visual connector."`
-	FromShapeID      string     `json:"from_shape_id,omitempty" jsonschema:"Optional source diagram shape ID when creating a connector on diagram_id."`
-	ToShapeID        string     `json:"to_shape_id,omitempty" jsonschema:"Optional target diagram shape ID when creating a connector on diagram_id."`
-	MessageKind      string     `json:"message_kind,omitempty" jsonschema:"Optional UML Message kind (valid when relationship_type is Message): synch, asynch, reply, create, or destroy."`
-	OperationID      string     `json:"operation_id,omitempty" jsonschema:"Optional Operation model element ID to bind to a Message (valid when relationship_type is Message)."`
-	Guard            string     `json:"guard,omitempty" jsonschema:"Optional guard expression for a Message (valid when relationship_type is Message)."`
-	Bpmn             *BpmnInput `json:"bpmn,omitempty" jsonschema:"Optional BPMN 2.0 flow properties. For BPSequenceFlow/SequenceFlow: condition_type (none, expression, default, timeout), condition_expression (non-empty implies expression), is_default (true implies default). For BPMessageFlow/MessageFlow: message_name (creates and attaches IBPMessage when non-empty)."`
+	RelationshipType string             `json:"relationship_type" jsonschema:"Relationship type. Supported UML types: Association, Dependency, Generalization, Realization, Usage, Message, ControlFlow, ObjectFlow, Transition (Transition2). Supported BPMN 2.0 types: BPSequenceFlow (alias SequenceFlow), BPMessageFlow (alias MessageFlow)."`
+	FromID           string             `json:"from_id" jsonschema:"ID of the source model element."`
+	ToID             string             `json:"to_id" jsonschema:"ID of the target model element."`
+	Name             string             `json:"name,omitempty" jsonschema:"Optional name/label for the relationship."`
+	Documentation    string             `json:"documentation,omitempty" jsonschema:"Optional documentation text for the relationship."`
+	Stereotypes      []string           `json:"stereotypes,omitempty" jsonschema:"Optional list of stereotypes to apply to the relationship."`
+	DiagramID        string             `json:"diagram_id,omitempty" jsonschema:"Optional diagram ID on which to also create a visual connector."`
+	FromShapeID      string             `json:"from_shape_id,omitempty" jsonschema:"Optional source diagram shape ID when creating a connector on diagram_id."`
+	ToShapeID        string             `json:"to_shape_id,omitempty" jsonschema:"Optional target diagram shape ID when creating a connector on diagram_id."`
+	MessageKind      string             `json:"message_kind,omitempty" jsonschema:"Optional UML Message kind (valid when relationship_type is Message): synch, asynch, reply, create, or destroy."`
+	OperationID      string             `json:"operation_id,omitempty" jsonschema:"Optional Operation model element ID to bind to a Message (valid when relationship_type is Message)."`
+	Guard            string             `json:"guard,omitempty" jsonschema:"Optional guard expression (valid for Message, ControlFlow, ObjectFlow, and Transition/Transition2)."`
+	Bpmn             *BpmnInput         `json:"bpmn,omitempty" jsonschema:"Optional BPMN 2.0 flow properties. For BPSequenceFlow/SequenceFlow: condition_type (none, expression, default, timeout), condition_expression (non-empty implies expression), is_default (true implies default). For BPMessageFlow/MessageFlow: message_name (creates and attaches IBPMessage when non-empty)."`
+	Activity         *ActivityInput     `json:"activity,omitempty" jsonschema:"Optional Activity Diagram flow properties (guard for ControlFlow or ObjectFlow)."`
+	StateMachine     *StateMachineInput `json:"state_machine,omitempty" jsonschema:"Optional State Machine Transition properties (trigger, guard, effect, kind: external|internal|local)."`
 }
 
 // RemoveDiagramElementInput defines the parameters for the vp_remove_diagram_element tool.
@@ -204,7 +227,7 @@ type ExportDiagramImageInput struct {
 
 // CreateDiagramInput defines the parameters for the vp_create_diagram tool.
 type CreateDiagramInput struct {
-	DiagramType   string `json:"diagram_type" jsonschema:"Visual Paradigm diagram type (e.g. ClassDiagram, SequenceDiagram, UseCaseDiagram, ComponentDiagram, ActivityDiagram, BusinessProcessDiagram, DeploymentDiagram, StateDiagram, PackageDiagram)."`
+	DiagramType   string `json:"diagram_type" jsonschema:"Visual Paradigm diagram type (e.g. ClassDiagram, SequenceDiagram, UseCaseDiagram, ComponentDiagram, ActivityDiagram, StateMachineDiagram, StateDiagram, BusinessProcessDiagram, DeploymentDiagram, PackageDiagram)."`
 	Name          string `json:"name" jsonschema:"Name for the new diagram."`
 	Documentation string `json:"documentation,omitempty" jsonschema:"Optional documentation text describing the diagram's purpose."`
 }
@@ -425,7 +448,7 @@ func New(client *vpclient.Client, version string, opts ...Options) *mcp.Server {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vp_get_active_diagram",
-		Description: "Read the semantic graph (nodes, containers via parentId, edges) of the currently open/active diagram in Visual Paradigm. Use this as the first step whenever the user asks about the current or open diagram. For InteractionDiagram, edges are sorted chronologically from top to bottom. For BPMN 2.0 BusinessProcessDiagram, nodes and edges include lightweight bpmn metadata (task/event/gateway types, loopType, collapsed state, boundary event attachedToId, sequence/message flow conditions and default flags). Keep include_bounds and include_docs false (default) to save context, and call vp_get_element only for specific elements of interest.",
+		Description: "Read the semantic graph (nodes, containers via parentId, edges) of the currently open/active diagram in Visual Paradigm. Use this as the first step whenever the user asks about the current or open diagram. For InteractionDiagram, edges are sorted chronologically from top to bottom. For ActivityDiagram, nodes/edges include lightweight activity metadata (nodeKind, guard). For StateDiagram/StateMachineDiagram, nodes/edges include lightweight stateMachine metadata (entry, doActivity, exit, isComposite, pseudoStateKind, trigger, guard, effect, non-default kind). For BPMN 2.0 BusinessProcessDiagram, nodes and edges include lightweight bpmn metadata. Keep include_bounds and include_docs false (default) to save context, and call vp_get_element only for specific elements of interest.",
 		Annotations: readOnly,
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in GetActiveDiagramInput) (*mcp.CallToolResult, *vpclient.DiagramGraph, error) {
 		graph, err := client.GetActiveDiagram(ctx, in.IncludeBounds, in.IncludeDocs)
@@ -437,7 +460,7 @@ func New(client *vpclient.Client, version string, opts ...Options) *mcp.Server {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vp_get_diagram",
-		Description: "Read the semantic graph (nodes, containers via parentId, edges) of a Visual Paradigm diagram. For InteractionDiagram, edges are sorted chronologically from top to bottom. For BPMN 2.0 BusinessProcessDiagram, nodes and edges include lightweight bpmn metadata (task/event/gateway types, loopType, collapsed state, boundary event attachedToId, sequence/message flow conditions and default flags). Keep include_bounds and include_docs false (default) to save context, and call vp_get_element only for specific elements of interest.",
+		Description: "Read the semantic graph (nodes, containers via parentId, edges) of a Visual Paradigm diagram. For InteractionDiagram, edges are sorted chronologically from top to bottom. For ActivityDiagram, nodes/edges include lightweight activity metadata (nodeKind, guard). For StateDiagram/StateMachineDiagram, nodes/edges include lightweight stateMachine metadata (entry, doActivity, exit, isComposite, pseudoStateKind, trigger, guard, effect, non-default kind). For BPMN 2.0 BusinessProcessDiagram, nodes and edges include lightweight bpmn metadata. Keep include_bounds and include_docs false (default) to save context, and call vp_get_element only for specific elements of interest.",
 		Annotations: readOnly,
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in GetDiagramInput) (*mcp.CallToolResult, *vpclient.DiagramGraph, error) {
 		graph, err := client.GetDiagram(ctx, in.DiagramID, vpclient.GetDiagramOptions{
@@ -452,7 +475,7 @@ func New(client *vpclient.Client, version string, opts ...Options) *mcp.Server {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vp_get_element",
-		Description: "Read full details (name, modelType, parentId, childIds, stereotypes, cleaned documentation, semantic operation/attribute/message/BPMN 2.0 details, optional 1-hop traceability summary when direct transit/trace links exist, and by default resolved children summaries, model-level relationships, where-used diagrams, attached sub-diagrams, tagged values, and use case scenarios/flows) of a single Visual Paradigm model element by ID. For BPMN 2.0 elements (Pool, Lane, Task, SubProcess, CallActivity, Event, Gateway, SequenceFlow, MessageFlow), returns structured bpmn metadata. Use for impact analysis (where an element is used across diagrams and what it connects to in the model) and for drilling down into sub-diagrams.",
+		Description: "Read full details (name, modelType, parentId, childIds, stereotypes, cleaned documentation, semantic operation/attribute/message/Activity/StateMachine/BPMN 2.0 details, optional 1-hop traceability summary when direct transit/trace links exist, and by default resolved children summaries, model-level relationships, where-used diagrams, attached sub-diagrams, tagged values, and use case scenarios/flows) of a single Visual Paradigm model element by ID. Use for impact analysis (where an element is used across diagrams and what it connects to in the model) and for drilling down into sub-diagrams.",
 		Annotations: readOnly,
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in GetElementInput) (*mcp.CallToolResult, any, error) {
 		opts := vpclient.GetElementOptions{
@@ -578,7 +601,7 @@ func New(client *vpclient.Client, version string, opts ...Options) *mcp.Server {
 func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vp_update_element",
-		Description: "Update an existing Visual Paradigm model element's name, documentation (pass empty string to clear), stereotypes (add/remove), tagged values (set/remove), UML Attribute properties, UML Operation properties, InteractionLifeLine base_classifier_id (pass empty string \"\" to detach), or BPMN 2.0 Task/SubProcess/Event/Gateway/SequenceFlow/MessageFlow properties (bpmn sub-object; omitted fields stay unchanged, \"none\" or false clears markers, attached_to_id=\"\" detaches a Boundary Event, condition_expression=\"\" clears flow condition, message_name=\"\" detaches and deletes IBPMessage). Pool black_box and SubProcess collapsed are diagram view properties configured via vp_add_node_to_diagram / vp_update_diagram_element.",
+		Description: "Update an existing Visual Paradigm model element's name, documentation (pass empty string to clear), stereotypes (add/remove), tagged values (set/remove), UML Attribute/Operation properties, InteractionLifeLine base_classifier_id (pass \"\" to detach), Activity flow/partition properties (activity sub-object: guard, represents_id; pass \"\" to clear without orphans), State Machine State/Transition properties (state_machine sub-object: entry/do_activity/exit for State, trigger/guard/effect/kind for Transition; pass \"\" to clear without orphans), or BPMN 2.0 Task/SubProcess/Event/Gateway/SequenceFlow/MessageFlow properties (bpmn sub-object). Pool black_box and SubProcess collapsed are diagram view properties configured via vp_add_node_to_diagram / vp_update_diagram_element.",
 		Annotations: &mcp.ToolAnnotations{
 			ReadOnlyHint:    false,
 			DestructiveHint: boolPtr(false),
@@ -596,6 +619,8 @@ func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 			Operation:          toOperationSpec(in.Operation),
 			BaseClassifierID:   in.BaseClassifierID,
 			Bpmn:               toBpmnSpec(in.Bpmn),
+			Activity:           toActivitySpec(in.Activity),
+			StateMachine:       toStateMachineSpec(in.StateMachine),
 		})
 		if err != nil {
 			return nil, nil, err
@@ -605,7 +630,7 @@ func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vp_create_element",
-		Description: "Create a new model element in the active Visual Paradigm project. Supported UML model_type values: Package, Class, Interface, Actor, UseCase, Component, Attribute, Operation, InteractionLifeLine, NOTE. Supported BPMN 2.0 model_type values: BPPool (alias Pool), BPLane (alias Lane, requires parent_id), BPTask (alias Task), BPSubProcess (alias SubProcess), BPStartEvent (alias StartEvent), BPIntermediateEvent (alias IntermediateEvent), BPEndEvent (alias EndEvent), BPGateway (alias Gateway). Supports rich UML configuration (attribute, operation, base_classifier_id) and BPMN 2.0 Task/SubProcess/Event/Gateway configuration via the bpmn sub-object. Pool black_box and SubProcess collapsed are diagram view properties configured via vp_add_node_to_diagram / vp_update_diagram_element.",
+		Description: "Create a new model element in the active Visual Paradigm project. Supported UML types: Package, Class, Interface, Actor, UseCase, Component, Attribute, Operation, InteractionLifeLine, NOTE. Supported Activity types: Action (ActivityAction), InitialNode, ActivityFinalNode, FlowFinalNode, DecisionNode, MergeNode, ForkNode, JoinNode, ActivityPartition, ObjectNode. Supported State Machine types: State (State2; supports state_machine entry/do_activity/exit), Region, InitialPseudoState, FinalState (FinalState2), ChoicePseudoState, JunctionPseudoState, ShallowHistoryPseudoState, DeepHistoryPseudoState, TerminatePseudoState, ForkPseudoState, JoinPseudoState. Supported BPMN 2.0 types: BPPool (Pool), BPLane (Lane), BPTask (Task), BPSubProcess (SubProcess), BPStartEvent, BPIntermediateEvent, BPEndEvent, BPGateway.",
 		Annotations: &mcp.ToolAnnotations{
 			ReadOnlyHint:    false,
 			DestructiveHint: boolPtr(false),
@@ -622,6 +647,8 @@ func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 			Operation:        toOperationSpec(in.Operation),
 			BaseClassifierID: in.BaseClassifierID,
 			Bpmn:             toBpmnSpec(in.Bpmn),
+			Activity:         toActivitySpec(in.Activity),
+			StateMachine:     toStateMachineSpec(in.StateMachine),
 		})
 		if err != nil {
 			return nil, nil, err
@@ -631,7 +658,7 @@ func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vp_add_node_to_diagram",
-		Description: "Add an existing Visual Paradigm model element as a visual shape/node on a diagram, optionally specifying bounds (x, y, width, height), direct container or host attachment via parent_diagram_element_id (Pool, Lane, SubProcess, UML Package, or host Task/SubProcess/CallActivity shape for a Boundary Event), and BPMN view states (collapsed for BPSubProcess, black_box for BPPool).",
+		Description: "Add an existing Visual Paradigm model element as a visual shape/node on a diagram, optionally specifying bounds (x, y, width, height), direct container or host attachment via parent_diagram_element_id (ActivityPartition, composite State, Region, Pool, Lane, SubProcess, UML Package, or host Task/SubProcess/CallActivity shape for a Boundary Event), and BPMN view states (collapsed for BPSubProcess, black_box for BPPool).",
 		Annotations: &mcp.ToolAnnotations{
 			ReadOnlyHint:    false,
 			DestructiveHint: boolPtr(false),
@@ -656,7 +683,7 @@ func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vp_create_relationship",
-		Description: "Create a model relationship between two elements (and optionally draw a connector on a diagram). Supported UML relationship_type values: Association, Dependency, Generalization, Realization, Usage, Message (with message_kind, operation_id, guard). Supported BPMN 2.0 relationship_type values: BPSequenceFlow (alias SequenceFlow; supports bpmn.condition_type, bpmn.condition_expression, bpmn.is_default) and BPMessageFlow (alias MessageFlow; supports bpmn.message_name).",
+		Description: "Create a model relationship between two elements (and optionally draw a connector on a diagram). Supported UML relationship_type values: Association, Dependency, Generalization, Realization, Usage, Message (with message_kind, operation_id, guard), ControlFlow (with guard or activity.guard), ObjectFlow (with guard or activity.guard), Transition (alias Transition2; with state_machine trigger/guard/effect/kind or guard). Supported BPMN 2.0 relationship_type values: BPSequenceFlow (alias SequenceFlow) and BPMessageFlow (alias MessageFlow).",
 		Annotations: &mcp.ToolAnnotations{
 			ReadOnlyHint:    false,
 			DestructiveHint: boolPtr(false),
@@ -677,6 +704,8 @@ func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 			OperationID:      in.OperationID,
 			Guard:            in.Guard,
 			Bpmn:             toBpmnSpec(in.Bpmn),
+			Activity:         toActivitySpec(in.Activity),
+			StateMachine:     toStateMachineSpec(in.StateMachine),
 		})
 		if err != nil {
 			return nil, nil, err
@@ -975,6 +1004,31 @@ func toBpmnSpec(in *BpmnInput) *vpclient.BpmnSpec {
 		ConditionExpression: in.ConditionExpression,
 		IsDefault:           in.IsDefault,
 		MessageName:         in.MessageName,
+	}
+}
+
+func toActivitySpec(in *ActivityInput) *vpclient.ActivitySpec {
+	if in == nil {
+		return nil
+	}
+	return &vpclient.ActivitySpec{
+		Guard:        in.Guard,
+		RepresentsID: in.RepresentsID,
+	}
+}
+
+func toStateMachineSpec(in *StateMachineInput) *vpclient.StateMachineSpec {
+	if in == nil {
+		return nil
+	}
+	return &vpclient.StateMachineSpec{
+		Entry:      in.Entry,
+		DoActivity: in.DoActivity,
+		Exit:       in.Exit,
+		Trigger:    in.Trigger,
+		Guard:      in.Guard,
+		Effect:     in.Effect,
+		Kind:       in.Kind,
 	}
 }
 
