@@ -24,6 +24,8 @@ public final class NodeDto {
   private final StateMachineNodeSummaryDto stateMachine;
   private final ComponentNodeSummaryDto component;
   private final DeploymentNodeSummaryDto deployment;
+  private final RequirementNodeSummaryDto requirement;
+  private final TestCaseNodeSummaryDto testCase;
 
   public NodeDto(
       String id,
@@ -228,6 +230,50 @@ public final class NodeDto {
       Optional<StateMachineNodeSummaryDto> stateMachine,
       Optional<ComponentNodeSummaryDto> component,
       Optional<DeploymentNodeSummaryDto> deployment) {
+    this(
+        id,
+        modelElementId,
+        name,
+        shapeType,
+        modelType,
+        parentId,
+        stereotypes,
+        documentation,
+        bounds,
+        operator,
+        guard,
+        classifierId,
+        subDiagramIds,
+        bpmn,
+        activity,
+        stateMachine,
+        component,
+        deployment,
+        Optional.empty(),
+        Optional.empty());
+  }
+
+  public NodeDto(
+      String id,
+      String modelElementId,
+      String name,
+      String shapeType,
+      String modelType,
+      String parentId,
+      List<String> stereotypes,
+      Optional<String> documentation,
+      Optional<BoundsDto> bounds,
+      Optional<String> operator,
+      Optional<String> guard,
+      Optional<String> classifierId,
+      List<String> subDiagramIds,
+      Optional<BpmnNodeSummaryDto> bpmn,
+      Optional<ActivityNodeSummaryDto> activity,
+      Optional<StateMachineNodeSummaryDto> stateMachine,
+      Optional<ComponentNodeSummaryDto> component,
+      Optional<DeploymentNodeSummaryDto> deployment,
+      Optional<RequirementNodeSummaryDto> requirement,
+      Optional<TestCaseNodeSummaryDto> testCase) {
     this.id = Objects.requireNonNull(id, "id must not be null");
     this.modelElementId = Objects.requireNonNull(modelElementId, "modelElementId must not be null");
     this.name = Objects.requireNonNull(name, "name must not be null");
@@ -257,6 +303,13 @@ public final class NodeDto {
     DeploymentNodeSummaryDto rawDeployment =
         Objects.requireNonNull(deployment, "deployment must not be null").orElse(null);
     this.deployment = (rawDeployment != null && !rawDeployment.isEmpty()) ? rawDeployment : null;
+    RequirementNodeSummaryDto rawRequirement =
+        Objects.requireNonNull(requirement, "requirement must not be null").orElse(null);
+    this.requirement =
+        (rawRequirement != null && !rawRequirement.isEmpty()) ? rawRequirement : null;
+    TestCaseNodeSummaryDto rawTestCase =
+        Objects.requireNonNull(testCase, "testCase must not be null").orElse(null);
+    this.testCase = (rawTestCase != null && !rawTestCase.isEmpty()) ? rawTestCase : null;
   }
 
   private static String normalizeOptionalNonEmpty(Optional<String> value, String fieldName) {
@@ -336,6 +389,14 @@ public final class NodeDto {
     return Optional.ofNullable(deployment);
   }
 
+  public Optional<RequirementNodeSummaryDto> getRequirement() {
+    return Optional.ofNullable(requirement);
+  }
+
+  public Optional<TestCaseNodeSummaryDto> getTestCase() {
+    return Optional.ofNullable(testCase);
+  }
+
   @Override
   public boolean equals(Object o) {
     if (this == o) {
@@ -362,7 +423,9 @@ public final class NodeDto {
         && Objects.equals(activity, that.activity)
         && Objects.equals(stateMachine, that.stateMachine)
         && Objects.equals(component, that.component)
-        && Objects.equals(deployment, that.deployment);
+        && Objects.equals(deployment, that.deployment)
+        && Objects.equals(requirement, that.requirement)
+        && Objects.equals(testCase, that.testCase);
   }
 
   @Override
@@ -385,7 +448,9 @@ public final class NodeDto {
         activity,
         stateMachine,
         component,
-        deployment);
+        deployment,
+        requirement,
+        testCase);
   }
 
   @Override
@@ -426,6 +491,10 @@ public final class NodeDto {
         + Optional.ofNullable(component)
         + ", deployment="
         + Optional.ofNullable(deployment)
+        + ", requirement="
+        + Optional.ofNullable(requirement)
+        + ", testCase="
+        + Optional.ofNullable(testCase)
         + "}";
   }
 }

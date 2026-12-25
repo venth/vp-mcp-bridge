@@ -131,21 +131,30 @@ import com.vp.plugin.model.IParameter;
 import com.vp.plugin.model.IPort;
 import com.vp.plugin.model.IProject;
 import com.vp.plugin.model.IProjectTransaction;
+import com.vp.plugin.model.IRQRefine;
+import com.vp.plugin.model.IRQTrace;
 import com.vp.plugin.model.IRealization;
 import com.vp.plugin.model.IRegion;
 import com.vp.plugin.model.IRelationship;
 import com.vp.plugin.model.IRelationshipEnd;
+import com.vp.plugin.model.IRequirement;
+import com.vp.plugin.model.IRequirementDerive;
+import com.vp.plugin.model.ISatisfy;
 import com.vp.plugin.model.IShallowHistory;
 import com.vp.plugin.model.ISimpleRelationship;
 import com.vp.plugin.model.IState2;
 import com.vp.plugin.model.IStereotype;
+import com.vp.plugin.model.ISysMLCopy;
 import com.vp.plugin.model.ITaggedValue;
 import com.vp.plugin.model.ITaggedValueContainer;
 import com.vp.plugin.model.ITerminate;
+import com.vp.plugin.model.ITestCase;
+import com.vp.plugin.model.ITestCaseStep;
 import com.vp.plugin.model.ITransition2;
 import com.vp.plugin.model.ITrigger;
 import com.vp.plugin.model.IUsage;
 import com.vp.plugin.model.IUseCase;
+import com.vp.plugin.model.IVerify;
 import com.vp.plugin.model.factory.IModelElementFactory;
 import com.vp.plugin.model.property.IModelProperty;
 import com.vp.plugin.model.property.ITransitProperty;
@@ -194,11 +203,18 @@ import io.github.venth.vpmcp.domain.OperationDetailsDto;
 import io.github.venth.vpmcp.domain.OperationSpec;
 import io.github.venth.vpmcp.domain.ParameterSpec;
 import io.github.venth.vpmcp.domain.ProjectSaveResultDto;
+import io.github.venth.vpmcp.domain.RequirementDetailsDto;
+import io.github.venth.vpmcp.domain.RequirementElementSpec;
+import io.github.venth.vpmcp.domain.RequirementNodeSummaryDto;
 import io.github.venth.vpmcp.domain.StateMachineDetailsDto;
 import io.github.venth.vpmcp.domain.StateMachineElementSpec;
 import io.github.venth.vpmcp.domain.StateMachineNodeSummaryDto;
 import io.github.venth.vpmcp.domain.SubdiagramLinkDto;
 import io.github.venth.vpmcp.domain.TaggedValueDto;
+import io.github.venth.vpmcp.domain.TestCaseDetailsDto;
+import io.github.venth.vpmcp.domain.TestCaseElementSpec;
+import io.github.venth.vpmcp.domain.TestCaseNodeSummaryDto;
+import io.github.venth.vpmcp.domain.TestCaseStepSpec;
 import io.github.venth.vpmcp.domain.UpdateDiagramElementRequest;
 import io.github.venth.vpmcp.domain.UpdateElementRequest;
 import io.github.venth.vpmcp.ports.VpConflictException;
@@ -278,7 +294,9 @@ public final class VpWriteApiGateway implements VpWriteGateway {
           "DeepHistory",
           "Terminate",
           "Fork",
-          "Join");
+          "Join",
+          "Requirement",
+          "TestCase");
 
   static final Set<String> ACTIVITY_PARTITION_CONTAINABLE_TYPES =
       Set.of(
@@ -307,7 +325,13 @@ public final class VpWriteApiGateway implements VpWriteGateway {
           "BPMessageFlow",
           "ControlFlow",
           "ObjectFlow",
-          "Transition2");
+          "Transition2",
+          "RequirementDerive",
+          "RQTrace",
+          "RQRefine",
+          "Satisfy",
+          "Verify",
+          "SysMLCopy");
 
   private static final Map<String, String> DIAGRAM_TYPE_MAP =
       Map.ofEntries(
@@ -328,7 +352,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
           Map.entry(
               "BusinessProcessDiagram",
               IDiagramTypeConstants.DIAGRAM_TYPE_BUSINESS_PROCESS_DIAGRAM),
-          Map.entry("ERDiagram", IDiagramTypeConstants.DIAGRAM_TYPE_ER_DIAGRAM));
+          Map.entry("ERDiagram", IDiagramTypeConstants.DIAGRAM_TYPE_ER_DIAGRAM),
+          Map.entry("RequirementDiagram", IDiagramTypeConstants.DIAGRAM_TYPE_REQUIREMENT_DIAGRAM));
 
   private final EdtExecutor edtExecutor;
   private final Supplier<ProjectManager> projectManagerSupplier;
@@ -342,6 +367,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
   private final StateMachineDetailExtractor stateMachineDetailExtractor;
   private final ComponentDetailExtractor componentDetailExtractor;
   private final DeploymentDetailExtractor deploymentDetailExtractor;
+  private final RequirementDetailExtractor requirementDetailExtractor;
   private final TraceabilityService traceabilityService;
   private final BatchMutationExecutor batchMutationExecutor;
 
@@ -382,6 +408,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     this.stateMachineDetailExtractor = new StateMachineDetailExtractor(this.textSanitizer);
     this.componentDetailExtractor = new ComponentDetailExtractor(this.textSanitizer);
     this.deploymentDetailExtractor = new DeploymentDetailExtractor(this.textSanitizer);
+    this.requirementDetailExtractor = new RequirementDetailExtractor(this.textSanitizer);
     this.traceabilityService = new TraceabilityService(this.textSanitizer, this.modelLabelResolver);
     this.batchMutationExecutor = new BatchMutationExecutor(this);
   }
@@ -823,6 +850,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     validateStateMachineSpecEnums(request.getStateMachine());
     validateComponentSpecBasic(request.getComponent());
     validateDeploymentSpecBasic(request.getDeployment());
+    validateRequirementSpecBasic(request.getRequirement());
+    validateTestCaseSpecBasic(request.getTestCase());
 
     return edtExecutor.supply(
         () -> {
@@ -861,6 +890,12 @@ public final class VpWriteApiGateway implements VpWriteGateway {
           }
           if (request.getDeployment() != null) {
             validateDeploymentSpecForTargetElement(request.getDeployment(), element);
+          }
+          if (request.getRequirement() != null) {
+            validateRequirementSpecForTargetElement(request.getRequirement(), element);
+          }
+          if (request.getTestCase() != null) {
+            validateTestCaseSpecForTargetElement(request.getTestCase(), element);
           }
 
           IModelElement resolvedAttrType =
@@ -962,6 +997,12 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                 if (request.getDeployment() != null) {
                   applyDeploymentSpec(element, request.getDeployment());
                 }
+                if (request.getRequirement() != null) {
+                  applyRequirementSpec((IRequirement) element, request.getRequirement());
+                }
+                if (request.getTestCase() != null) {
+                  applyTestCaseSpec((ITestCase) element, request.getTestCase(), factory);
+                }
                 return buildElementDetails(project, element, true);
               });
         });
@@ -984,6 +1025,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     validateStateMachineSpecForModelType(request.getStateMachine(), normalizedType);
     validateComponentSpecForModelType(request.getComponent(), normalizedType);
     validateDeploymentSpecForModelType(request.getDeployment(), normalizedType);
+    validateRequirementSpecForModelType(request.getRequirement(), normalizedType);
+    validateTestCaseSpecForModelType(request.getTestCase(), normalizedType);
 
     if (request.getAttribute() != null && !"Attribute".equals(normalizedType)) {
       throw new VpValidationException(
@@ -1066,6 +1109,10 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                     "Port parent must be a Component, Class, Node, or Port, got: "
                         + sanitizePlain(parent.getModelType()));
               }
+            } else if ("Requirement".equals(normalizedType) && parent instanceof IUseCase) {
+              throw new VpValidationException(
+                  "Requirement parent cannot be a UseCase; use an RQRefine relationship"
+                      + " (UseCase -> Requirement) instead");
             } else if (parent instanceof IActivityPartition) {
               if (!ACTIVITY_PARTITION_CONTAINABLE_TYPES.contains(normalizedType)) {
                 throw new VpConflictException("ActivityPartition cannot contain " + normalizedType);
@@ -1149,6 +1196,12 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                 }
                 if (request.getDeployment() != null) {
                   applyDeploymentSpec(created, request.getDeployment());
+                }
+                if (request.getRequirement() != null) {
+                  applyRequirementSpec((IRequirement) created, request.getRequirement());
+                }
+                if (request.getTestCase() != null) {
+                  applyTestCaseSpec((ITestCase) created, request.getTestCase(), factory);
                 }
                 return buildElementDetails(project, created, false);
               });
@@ -1242,6 +1295,14 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                   throw new VpValidationException(
                       "Only shape diagram elements can be placed inside a container shape");
                 }
+                if (resolvedParentShape != null
+                    && modelElement instanceof IRequirement
+                    && resolvedParentShape.getModelElement() instanceof IUseCase) {
+                  shape.deleteViewOnly();
+                  throw new VpValidationException(
+                      "Requirement parent cannot be a UseCase; use an RQRefine relationship"
+                          + " (UseCase -> Requirement) instead");
+                }
 
                 int finalX = request.getX() != null ? request.getX() : autoX;
                 int finalY = request.getY() != null ? request.getY() : autoY;
@@ -1258,6 +1319,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                   resolvedParentShape.addChild((IShapeUIModel) shape);
                   syncActivityPartitionContainment(null, resolvedParentShape, modelElement);
                   syncStructuralContainment(null, resolvedParentShape, modelElement);
+                  syncRequirementContainment(null, resolvedParentShape, modelElement);
                 }
                 shape.setBounds(finalX, finalY, finalW, finalH);
 
@@ -1861,6 +1923,12 @@ public final class VpWriteApiGateway implements VpWriteGateway {
               throw new VpConflictException(
                   "Cannot reparent diagram element into its own descendant");
             }
+            if (shape.getModelElement() instanceof IRequirement
+                && targetParent.getModelElement() instanceof IUseCase) {
+              throw new VpValidationException(
+                  "Requirement parent cannot be a UseCase; use an RQRefine relationship"
+                      + " (UseCase -> Requirement) instead");
+            }
           }
 
           boolean hasBoundsUpdate =
@@ -1890,6 +1958,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                     }
                     syncActivityPartitionContainment(currentParent, null, shape.getModelElement());
                     syncStructuralContainment(currentParent, null, shape.getModelElement());
+                    syncRequirementContainment(currentParent, null, shape.getModelElement());
                   } else if (resolvedTargetParent != null) {
                     if (currentParent != null && currentParent != resolvedTargetParent) {
                       currentParent.removeChild(shape);
@@ -1900,6 +1969,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                     syncActivityPartitionContainment(
                         currentParent, resolvedTargetParent, shape.getModelElement());
                     syncStructuralContainment(
+                        currentParent, resolvedTargetParent, shape.getModelElement());
+                    syncRequirementContainment(
                         currentParent, resolvedTargetParent, shape.getModelElement());
                   }
                 }
@@ -2302,6 +2373,10 @@ public final class VpWriteApiGateway implements VpWriteGateway {
         return factory.createFork();
       case "Join":
         return factory.createJoin();
+      case "Requirement":
+        return factory.createRequirement();
+      case "TestCase":
+        return factory.createTestCase();
       default:
         throw new VpValidationException("Unsupported modelType: " + normalizedType);
     }
@@ -2483,6 +2558,15 @@ public final class VpWriteApiGateway implements VpWriteGateway {
       }
       return;
     }
+    if ("Requirement".equals(normalizedType)) {
+      IRequirement requirement = (IRequirement) child;
+      if (parent instanceof IRequirement) {
+        ((IRequirement) parent).addRequirement(requirement);
+      } else {
+        parent.addChild(child);
+      }
+      return;
+    }
     if ("InteractionLifeLine".equals(normalizedType) && parent instanceof IFrame) {
       ((IFrame) parent).addInteractionLifeLine((IInteractionLifeLine) child);
       return;
@@ -2593,6 +2677,18 @@ public final class VpWriteApiGateway implements VpWriteGateway {
         return factory.createActivityObjectFlow();
       case "Transition2":
         return factory.createTransition2();
+      case "RequirementDerive":
+        return factory.createRequirementDerive();
+      case "RQTrace":
+        return factory.createRQTrace();
+      case "RQRefine":
+        return factory.createRQRefine();
+      case "Satisfy":
+        return factory.createSatisfy();
+      case "Verify":
+        return factory.createVerify();
+      case "SysMLCopy":
+        return factory.createSysMLCopy();
       default:
         throw new VpValidationException("Unsupported relationshipType: " + relationshipType);
     }
@@ -2844,6 +2940,10 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     Optional<ComponentDetailsDto> componentOpt = componentDetailExtractor.extractDetails(element);
     Optional<DeploymentDetailsDto> deploymentOpt =
         deploymentDetailExtractor.extractDetails(element);
+    Optional<RequirementDetailsDto> requirementOpt =
+        requirementDetailExtractor.extractRequirementDetails(element);
+    Optional<TestCaseDetailsDto> testCaseOpt =
+        requirementDetailExtractor.extractTestCaseDetails(element);
 
     return new ElementDetailsDto(
         id,
@@ -2874,7 +2974,9 @@ public final class VpWriteApiGateway implements VpWriteGateway {
         activityOpt,
         stateMachineOpt,
         componentOpt,
-        deploymentOpt);
+        deploymentOpt,
+        requirementOpt,
+        testCaseOpt);
   }
 
   private NodeDto buildNodeDto(
@@ -2936,6 +3038,14 @@ public final class VpWriteApiGateway implements VpWriteGateway {
         IDiagramTypeConstants.DIAGRAM_TYPE_DEPLOYMENT_DIAGRAM.equals(diagramType)
             ? deploymentDetailExtractor.extractNodeSummary(modelElement, shapeUi)
             : Optional.empty();
+    Optional<RequirementNodeSummaryDto> requirementSummary =
+        IDiagramTypeConstants.DIAGRAM_TYPE_REQUIREMENT_DIAGRAM.equals(diagramType)
+            ? requirementDetailExtractor.extractRequirementNodeSummary(modelElement, shapeUi)
+            : Optional.empty();
+    Optional<TestCaseNodeSummaryDto> testCaseSummary =
+        IDiagramTypeConstants.DIAGRAM_TYPE_REQUIREMENT_DIAGRAM.equals(diagramType)
+            ? requirementDetailExtractor.extractTestCaseNodeSummary(modelElement)
+            : Optional.empty();
 
     return new NodeDto(
         id,
@@ -2955,7 +3065,9 @@ public final class VpWriteApiGateway implements VpWriteGateway {
         activitySummary,
         stateMachineSummary,
         componentSummary,
-        deploymentSummary);
+        deploymentSummary,
+        requirementSummary,
+        testCaseSummary);
   }
 
   private NodeDto buildUpdatedNodeDto(
@@ -3004,6 +3116,14 @@ public final class VpWriteApiGateway implements VpWriteGateway {
         IDiagramTypeConstants.DIAGRAM_TYPE_DEPLOYMENT_DIAGRAM.equals(diagramType)
             ? deploymentDetailExtractor.extractNodeSummary(modelElement, shape)
             : Optional.empty();
+    Optional<RequirementNodeSummaryDto> requirementSummary =
+        IDiagramTypeConstants.DIAGRAM_TYPE_REQUIREMENT_DIAGRAM.equals(diagramType)
+            ? requirementDetailExtractor.extractRequirementNodeSummary(modelElement, shape)
+            : Optional.empty();
+    Optional<TestCaseNodeSummaryDto> testCaseSummary =
+        IDiagramTypeConstants.DIAGRAM_TYPE_REQUIREMENT_DIAGRAM.equals(diagramType)
+            ? requirementDetailExtractor.extractTestCaseNodeSummary(modelElement)
+            : Optional.empty();
 
     return new NodeDto(
         id,
@@ -3023,7 +3143,9 @@ public final class VpWriteApiGateway implements VpWriteGateway {
         activitySummary,
         stateMachineSummary,
         componentSummary,
-        deploymentSummary);
+        deploymentSummary,
+        requirementSummary,
+        testCaseSummary);
   }
 
   IModelElement findModelElementById(IProject project, String elementId) {
@@ -4395,7 +4517,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
         || (request.getOperation() != null && request.getOperation().hasParameters())
         || (request.getBpmn() != null && request.getBpmn().hasAnyField())
         || (request.getActivity() != null && request.getActivity().hasFlowFields())
-        || (request.getStateMachine() != null && request.getStateMachine().hasAnyField());
+        || (request.getStateMachine() != null && request.getStateMachine().hasAnyField())
+        || (request.getTestCase() != null && request.getTestCase().hasSteps());
   }
 
   // ---- Activity & State Machine Validation, Mutation & Orphan-Free Cleanup ----
@@ -5142,6 +5265,15 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     if (element == null) {
       return;
     }
+    deleteBehavioralSubElementsRecursive(
+        element, Collections.newSetFromMap(new IdentityHashMap<>()));
+  }
+
+  private static void deleteBehavioralSubElementsRecursive(
+      IModelElement element, Set<IModelElement> visited) {
+    if (element == null || !visited.add(element)) {
+      return;
+    }
     if (element instanceof IState2) {
       IState2 state = (IState2) element;
       IActivity entry = state.getEntry();
@@ -5171,7 +5303,240 @@ public final class VpWriteApiGateway implements VpWriteGateway {
         flow.setGuard(null);
         guard.delete();
       }
+    } else if (element instanceof ITestCase) {
+      clearTestCaseSteps((ITestCase) element);
     }
+    IModelElement[] children = element.toChildArray();
+    if (children != null) {
+      for (IModelElement child : children) {
+        deleteBehavioralSubElementsRecursive(child, visited);
+      }
+    }
+  }
+
+  static void syncRequirementContainment(
+      IDiagramElement oldParentShape, IDiagramElement newParentShape, IModelElement childModel) {
+    if (!(childModel instanceof IRequirement)) {
+      return;
+    }
+    IModelElement oldParentModel = oldParentShape != null ? oldParentShape.getModelElement() : null;
+    IModelElement newParentModel = newParentShape != null ? newParentShape.getModelElement() : null;
+    if (oldParentModel == newParentModel) {
+      return;
+    }
+    IRequirement req = (IRequirement) childModel;
+    if (oldParentModel instanceof IRequirement && req.getParent() == oldParentModel) {
+      ((IRequirement) oldParentModel).removeRequirement(req);
+    }
+    if (newParentModel instanceof IRequirement && req.getParent() != newParentModel) {
+      ((IRequirement) newParentModel).addRequirement(req);
+    }
+  }
+
+  static void validateRequirementSpecBasic(RequirementElementSpec spec) {
+    if (spec == null) {
+      return;
+    }
+    if (spec.getRequirementId() != null && spec.getRequirementId().length() > MAX_NAME_LENGTH) {
+      throw new VpValidationException(
+          "requirement.requirementId exceeds maximum length of " + MAX_NAME_LENGTH);
+    }
+    if (spec.getText() != null && spec.getText().length() > MAX_DOCUMENTATION_LENGTH) {
+      throw new VpValidationException(
+          "requirement.text exceeds maximum length of " + MAX_DOCUMENTATION_LENGTH);
+    }
+    if (spec.getSource() != null && spec.getSource().length() > MAX_NAME_LENGTH) {
+      throw new VpValidationException(
+          "requirement.source exceeds maximum length of " + MAX_NAME_LENGTH);
+    }
+    if (spec.getKind() != null && spec.getKind().length() > MAX_NAME_LENGTH) {
+      throw new VpValidationException(
+          "requirement.kind exceeds maximum length of " + MAX_NAME_LENGTH);
+    }
+    if (spec.getVerifyMethod() != null && spec.getVerifyMethod().length() > MAX_NAME_LENGTH) {
+      throw new VpValidationException(
+          "requirement.verifyMethod exceeds maximum length of " + MAX_NAME_LENGTH);
+    }
+    if (spec.getRisk() != null && spec.getRisk().length() > MAX_NAME_LENGTH) {
+      throw new VpValidationException(
+          "requirement.risk exceeds maximum length of " + MAX_NAME_LENGTH);
+    }
+  }
+
+  static void validateRequirementSpecForModelType(
+      RequirementElementSpec spec, String normalizedType) {
+    if (spec == null) {
+      return;
+    }
+    validateRequirementSpecBasic(spec);
+    if (!"Requirement".equals(normalizedType)) {
+      throw new VpValidationException(
+          "requirement payload is only valid for Requirement elements, got: " + normalizedType);
+    }
+  }
+
+  void validateRequirementSpecForTargetElement(RequirementElementSpec spec, IModelElement element) {
+    if (spec == null) {
+      return;
+    }
+    validateRequirementSpecBasic(spec);
+    if (!(element instanceof IRequirement)) {
+      throw new VpValidationException(
+          "requirement payload is only valid for Requirement elements, got: "
+              + sanitizePlain(element.getModelType()));
+    }
+  }
+
+  static void applyRequirementSpec(IRequirement req, RequirementElementSpec spec) {
+    if (req == null || spec == null) {
+      return;
+    }
+    if (spec.getRequirementId() != null) {
+      req.setRequirementId(spec.getRequirementId());
+    }
+    if (spec.getText() != null) {
+      req.setText(spec.getText());
+    }
+    if (spec.getSource() != null) {
+      req.setSource(spec.getSource());
+    }
+    if (spec.getKind() != null) {
+      req.setKind(spec.getKind());
+    }
+    if (spec.getVerifyMethod() != null) {
+      req.setVerifyMethod(spec.getVerifyMethod());
+    }
+    if (spec.getRisk() != null) {
+      req.setRisk(spec.getRisk());
+    }
+  }
+
+  static void validateTestCaseSpecBasic(TestCaseElementSpec spec) {
+    if (spec == null) {
+      return;
+    }
+    if (spec.hasSteps()) {
+      validateTestCaseStepSpecs(spec.getSteps(), 1);
+    }
+  }
+
+  private static void validateTestCaseStepSpecs(List<TestCaseStepSpec> steps, int depth) {
+    if (depth > 10) {
+      throw new VpValidationException("testCase.steps exceeds maximum nesting depth of 10");
+    }
+    for (TestCaseStepSpec step : steps) {
+      if (step == null) {
+        throw new VpValidationException("testCase.steps entries must not be null");
+      }
+      if (step.getName() != null && step.getName().length() > MAX_NAME_LENGTH) {
+        throw new VpValidationException(
+            "testCase.steps[].name exceeds maximum length of " + MAX_NAME_LENGTH);
+      }
+      if (step.getProcedure() != null && step.getProcedure().length() > MAX_DOCUMENTATION_LENGTH) {
+        throw new VpValidationException(
+            "testCase.steps[].procedure exceeds maximum length of " + MAX_DOCUMENTATION_LENGTH);
+      }
+      if (step.getExpectedResults() != null
+          && step.getExpectedResults().length() > MAX_DOCUMENTATION_LENGTH) {
+        throw new VpValidationException(
+            "testCase.steps[].expectedResults exceeds maximum length of "
+                + MAX_DOCUMENTATION_LENGTH);
+      }
+      if (!step.getSteps().isEmpty()) {
+        validateTestCaseStepSpecs(step.getSteps(), depth + 1);
+      }
+    }
+  }
+
+  static void validateTestCaseSpecForModelType(TestCaseElementSpec spec, String normalizedType) {
+    if (spec == null) {
+      return;
+    }
+    validateTestCaseSpecBasic(spec);
+    if (!"TestCase".equals(normalizedType)) {
+      throw new VpValidationException(
+          "testCase payload is only valid for TestCase elements, got: " + normalizedType);
+    }
+  }
+
+  void validateTestCaseSpecForTargetElement(TestCaseElementSpec spec, IModelElement element) {
+    if (spec == null) {
+      return;
+    }
+    validateTestCaseSpecBasic(spec);
+    if (!(element instanceof ITestCase)) {
+      throw new VpValidationException(
+          "testCase payload is only valid for TestCase elements, got: "
+              + sanitizePlain(element.getModelType()));
+    }
+  }
+
+  static void applyTestCaseSpec(
+      ITestCase testCase, TestCaseElementSpec spec, ModelElementFactory factory) {
+    if (testCase == null || spec == null) {
+      return;
+    }
+    if (spec.hasSteps()) {
+      clearTestCaseSteps(testCase);
+      for (TestCaseStepSpec stepSpec : spec.getSteps()) {
+        ITestCaseStep createdStep = buildTestCaseStepTree(stepSpec, factory);
+        testCase.addStep(createdStep);
+      }
+    }
+  }
+
+  static void clearTestCaseSteps(ITestCase testCase) {
+    if (testCase == null) {
+      return;
+    }
+    ITestCaseStep[] existing = testCase.toStepArray();
+    if (existing == null || existing.length == 0) {
+      return;
+    }
+    Set<ITestCaseStep> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+    for (ITestCaseStep step : existing) {
+      if (step == null) {
+        continue;
+      }
+      testCase.removeStep(step);
+      deleteTestCaseStepTree(step, visited);
+    }
+  }
+
+  private static void deleteTestCaseStepTree(ITestCaseStep step, Set<ITestCaseStep> visited) {
+    if (step == null || !visited.add(step)) {
+      return;
+    }
+    ITestCaseStep[] subSteps = step.toStepArray();
+    if (subSteps != null) {
+      for (ITestCaseStep sub : subSteps) {
+        if (sub == null) {
+          continue;
+        }
+        step.removeStep(sub);
+        deleteTestCaseStepTree(sub, visited);
+      }
+    }
+    step.delete();
+  }
+
+  private static ITestCaseStep buildTestCaseStepTree(
+      TestCaseStepSpec spec, ModelElementFactory factory) {
+    ITestCaseStep step = factory.createTestCaseStep();
+    if (spec.getName() != null) {
+      step.setName(spec.getName());
+    }
+    if (spec.getProcedure() != null) {
+      step.setProcedure(spec.getProcedure());
+    }
+    if (spec.getExpectedResults() != null) {
+      step.setExpectedResults(spec.getExpectedResults());
+    }
+    for (TestCaseStepSpec childSpec : spec.getSteps()) {
+      ITestCaseStep childStep = buildTestCaseStepTree(childSpec, factory);
+      step.addStep(childStep);
+    }
+    return step;
   }
 
   private IModelElement resolveOptionalTypeElement(
@@ -6122,6 +6487,51 @@ public final class VpWriteApiGateway implements VpWriteGateway {
       public IDeployment createDeployment() {
         return delegate.createDeployment();
       }
+
+      @Override
+      public IRequirement createRequirement() {
+        return delegate.createRequirement();
+      }
+
+      @Override
+      public ITestCase createTestCase() {
+        return delegate.createTestCase();
+      }
+
+      @Override
+      public ITestCaseStep createTestCaseStep() {
+        return delegate.createTestCaseStep();
+      }
+
+      @Override
+      public IRequirementDerive createRequirementDerive() {
+        return delegate.createRequirementDerive();
+      }
+
+      @Override
+      public IRQTrace createRQTrace() {
+        return delegate.createRQTrace();
+      }
+
+      @Override
+      public IRQRefine createRQRefine() {
+        return delegate.createRQRefine();
+      }
+
+      @Override
+      public ISatisfy createSatisfy() {
+        return delegate.createSatisfy();
+      }
+
+      @Override
+      public IVerify createVerify() {
+        return delegate.createVerify();
+      }
+
+      @Override
+      public ISysMLCopy createSysMLCopy() {
+        return delegate.createSysMLCopy();
+      }
     };
   }
 
@@ -6524,6 +6934,42 @@ public final class VpWriteApiGateway implements VpWriteGateway {
 
     default IDeployment createDeployment() {
       throw new UnsupportedOperationException("createDeployment");
+    }
+
+    default IRequirement createRequirement() {
+      throw new UnsupportedOperationException("createRequirement");
+    }
+
+    default ITestCase createTestCase() {
+      throw new UnsupportedOperationException("createTestCase");
+    }
+
+    default ITestCaseStep createTestCaseStep() {
+      throw new UnsupportedOperationException("createTestCaseStep");
+    }
+
+    default IRequirementDerive createRequirementDerive() {
+      throw new UnsupportedOperationException("createRequirementDerive");
+    }
+
+    default IRQTrace createRQTrace() {
+      throw new UnsupportedOperationException("createRQTrace");
+    }
+
+    default IRQRefine createRQRefine() {
+      throw new UnsupportedOperationException("createRQRefine");
+    }
+
+    default ISatisfy createSatisfy() {
+      throw new UnsupportedOperationException("createSatisfy");
+    }
+
+    default IVerify createVerify() {
+      throw new UnsupportedOperationException("createVerify");
+    }
+
+    default ISysMLCopy createSysMLCopy() {
+      throw new UnsupportedOperationException("createSysMLCopy");
     }
   }
 

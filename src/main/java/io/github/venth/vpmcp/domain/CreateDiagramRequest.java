@@ -25,7 +25,8 @@ public final class CreateDiagramRequest {
                   "CommunicationDiagram",
                   "TimingDiagram",
                   "BusinessProcessDiagram",
-                  "ERDiagram")));
+                  "ERDiagram",
+                  "RequirementDiagram")));
 
   public static final Map<String, String> DIAGRAM_TYPE_ALIASES =
       Map.of(

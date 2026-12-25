@@ -41,7 +41,8 @@ class DiagramLifecycleDtosTest {
             "CommunicationDiagram",
             "TimingDiagram",
             "BusinessProcessDiagram",
-            "ERDiagram");
+            "ERDiagram",
+            "RequirementDiagram");
 
     assertThat(CreateDiagramRequest.normalizeDiagramType("BPMNDiagram"))
         .isEqualTo("BusinessProcessDiagram");

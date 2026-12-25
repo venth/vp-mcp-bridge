@@ -10,9 +10,16 @@ import com.vp.plugin.model.IHasChildrenBaseModelElement;
 import com.vp.plugin.model.IModelElement;
 import com.vp.plugin.model.IPackage;
 import com.vp.plugin.model.IProject;
+import com.vp.plugin.model.IRQRefine;
 import com.vp.plugin.model.IRQTrace;
+import com.vp.plugin.model.IRequirementDerive;
+import com.vp.plugin.model.ISatisfy;
 import com.vp.plugin.model.ISimpleRelationship;
 import com.vp.plugin.model.IStereotype;
+import com.vp.plugin.model.ISysMLCopy;
+import com.vp.plugin.model.ITestCase;
+import com.vp.plugin.model.ITestCaseStep;
+import com.vp.plugin.model.IVerify;
 import com.vp.plugin.model.property.IModelProperty;
 import com.vp.plugin.model.property.ITransitFromProperty;
 import com.vp.plugin.model.property.ITransitToProperty;
@@ -255,6 +262,253 @@ class TraceabilityServiceTest {
         .isInstanceOf(VpValidationException.class);
     assertThatThrownBy(() -> service.getTraceability(project, "a", "both", 1, List.of(), 1001))
         .isInstanceOf(VpValidationException.class);
+    assertThatThrownBy(() -> TraceabilityService.normalizeLinkKind("requirement"))
+        .isInstanceOf(VpValidationException.class);
+  }
+
+  @Test
+  void traversesRequirementRelationshipsAndTestCaseModelLinksWhileKeepingRqTraceAsTrace() {
+    FakeElement reqParent = new FakeElement("req-1", "ParentReq", "Requirement", null);
+    FakeElement reqChild = new FakeElement("req-2", "DerivedReq", "Requirement", null);
+    FakeElement comp = new FakeElement("cmp-1", "AuthComponent", "Component", null);
+    FakeElement cls = new FakeElement("cls-1", "AuditClass", "Class", null);
+
+    // req-1 --(RequirementDerive)--> req-2 --(Satisfy)--> cmp-1
+    // req-1 --(RQTrace)--> cls-1 (must stay kind="trace")
+    // tc-1.getModel() == req-2 (TestCaseModel link: req-2 -> tc-1)
+    // tc-2 --(Verify)--> req-2
+    IRequirementDerive derive =
+        fakeReqRel(
+            IRequirementDerive.class,
+            "rel-derive",
+            "RequirementDerive",
+            reqParent.proxy,
+            reqChild.proxy);
+    ISatisfy satisfy =
+        fakeReqRel(ISatisfy.class, "rel-satisfy", "Satisfy", reqChild.proxy, comp.proxy);
+    IRQTrace rqTrace = fakeRqTrace("rel-rqtrace", reqParent.proxy, cls.proxy);
+
+    List<ISimpleRelationship> tc2From = new ArrayList<>();
+    ITestCase tc1 = fakeTestCase("tc-1", "AttachedTC", reqChild.proxy, List.of(), List.of());
+    ITestCase tc2 = fakeTestCase("tc-2", "VerifyTC", null, tc2From, List.of());
+    IVerify verify = fakeReqRel(IVerify.class, "rel-verify", "Verify", tc2, reqChild.proxy);
+    tc2From.add(verify);
+
+    reqParent.fromRelationships.add(derive);
+    reqParent.fromRelationships.add(rqTrace);
+    reqChild.toRelationships.add(derive);
+    reqChild.toRelationships.add(verify);
+    reqChild.fromRelationships.add(satisfy);
+    comp.toRelationships.add(satisfy);
+    cls.toRelationships.add(rqTrace);
+
+    IProject project =
+        fakeProjectWithRawElements(
+            reqParent.proxy, reqChild.proxy, comp.proxy, cls.proxy, tc1, tc2);
+
+    // Default traversal (linkKinds empty) includes transit, trace, and requirement
+    TraceabilityGraphDto allFromParent =
+        service.getTraceability(project, "req-1", "downstream", 2, List.of(), 200).orElseThrow();
+    assertThat(allFromParent.getNodes())
+        .extracting(TraceabilityNodeDto::getId)
+        .containsExactlyInAnyOrder("req-1", "req-2", "cls-1", "cmp-1", "tc-1");
+    assertThat(allFromParent.getLinks())
+        .contains(
+            new TraceabilityLinkDto("trace", "req-1", "cls-1", "rel-rqtrace", null, null, null),
+            new TraceabilityLinkDto(
+                "requirement", "req-1", "req-2", "rel-derive", null, null, "RequirementDerive"),
+            new TraceabilityLinkDto(
+                "requirement", "req-2", "cmp-1", "rel-satisfy", null, null, "Satisfy"),
+            new TraceabilityLinkDto(
+                "requirement", "req-2", "tc-1", null, null, null, "TestCaseModel"));
+
+    // Filter link_kinds=["trace"] excludes requirement links while keeping RQTrace
+    TraceabilityGraphDto traceOnly =
+        service
+            .getTraceability(project, "req-1", "downstream", 2, List.of("trace"), 200)
+            .orElseThrow();
+    assertThat(traceOnly.getNodes())
+        .extracting(TraceabilityNodeDto::getId)
+        .containsExactlyInAnyOrder("req-1", "cls-1");
+    assertThat(traceOnly.getLinks())
+        .containsExactly(
+            new TraceabilityLinkDto("trace", "req-1", "cls-1", "rel-rqtrace", null, null, null));
+
+    // Filter link_kinds=["requirement"] excludes RQTrace and reaches Verify + TestCaseModel
+    TraceabilityGraphDto reqOnly =
+        service
+            .getTraceability(project, "req-2", "both", 1, List.of("requirement"), 200)
+            .orElseThrow();
+    assertThat(reqOnly.getNodes())
+        .extracting(TraceabilityNodeDto::getId)
+        .containsExactlyInAnyOrder("req-2", "req-1", "cmp-1", "tc-1", "tc-2");
+    assertThat(reqOnly.getLinks())
+        .extracting(TraceabilityLinkDto::getKind, TraceabilityLinkDto::getRelationshipType)
+        .containsExactlyInAnyOrder(
+            org.assertj.core.groups.Tuple.tuple("requirement", "RequirementDerive"),
+            org.assertj.core.groups.Tuple.tuple("requirement", "Satisfy"),
+            org.assertj.core.groups.Tuple.tuple("requirement", "Verify"),
+            org.assertj.core.groups.Tuple.tuple("requirement", "TestCaseModel"));
+
+    // Direct 1-hop traceability on tc-1 has upstream req-2 via TestCaseModel
+    ElementTraceabilityDto tc1Direct =
+        service.extractDirectTraceability(project, tc1).orElseThrow();
+    assertThat(tc1Direct.getUpstream())
+        .hasSize(1)
+        .first()
+        .satisfies(
+            l -> {
+              assertThat(l.getKind()).isEqualTo("requirement");
+              assertThat(l.getElementId()).isEqualTo("req-2");
+              assertThat(l.getRelationshipType()).isEqualTo("TestCaseModel");
+            });
+    assertThat(tc1Direct.getDownstream()).isEmpty();
+  }
+
+  @Test
+  void
+      orphanAuditExemptsAttachedAndVerifyLinkedTestCasesAndRequirementRelationshipsWhileFlaggingUnattachedTestCase() {
+    FakeElement req = new FakeElement("req-1", "Req", "Requirement", null);
+    ITestCase attachedTc =
+        fakeTestCase("tc-attached", "AttachedTC", req.proxy, List.of(), List.of());
+    List<ISimpleRelationship> verifyTcFrom = new ArrayList<>();
+    ITestCase verifyLinkedTc =
+        fakeTestCase("tc-verify", "VerifyLinkedTC", null, verifyTcFrom, List.of());
+    IVerify verifyLink =
+        fakeReqRel(IVerify.class, "r-verify-tc", "Verify", verifyLinkedTc, req.proxy);
+    verifyTcFrom.add(verifyLink);
+    List<ISimpleRelationship> traceTcFrom = new ArrayList<>();
+    ITestCase traceLinkedTc =
+        fakeTestCase("tc-trace", "TraceLinkedTC", null, traceTcFrom, List.of());
+    IRQTrace traceLink = fakeRqTrace("r-trace-tc", traceLinkedTc, req.proxy);
+    traceTcFrom.add(traceLink);
+    ITestCase unattachedTc = fakeTestCase("tc-orphan", "UnattachedTC", null, List.of(), List.of());
+    ITestCaseStep step = fakeTestCaseStep("step-1", "Step 1");
+    IRequirementDerive derive =
+        fakeReqRel(IRequirementDerive.class, "r-1", "RequirementDerive", req.proxy, req.proxy);
+    IRQRefine refine = fakeReqRel(IRQRefine.class, "r-2", "RQRefine", req.proxy, req.proxy);
+    ISatisfy satisfy = fakeReqRel(ISatisfy.class, "r-3", "Satisfy", req.proxy, req.proxy);
+    IVerify verify = fakeReqRel(IVerify.class, "r-4", "Verify", req.proxy, req.proxy);
+    ISysMLCopy copy = fakeReqRel(ISysMLCopy.class, "r-5", "SysMLCopy", req.proxy, req.proxy);
+
+    IProject project =
+        fakeProjectWithRawElements(
+            req.proxy,
+            attachedTc,
+            verifyLinkedTc,
+            traceLinkedTc,
+            unattachedTc,
+            step,
+            derive,
+            refine,
+            satisfy,
+            verify,
+            copy,
+            verifyLink,
+            traceLink);
+    RepositoryNavigationService nav = new RepositoryNavigationService(new TextSanitizer());
+    OrphanAuditResultDto audit = nav.findOrphanElements(project, null, List.of(), false, null);
+
+    assertThat(audit.getOrphans())
+        .extracting(o -> o.getId())
+        .containsExactlyInAnyOrder("req-1", "tc-orphan")
+        .doesNotContain(
+            "tc-attached",
+            "tc-verify",
+            "tc-trace",
+            "step-1",
+            "r-1",
+            "r-2",
+            "r-3",
+            "r-4",
+            "r-5",
+            "r-verify-tc",
+            "r-trace-tc");
+  }
+
+  private static <T extends ISimpleRelationship> T fakeReqRel(
+      Class<T> iface, String id, String modelType, IModelElement from, IModelElement to) {
+    return iface.cast(
+        Proxy.newProxyInstance(
+            TraceabilityServiceTest.class.getClassLoader(),
+            new Class<?>[] {iface},
+            (proxy, method, args) -> {
+              switch (method.getName()) {
+                case "getId":
+                  return id;
+                case "getName":
+                  return "";
+                case "getModelType":
+                  return modelType;
+                case "getFrom":
+                  return from;
+                case "getTo":
+                  return to;
+                case "toStereotypeModelArray":
+                  return new IStereotype[0];
+                default:
+                  return defaultValue(method.getReturnType());
+              }
+            }));
+  }
+
+  private static ITestCase fakeTestCase(
+      String id,
+      String name,
+      IModelElement model,
+      List<ISimpleRelationship> fromRels,
+      List<ISimpleRelationship> toRels) {
+    return (ITestCase)
+        Proxy.newProxyInstance(
+            TraceabilityServiceTest.class.getClassLoader(),
+            new Class<?>[] {ITestCase.class},
+            (proxy, method, args) -> {
+              switch (method.getName()) {
+                case "getId":
+                  return id;
+                case "getName":
+                  return name;
+                case "getModelType":
+                  return "TestCase";
+                case "getModel":
+                  return model;
+                case "toFromRelationshipArray":
+                  return fromRels.toArray(new ISimpleRelationship[0]);
+                case "toToRelationshipArray":
+                  return toRels.toArray(new ISimpleRelationship[0]);
+                case "toChildArray":
+                  return new IModelElement[0];
+                case "toStepArray":
+                  return new ITestCaseStep[0];
+                case "getDiagramElements":
+                  return new com.vp.plugin.diagram.IDiagramElement[0];
+                default:
+                  return defaultValue(method.getReturnType());
+              }
+            });
+  }
+
+  private static ITestCaseStep fakeTestCaseStep(String id, String name) {
+    return (ITestCaseStep)
+        Proxy.newProxyInstance(
+            TraceabilityServiceTest.class.getClassLoader(),
+            new Class<?>[] {ITestCaseStep.class},
+            (proxy, method, args) -> {
+              switch (method.getName()) {
+                case "getId":
+                  return id;
+                case "getName":
+                  return name;
+                case "getModelType":
+                  return "TestCaseStep";
+                case "toChildArray":
+                  return new IModelElement[0];
+                case "getDiagramElements":
+                  return new com.vp.plugin.diagram.IDiagramElement[0];
+                default:
+                  return defaultValue(method.getReturnType());
+              }
+            });
   }
 
   private static IProject fakeProject(FakeElement... elements) {

@@ -23,6 +23,9 @@ public final class TraceabilityLinkDto {
   @SerializedName("stereotype")
   private final String stereotype;
 
+  @SerializedName("relationship_type")
+  private final String relationshipType;
+
   public TraceabilityLinkDto(
       String kind,
       String sourceId,
@@ -30,6 +33,17 @@ public final class TraceabilityLinkDto {
       String relationshipId,
       String name,
       String stereotype) {
+    this(kind, sourceId, targetId, relationshipId, name, stereotype, null);
+  }
+
+  public TraceabilityLinkDto(
+      String kind,
+      String sourceId,
+      String targetId,
+      String relationshipId,
+      String name,
+      String stereotype,
+      String relationshipType) {
     this.kind = Objects.requireNonNull(kind, "kind must not be null");
     this.sourceId = Objects.requireNonNull(sourceId, "sourceId must not be null");
     this.targetId = Objects.requireNonNull(targetId, "targetId must not be null");
@@ -37,6 +51,8 @@ public final class TraceabilityLinkDto {
         relationshipId != null && !relationshipId.isBlank() ? relationshipId : null;
     this.name = name != null && !name.isBlank() ? name : null;
     this.stereotype = stereotype != null && !stereotype.isBlank() ? stereotype : null;
+    this.relationshipType =
+        relationshipType != null && !relationshipType.isBlank() ? relationshipType : null;
   }
 
   public String getKind() {
@@ -63,6 +79,10 @@ public final class TraceabilityLinkDto {
     return stereotype;
   }
 
+  public String getRelationshipType() {
+    return relationshipType;
+  }
+
   @Override
   public boolean equals(Object o) {
     if (this == o) {
@@ -77,11 +97,13 @@ public final class TraceabilityLinkDto {
         && targetId.equals(that.targetId)
         && Objects.equals(relationshipId, that.relationshipId)
         && Objects.equals(name, that.name)
-        && Objects.equals(stereotype, that.stereotype);
+        && Objects.equals(stereotype, that.stereotype)
+        && Objects.equals(relationshipType, that.relationshipType);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(kind, sourceId, targetId, relationshipId, name, stereotype);
+    return Objects.hash(
+        kind, sourceId, targetId, relationshipId, name, stereotype, relationshipType);
   }
 }

@@ -18,6 +18,8 @@ public final class CreateElementRequest {
   private final StateMachineElementSpec stateMachine;
   private final ComponentElementSpec component;
   private final DeploymentElementSpec deployment;
+  private final RequirementElementSpec requirement;
+  private final TestCaseElementSpec testCase;
 
   public CreateElementRequest(
       String modelType,
@@ -31,6 +33,8 @@ public final class CreateElementRequest {
         parentId,
         documentation,
         stereotypes,
+        null,
+        null,
         null,
         null,
         null,
@@ -63,6 +67,8 @@ public final class CreateElementRequest {
         null,
         null,
         null,
+        null,
+        null,
         null);
   }
 
@@ -86,6 +92,8 @@ public final class CreateElementRequest {
         operation,
         baseClassifierId,
         bpmn,
+        null,
+        null,
         null,
         null,
         null,
@@ -117,6 +125,8 @@ public final class CreateElementRequest {
         activity,
         stateMachine,
         null,
+        null,
+        null,
         null);
   }
 
@@ -134,6 +144,40 @@ public final class CreateElementRequest {
       StateMachineElementSpec stateMachine,
       ComponentElementSpec component,
       DeploymentElementSpec deployment) {
+    this(
+        modelType,
+        name,
+        parentId,
+        documentation,
+        stereotypes,
+        attribute,
+        operation,
+        baseClassifierId,
+        bpmn,
+        activity,
+        stateMachine,
+        component,
+        deployment,
+        null,
+        null);
+  }
+
+  public CreateElementRequest(
+      String modelType,
+      String name,
+      String parentId,
+      String documentation,
+      List<String> stereotypes,
+      AttributeSpec attribute,
+      OperationSpec operation,
+      String baseClassifierId,
+      BpmnElementSpec bpmn,
+      ActivityElementSpec activity,
+      StateMachineElementSpec stateMachine,
+      ComponentElementSpec component,
+      DeploymentElementSpec deployment,
+      RequirementElementSpec requirement,
+      TestCaseElementSpec testCase) {
     this.modelType = modelType;
     this.name = name;
     this.parentId = parentId;
@@ -147,6 +191,8 @@ public final class CreateElementRequest {
     this.stateMachine = stateMachine;
     this.component = component;
     this.deployment = deployment;
+    this.requirement = requirement;
+    this.testCase = testCase;
   }
 
   public static String normalizeModelType(String rawType) {
@@ -249,6 +295,14 @@ public final class CreateElementRequest {
     return deployment;
   }
 
+  public RequirementElementSpec getRequirement() {
+    return requirement;
+  }
+
+  public TestCaseElementSpec getTestCase() {
+    return testCase;
+  }
+
   @Override
   public boolean equals(Object o) {
     if (this == o) {
@@ -270,7 +324,9 @@ public final class CreateElementRequest {
         && Objects.equals(activity, that.activity)
         && Objects.equals(stateMachine, that.stateMachine)
         && Objects.equals(component, that.component)
-        && Objects.equals(deployment, that.deployment);
+        && Objects.equals(deployment, that.deployment)
+        && Objects.equals(requirement, that.requirement)
+        && Objects.equals(testCase, that.testCase);
   }
 
   @Override
@@ -288,7 +344,9 @@ public final class CreateElementRequest {
         activity,
         stateMachine,
         component,
-        deployment);
+        deployment,
+        requirement,
+        testCase);
   }
 
   @Override
@@ -319,6 +377,10 @@ public final class CreateElementRequest {
         + component
         + ", deployment="
         + deployment
+        + ", requirement="
+        + requirement
+        + ", testCase="
+        + testCase
         + "}";
   }
 }

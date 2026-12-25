@@ -35,6 +35,8 @@ public final class ElementDetailsDto {
   private final StateMachineDetailsDto stateMachine;
   private final ComponentDetailsDto component;
   private final DeploymentDetailsDto deployment;
+  private final RequirementDetailsDto requirement;
+  private final TestCaseDetailsDto testCase;
 
   public ElementDetailsDto(
       String id,
@@ -451,6 +453,72 @@ public final class ElementDetailsDto {
       Optional<StateMachineDetailsDto> stateMachine,
       Optional<ComponentDetailsDto> component,
       Optional<DeploymentDetailsDto> deployment) {
+    this(
+        id,
+        name,
+        modelType,
+        parentId,
+        childIds,
+        stereotypes,
+        documentation,
+        children,
+        childrenTruncated,
+        classifierId,
+        relationships,
+        relationshipsTruncated,
+        diagrams,
+        diagramsTruncated,
+        subDiagrams,
+        subDiagramsTruncated,
+        taggedValues,
+        taggedValuesTruncated,
+        operation,
+        attribute,
+        message,
+        useCase,
+        combinedFragment,
+        bpmn,
+        traceability,
+        activity,
+        stateMachine,
+        component,
+        deployment,
+        Optional.empty(),
+        Optional.empty());
+  }
+
+  public ElementDetailsDto(
+      String id,
+      String name,
+      String modelType,
+      String parentId,
+      List<String> childIds,
+      List<String> stereotypes,
+      String documentation,
+      Optional<List<ElementChildSummary>> children,
+      boolean childrenTruncated,
+      Optional<String> classifierId,
+      Optional<List<ModelRelationshipDto>> relationships,
+      boolean relationshipsTruncated,
+      Optional<List<DiagramRefDto>> diagrams,
+      boolean diagramsTruncated,
+      Optional<List<DiagramRefDto>> subDiagrams,
+      boolean subDiagramsTruncated,
+      Optional<List<TaggedValueDto>> taggedValues,
+      boolean taggedValuesTruncated,
+      Optional<OperationDetailsDto> operation,
+      Optional<AttributeDetailsDto> attribute,
+      Optional<MessageDetailsDto> message,
+      Optional<UseCaseDetailsDto> useCase,
+      Optional<CombinedFragmentDetailsDto> combinedFragment,
+      Optional<BpmnDetailsDto> bpmn,
+      Optional<ElementTraceabilityDto> traceability,
+      Optional<ActivityDetailsDto> activity,
+      Optional<StateMachineDetailsDto> stateMachine,
+      Optional<ComponentDetailsDto> component,
+      Optional<DeploymentDetailsDto> deployment,
+      Optional<RequirementDetailsDto> requirement,
+      Optional<TestCaseDetailsDto> testCase) {
     this.id = Objects.requireNonNull(id, "id must not be null");
     this.name = Objects.requireNonNull(name, "name must not be null");
     this.modelType = Objects.requireNonNull(modelType, "modelType must not be null");
@@ -513,6 +581,13 @@ public final class ElementDetailsDto {
     DeploymentDetailsDto rawDeployment =
         Objects.requireNonNull(deployment, "deployment must not be null").orElse(null);
     this.deployment = (rawDeployment != null && !rawDeployment.isEmpty()) ? rawDeployment : null;
+    RequirementDetailsDto rawRequirement =
+        Objects.requireNonNull(requirement, "requirement must not be null").orElse(null);
+    this.requirement =
+        (rawRequirement != null && !rawRequirement.isEmpty()) ? rawRequirement : null;
+    TestCaseDetailsDto rawTestCase =
+        Objects.requireNonNull(testCase, "testCase must not be null").orElse(null);
+    this.testCase = (rawTestCase != null && !rawTestCase.isEmpty()) ? rawTestCase : null;
   }
 
   public String getId() {
@@ -631,6 +706,14 @@ public final class ElementDetailsDto {
     return Optional.ofNullable(deployment);
   }
 
+  public Optional<RequirementDetailsDto> getRequirement() {
+    return Optional.ofNullable(requirement);
+  }
+
+  public Optional<TestCaseDetailsDto> getTestCase() {
+    return Optional.ofNullable(testCase);
+  }
+
   @Override
   public boolean equals(Object o) {
     if (this == o) {
@@ -668,7 +751,9 @@ public final class ElementDetailsDto {
         && Objects.equals(activity, that.activity)
         && Objects.equals(stateMachine, that.stateMachine)
         && Objects.equals(component, that.component)
-        && Objects.equals(deployment, that.deployment);
+        && Objects.equals(deployment, that.deployment)
+        && Objects.equals(requirement, that.requirement)
+        && Objects.equals(testCase, that.testCase);
   }
 
   @Override
@@ -702,7 +787,9 @@ public final class ElementDetailsDto {
         activity,
         stateMachine,
         component,
-        deployment);
+        deployment,
+        requirement,
+        testCase);
   }
 
   @Override
@@ -765,6 +852,10 @@ public final class ElementDetailsDto {
         + Optional.ofNullable(component)
         + ", deployment="
         + Optional.ofNullable(deployment)
+        + ", requirement="
+        + Optional.ofNullable(requirement)
+        + ", testCase="
+        + Optional.ofNullable(testCase)
         + "}";
   }
 }
