@@ -10,4 +10,44 @@
     <runtime>
         <library path="vp-mcp-bridge.jar" relativePath="true"/>
     </runtime>
+
+    <actionSets>
+        <actionSet id="io.github.venth.vpmcp.actionSet.linter">
+            <toolbar
+                id="io.github.venth.vpmcp.toolbar.linter"
+                orientation="north"
+                index="last"
+                label="MCP Linter"/>
+            <action
+                id="io.github.venth.vpmcp.actions.lintActiveDiagram"
+                actionType="generalAction"
+                label="Lint Active Diagram"
+                tooltip="Validate active diagram against deterministic UML/BPMN rules"
+                style="normal"
+                menuPath="Tools/#"
+                toolbarPath="io.github.venth.vpmcp.toolbar.linter/#">
+                <actionController class="io.github.venth.vpmcp.adapter.ui.LintActiveDiagramAction"/>
+            </action>
+        </actionSet>
+        <contextSensitiveActionSet id="io.github.venth.vpmcp.contextActionSet.linter">
+            <contextTypes all="false">
+                <include type="BusinessProcessDiagram"/>
+                <include type="ActivityDiagram"/>
+                <include type="StateDiagram"/>
+                <include type="ClassDiagram"/>
+                <include type="InteractionDiagram"/>
+                <include type="UseCaseDiagram"/>
+                <include type="ComponentDiagram"/>
+                <include type="DeploymentDiagram"/>
+                <include type="RequirementDiagram"/>
+            </contextTypes>
+            <action
+                id="io.github.venth.vpmcp.actions.lintDiagramContext"
+                label="Lint Diagram"
+                tooltip="Validate this diagram against deterministic UML/BPMN rules"
+                menuPath="OpenSpecification">
+                <actionController class="io.github.venth.vpmcp.adapter.ui.LintDiagramContextAction"/>
+            </action>
+        </contextSensitiveActionSet>
+    </actionSets>
 </plugin>

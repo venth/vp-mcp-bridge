@@ -111,6 +111,7 @@ public final class VpBridgePlugin implements VPPlugin, VPPluginCommandLineSuppor
       candidate = new LoopbackHttpServer(gateway, writeGateway, port);
       candidate.start();
       this.server = candidate;
+      VpPluginRuntime.setActiveGateway(gateway);
       logToMessagePane("VP MCP Bridge started on 127.0.0.1:" + candidate.getPort());
     } catch (IOException | RuntimeException e) {
       if (candidate != null) {
@@ -122,6 +123,8 @@ public final class VpBridgePlugin implements VPPlugin, VPPluginCommandLineSuppor
 
   @Override
   public synchronized void unloaded() {
+    VpPluginRuntime.clearActiveGateway();
+    VpPluginRuntime.runAndClearUiUnloadHook();
     if (stopCurrentServer()) {
       logToMessagePane("VP MCP Bridge stopped.");
     }

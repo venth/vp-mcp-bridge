@@ -138,9 +138,9 @@ This document outlines the planned evolution of `vp-mcp-bridge` after the initia
 ### Package 5: One-Click Diagram Validation Inside Visual Paradigm
 - **Goal & Outcome:** Human architects can validate the active diagram with one click inside Visual Paradigm — no MCP client required — and see each violation with an inline explanation and click-to-highlight navigation to the offending element (powered by the same deterministic linter engine).
 - **Scope & Deliverables:**
-  - [ ] Visual Paradigm menu/toolbar action on the active diagram running the shared linter engine on the Swing EDT.
-  - [ ] Non-blocking results panel/dialog displaying violations, rule explanations, and direct click-to-select navigation to the offending diagram element.
-  - [ ] Preserve headless stability and `ArchitectureBoundaryTest` isolation (`javax.swing.*` / `com.vp.*` strictly inside the adapter layer).
+  - [x] Visual Paradigm menu/toolbar action on the active diagram running the shared linter engine on the Swing EDT.
+  - [x] Non-blocking results panel/dialog displaying violations, rule explanations, and direct click-to-select navigation to the offending diagram element.
+  - [x] Preserve headless stability and `ArchitectureBoundaryTest` isolation (`javax.swing.*` / `com.vp.*` strictly inside the adapter layer).
 
 ### Package 6: One-Command Installation (Homebrew) & CLI Diagnostics + `v0.4.0` Release Gate
 - **Goal & Outcome:** Users install everything with one command (`brew install`) and self-diagnose setup with `doctor` — including ready-to-paste MCP client configuration output — without manual JDK/Maven/Go setup. The release gate adds a live AI + linter ergonomics check to catch misleading tool descriptions or error messages before tagging.
