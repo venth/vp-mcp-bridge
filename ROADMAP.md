@@ -103,20 +103,63 @@ This document outlines the planned evolution of `vp-mcp-bridge` after the initia
 
 ---
 
+## v0.4.0 — Complete UML, Built-In Linter & Turnkey Distribution (In Progress)
+
+**Milestone Goal:** Complete core behavioral and structural Rich UML coverage, add Requirements & Test Cases for end-to-end traceability, ship a deterministic notation linter with architectural explanations across both MCP and the Visual Paradigm UI, and deliver zero-friction installation via Homebrew and a built-in CLI installer.
+
+### Package 1: Behavioral Rich UML (Activity & State Machine Diagrams)
+- **Goal & Outcome:** Enable full read/write modeling for Activity and State Machine diagrams within the existing MCP tool surface (including swimlane partitions, composite states, internal behaviors, triggers/guards/effects, and atomic `vp_batch_mutate` support).
+- **Scope & Deliverables:**
+  - [ ] Diagram creation and read/write support for `ActivityDiagram` (`Action`, `InitialNode`, `ActivityFinalNode`, `FlowFinalNode`, `DecisionNode`, `MergeNode`, `ForkNode`, `JoinNode`, `ActivityPartition`, `ObjectNode`, `ControlFlow`, `ObjectFlow`).
+  - [ ] Diagram creation and read/write support for `StateMachineDiagram` (`State` with `entry`/`do_activity`/`exit` and composite nesting, pseudo-states, `FinalState`, `Transition` with `trigger`/`guard`/`effect`, and `Region` where required by VP 18.1).
+  - [ ] Context-scoped read projections (`activity` / `stateMachine`) with zero noise on other diagram types, plus `vp_batch_mutate` validation, `dry_run`, `$ref`, and orphan-free rollback.
+  - [ ] Headless E2E verification (`mcp-server/e2e/activity_state_e2e_test.go`) covering round-trips, orphan-free behavior/guard updates, batch rollback, and `--read-only` mode.
+
+### Package 2: Structural Rich UML (Component & Deployment Diagrams)
+- **Goal & Outcome:** Complete core UML structural modeling with components, ports, provided/required interfaces, deployment nodes, artifacts, and deployment/manifestation links.
+- **Scope & Deliverables:**
+  - [ ] Read/write support for `ComponentDiagram` and `DeploymentDiagram` elements, container nesting, and relationships across existing CRUD, view, and `vp_batch_mutate` tools.
+  - [ ] Context-scoped read projections with zero noise on other diagram types and headless E2E round-trip verification.
+
+### Package 3: Requirements & Test Cases
+- **Goal & Outcome:** Extend end-to-end modeling and traceability from business requirements down to architecture, processes, and verification test cases.
+- **Scope & Deliverables:**
+  - [ ] Read/write support for `Requirement`, `RequirementDerive`, and `TestCase` (`IRequirement`, `IRequirementDerive`, `ITestCase`).
+  - [ ] Integration with existing traceability traversal and linking (`vp_get_traceability`, `vp_create_traceability_link`, `vp_delete_traceability_link`) and headless E2E verification.
+
+### Package 4: Built-In Deterministic UML & BPMN 2.0 Linter (Core + MCP)
+- **Goal & Outcome:** Offload mechanical notation checks from LLMs to a fast, deterministic, domain-pure rule engine inside the plugin that reports structural/notation violations alongside clear explanations of *why* each rule exists (without risky auto-rewrites).
+- **Scope & Deliverables:**
+  - [ ] Pure-domain validation engine (zero `com.vp.*` / Swing coupling) covering core UML and BPMN 2.0 notation rules with severity, rule ID, affected element/diagram IDs, and human-readable rationale.
+  - [ ] `vp_validate_diagram` (Read-Only) — run deterministic validation on a target diagram (available in both default and `--read-only` modes).
+  - [ ] Integrate `vp_validate_diagram` guidance into the `vp_review_diagram` MCP prompt so AI reviews focus on business and architectural semantics.
+  - [ ] Unit tests for every rule plus headless E2E verification against valid and intentionally flawed diagrams.
+
+### Package 5: Built-In Linter in Visual Paradigm UI
+- **Goal & Outcome:** Make the same deterministic rule engine directly usable by human architects inside Visual Paradigm without an MCP client connected.
+- **Scope & Deliverables:**
+  - [ ] Visual Paradigm menu/toolbar action on the active diagram running the shared linter engine on the Swing EDT.
+  - [ ] Non-blocking results panel/dialog displaying violations, rule explanations, and direct click-to-select navigation to the offending diagram element.
+  - [ ] Preserve headless stability and `ArchitectureBoundaryTest` isolation (`javax.swing.*` / `com.vp.*` strictly inside the adapter layer).
+
+### Package 6: Packaging, Distribution (Homebrew Tap + CLI) & `v0.4.0` Release Gate
+- **Goal & Outcome:** Eliminate manual JDK/Maven/Go setup for end users by shipping pre-built Go binaries and a pre-compiled VP 18.1+ plugin bundle via GitHub Releases and a Homebrew Tap, paired with self-service CLI installation and diagnostics.
+- **Scope & Deliverables:**
+  - [ ] Go CLI subcommands `vp-mcp-bridge install-plugin` (supporting `--dry-run`, `--vp-dir`, and VP 18.1+ compatibility checks against the bundled plugin archive) and `vp-mcp-bridge doctor` (local installation, plugin version, and loopback bridge health diagnostics).
+  - [ ] Release packaging script producing the pre-compiled plugin bundle (`plugin.xml`, compiled JAR with `provided`-scoped VP API, compatibility manifest, checksums) alongside cross-compiled Go binaries for GitHub Releases and a Homebrew Tap formula (`brew install venth/tap/vp-mcp-bridge`).
+  - [ ] Release gate: bump active versions to `0.4.0`, update `CHANGELOG.md`, `README.md`, `ROADMAP.md`, and `docs/vp-18-quirks.md`, and pass all Maven, Go, Bash, and headless E2E quality gates.
+
+---
+
 ## Future / Backlog
 
 Prioritized roadmap based on verified Visual Paradigm 18.1 `openapi.jar` capabilities:
 
-1. **Remaining Rich UML:** Activity, State Machine, Component, and Deployment diagrams (completing core UML & BPMN 2.0 modeling coverage).
-2. **Requirements & Test Cases:** `IRequirement`, `IRequirementDerive`, and `ITestCase` (extending end-to-end traceability).
-3. **Built-In Deterministic UML & BPMN 2.0 Linter / Validator with Explanations:** Offline notation validation inside the Visual Paradigm plugin (detecting structural/notation errors and explaining *why* they are invalid, without risky auto-rewrites) exposed both directly in Visual Paradigm UI and as a read-only MCP tool (`vp_validate_diagram`) so AI reviews can focus on higher-level business/architectural semantics.
-4. **Packaging & Distribution (Homebrew Tap + CLI Installer):** Publish pre-built Go MCP server binaries and the Visual Paradigm plugin bundle via GitHub Releases and a dedicated Homebrew Tap (`brew install venth/tap/vp-mcp-bridge`), paired with a built-in `vp-mcp-bridge install-plugin` (and `doctor`) CLI subcommand to deploy the plugin into the local Visual Paradigm plugins directory without manual script setup.
-5. **Model Diffing:** Read-only comparison between two project snapshots to summarize structural changes in pull requests or design reviews.
-
-6. **Physical ERD:** `IDBTable`, `IDBColumn`, `IDBForeignKey`, `IDBIndex`.
-7. **ArchiMate (3.x / 4):** Dedicated element and relationship interfaces (selecting target version per diagram).
-8. **VP Decision Tables (`IDTB*` / `IDM*`) & Business Rules (Spike-First):** Note that `openapi.jar` exposes Visual Paradigm's proprietary Decision Table Builder (`IDTB*`) and Decision Model (`IDM*`) rather than OMG-DMN, requiring a runtime spike before freezing a contract.
-9. **Windows Native Tooling:** PowerShell equivalents for helper scripts (`scripts/*.ps1`) and Windows Visual Paradigm installation auto-detection in the E2E harness.
+1. **Model Diffing:** Read-only comparison between two project snapshots to summarize structural changes in pull requests or design reviews.
+2. **Physical ERD:** `IDBTable`, `IDBColumn`, `IDBForeignKey`, `IDBIndex`.
+3. **ArchiMate (3.x / 4):** Dedicated element and relationship interfaces (selecting target version per diagram).
+4. **VP Decision Tables (`IDTB*` / `IDM*`) & Business Rules (Spike-First):** Note that `openapi.jar` exposes Visual Paradigm's proprietary Decision Table Builder (`IDTB*`) and Decision Model (`IDM*`) rather than OMG-DMN, requiring a runtime spike before freezing a contract.
+5. **Windows Native Tooling:** PowerShell equivalents for helper scripts (`scripts/*.ps1`) and Windows Visual Paradigm installation auto-detection in the E2E harness.
 
 ---
 
