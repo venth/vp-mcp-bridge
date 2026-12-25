@@ -26,6 +26,7 @@ Structure non-trivial work into specialized roles with explicit Read/Write bound
 - **Explorer / Planner (Read-Only):** Inspects the codebase, `docs/vp-18-quirks.md`, and `.vp-api-index/`, and drafts the plan without modifying files.
 - **Test Engineer / Implementer (Scoped Write, TDD):** Writes failing tests first and implements changes strictly within approved, disjoint write scopes.
 - **Inspector / Verifier (Read-Only):** Audits diffs against requirements, architecture boundaries, and hygiene rules, and runs the [Quality Gates](#quality-gates).
+- **Cross-Model Pre-Merge Reviewer (Read-Only):** Performs an independent, defect-only audit of `git diff main..HEAD` before merging to `main` (see [Cross-Model Pre-Merge Reviewer](#cross-model-pre-merge-reviewer)).
 
 **Strict scope isolation:** Never modify or delete files outside the approved scope. If a file outside scope appears questionable or redundant, report it to the user instead of editing or deleting it silently.
 
@@ -34,6 +35,12 @@ Structure non-trivial work into specialized roles with explicit Read/Write bound
   - **Fast / lightweight tier:** `Explorer / Planner` (index lookups, reading code/quirks), `Inspector / Verifier` (running Quality Gates, diff and hygiene audits), and mechanical boilerplate (Go MCP schema wiring, straightforward DTO/mapper code).
   - **Reasoning / flagship tier:** `Test Engineer / Implementer` work involving non-trivial domain logic, VP 18.1 Open API quirks, architectural design, or a second fix attempt before tripping the Circuit Breaker.
 - Regardless of model tier, minimize token burn: query `.vp-api-index/api-flat.txt` with targeted `rg` patterns instead of loading large files, batch independent read-only tool calls in parallel, and avoid re-reading unchanged files across turns.
+
+### Cross-Model Pre-Merge Reviewer
+
+- **Cadence & Independence:** Run at most **once per feature package**, on the complete `git diff main..HEAD`, strictly **read-only**, in a fresh context window using a different model family than the primary implementer, after all automated [Quality Gates](#quality-gates) pass and immediately before the `Local Auto-Merge Gate` (recommended for non-trivial packages; optional for tiny doc/chore passes).
+- **Narrow Defect-Only Mandate:** Audit strictly for real defects — contract/requirements fidelity, EDT/thread/lifecycle safety, rollback & orphan leaks, error-handling edge cases, and non-tautological tests. Style/formatting nitpicks (already enforced by Spotless/`gofmt`), naming preferences, and speculative abstractions are explicitly **prohibited**.
+- **Required Output:** Verdict (`APPROVE` | `APPROVE WITH MINOR NOTES` | `CHANGES REQUESTED`), at most 8 findings ordered `BLOCKER` -> `MAJOR` -> `MINOR` with exact `file:line`, concrete failure scenario, and minimal fix, plus a brief test-coverage reality check (what tests prove vs. what requires manual verification).
 
 ## Circuit Breaker & Three-Tier Escalation Protocol
 
