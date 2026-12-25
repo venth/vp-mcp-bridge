@@ -160,6 +160,8 @@ public final class CreateRelationshipRequest {
         return "BPMessageFlow";
       case "Transition":
         return "Transition2";
+      case "ActivityObjectFlow":
+        return "ObjectFlow";
       default:
         return relationshipType;
     }

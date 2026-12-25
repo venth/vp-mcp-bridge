@@ -2418,7 +2418,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
       case "ControlFlow":
         return factory.createControlFlow();
       case "ObjectFlow":
-        return factory.createObjectFlow();
+        return factory.createActivityObjectFlow();
       case "Transition2":
         return factory.createTransition2();
       default:
@@ -5415,6 +5415,11 @@ public final class VpWriteApiGateway implements VpWriteGateway {
       }
 
       @Override
+      public IActivityObjectFlow createActivityObjectFlow() {
+        return delegate.createActivityObjectFlow();
+      }
+
+      @Override
       public IGuard createGuard() {
         return delegate.createGuard();
       }
@@ -5804,6 +5809,10 @@ public final class VpWriteApiGateway implements VpWriteGateway {
 
     default IObjectFlow createObjectFlow() {
       throw new UnsupportedOperationException("createObjectFlow");
+    }
+
+    default IActivityObjectFlow createActivityObjectFlow() {
+      throw new UnsupportedOperationException("createActivityObjectFlow");
     }
 
     default IGuard createGuard() {

@@ -7,6 +7,7 @@ import com.vp.plugin.diagram.IInteractionDiagramUIModel;
 import com.vp.plugin.diagram.IShapeUIModel;
 import com.vp.plugin.diagram.shape.IBPPoolUIModel;
 import com.vp.plugin.diagram.shape.IBPSubProcessUIModel;
+import com.vp.plugin.model.IActivityObjectFlow;
 import com.vp.plugin.model.IActivityPartition;
 import com.vp.plugin.model.IActor;
 import com.vp.plugin.model.IAttribute;
@@ -2669,6 +2670,9 @@ final class BatchMutationExecutor {
     if (activityChanging) {
       if (element instanceof IControlFlow) {
         String g = ((IControlFlow) element).getGuard();
+        oldActivityGuard = g != null ? g : "";
+      } else if (element instanceof IActivityObjectFlow) {
+        String g = ((IActivityObjectFlow) element).getGuard();
         oldActivityGuard = g != null ? g : "";
       } else if (element instanceof IObjectFlow) {
         com.vp.plugin.model.IGuard g = ((IObjectFlow) element).getGuard();

@@ -13,6 +13,7 @@ import com.vp.plugin.diagram.IShapeUIModel;
 import com.vp.plugin.model.IActivity;
 import com.vp.plugin.model.IActivityAction;
 import com.vp.plugin.model.IActivityFinalNode;
+import com.vp.plugin.model.IActivityObjectFlow;
 import com.vp.plugin.model.IActivityPartition;
 import com.vp.plugin.model.IChoice;
 import com.vp.plugin.model.ICompositeValueSpecification;
@@ -115,12 +116,10 @@ class VpWriteApiGatewayActivityStateMachineTest {
                 null,
                 null));
 
+    // ActivityObjectFlow round-trip (UML 2 Activity Diagram object flow)
     assertThat(flow.getActivity()).isPresent();
     assertThat(flow.getActivity().get().getGuard()).contains("valid");
-    assertThat(env.deletedIds).isEmpty();
-    String firstGuardId = env.lastCreatedGuardId;
 
-    // Replace guard -> old IGuard deleted
     ElementDetailsDto updated =
         gateway.updateElement(
             flow.getId(),
@@ -138,10 +137,7 @@ class VpWriteApiGatewayActivityStateMachineTest {
                 new ActivityElementSpec("ready && valid", null),
                 null));
     assertThat(updated.getActivity().get().getGuard()).contains("ready && valid");
-    assertThat(env.deletedIds).contains(firstGuardId);
-    String secondGuardId = env.lastCreatedGuardId;
 
-    // Clear guard ("") -> second IGuard deleted and activity omitted
     ElementDetailsDto cleared =
         gateway.updateElement(
             flow.getId(),
@@ -159,6 +155,22 @@ class VpWriteApiGatewayActivityStateMachineTest {
                 new ActivityElementSpec("", null),
                 null));
     assertThat(cleared.getActivity()).isEmpty();
+
+    // Legacy IObjectFlow with IGuard sub-element: replace and clear delete old IGuard without
+    // orphans
+    IObjectFlow legacyFlow = env.createObjectFlowStub();
+    VpWriteApiGateway.ModelElementFactory factory = env.buildFactory();
+    VpWriteApiGateway.applyActivityFlowGuard(legacyFlow, "g1", factory);
+    String firstGuardId = env.lastCreatedGuardId;
+    assertThat(legacyFlow.getGuard().getExpression()).isEqualTo("g1");
+
+    VpWriteApiGateway.applyActivityFlowGuard(legacyFlow, "g2", factory);
+    String secondGuardId = env.lastCreatedGuardId;
+    assertThat(legacyFlow.getGuard().getExpression()).isEqualTo("g2");
+    assertThat(env.deletedIds).contains(firstGuardId);
+
+    VpWriteApiGateway.applyActivityFlowGuard(legacyFlow, "", factory);
+    assertThat(legacyFlow.getGuard()).isNull();
     assertThat(env.deletedIds).contains(firstGuardId, secondGuardId);
   }
 
@@ -805,6 +817,8 @@ class VpWriteApiGatewayActivityStateMachineTest {
                 return createModelStub(IObjectNode.class, "ObjectNode");
               case "createControlFlow":
                 return createControlFlowStub();
+              case "createActivityObjectFlow":
+                return createActivityObjectFlowStub();
               case "createObjectFlow":
                 return createObjectFlowStub();
               case "createGuard":
@@ -921,6 +935,37 @@ class VpWriteApiGatewayActivityStateMachineTest {
                     return null;
                   default:
                     return handleBaseModel(id, "ControlFlow", state, m, a);
+                }
+              });
+      elements.put(id, elem);
+      return elem;
+    }
+
+    private IActivityObjectFlow createActivityObjectFlowStub() {
+      String id = "AOF-" + seq.getAndIncrement();
+      Map<String, Object> state = new HashMap<>();
+      IActivityObjectFlow elem =
+          proxy(
+              IActivityObjectFlow.class,
+              (m, a) -> {
+                switch (m) {
+                  case "getFrom":
+                    return state.get("from");
+                  case "setFrom":
+                    state.put("from", a[0]);
+                    return null;
+                  case "getTo":
+                    return state.get("to");
+                  case "setTo":
+                    state.put("to", a[0]);
+                    return null;
+                  case "getGuard":
+                    return state.get("guard");
+                  case "setGuard":
+                    state.put("guard", a[0]);
+                    return null;
+                  default:
+                    return handleBaseModel(id, "ActivityObjectFlow", state, m, a);
                 }
               });
       elements.put(id, elem);
