@@ -7,9 +7,15 @@ import com.vp.plugin.model.IModelElement;
 import com.vp.plugin.model.INoChildrenBaseModelElement;
 import com.vp.plugin.model.INoChildrenNoRelationshipBaseModelElement;
 import com.vp.plugin.model.IProject;
+import com.vp.plugin.model.IRQRefine;
 import com.vp.plugin.model.IRQTrace;
+import com.vp.plugin.model.IRequirementDerive;
+import com.vp.plugin.model.ISatisfy;
 import com.vp.plugin.model.ISimpleRelationship;
 import com.vp.plugin.model.IStereotype;
+import com.vp.plugin.model.ISysMLCopy;
+import com.vp.plugin.model.ITestCase;
+import com.vp.plugin.model.IVerify;
 import com.vp.plugin.model.property.IModelProperty;
 import com.vp.plugin.model.property.ITransitProperty;
 import io.github.venth.vpmcp.domain.ElementTraceabilityDto;
@@ -41,6 +47,8 @@ public final class TraceabilityService {
 
   public static final String KIND_TRANSIT = "transit";
   public static final String KIND_TRACE = "trace";
+  public static final String KIND_REQUIREMENT = "requirement";
+  public static final String TEST_CASE_MODEL_REL_TYPE = "TestCaseModel";
   public static final String TRACE_STEREOTYPE = "trace";
 
   public static final String DIRECTION_UPSTREAM = "upstream";
@@ -112,6 +120,9 @@ public final class TraceabilityService {
             || DIRECTION_BOTH.equals(normalizedDirection);
     boolean includeTransit = allowedKinds.contains(KIND_TRANSIT);
     boolean includeTrace = allowedKinds.contains(KIND_TRACE);
+    boolean includeRequirement = allowedKinds.contains(KIND_REQUIREMENT);
+    Map<String, List<ITestCase>> testCasesByModelId =
+        includeRequirement ? indexTestCasesByModelId(project) : Collections.emptyMap();
 
     Map<String, Integer> nodeDepths = new LinkedHashMap<>();
     Map<String, IModelElement> discovered = new LinkedHashMap<>();
@@ -137,7 +148,9 @@ public final class TraceabilityService {
               includeUpstream,
               includeDownstream,
               includeTransit,
-              includeTrace);
+              includeTrace,
+              includeRequirement,
+              testCasesByModelId);
 
       for (IncidentLink incident : incidentLinks) {
         String neighborId = incident.neighborId;
@@ -188,6 +201,7 @@ public final class TraceabilityService {
         Comparator.comparing(TraceabilityLinkDto::getKind)
             .thenComparing(TraceabilityLinkDto::getSourceId)
             .thenComparing(TraceabilityLinkDto::getTargetId)
+            .thenComparing(l -> l.getRelationshipType() != null ? l.getRelationshipType() : "")
             .thenComparing(l -> l.getRelationshipId() != null ? l.getRelationshipId() : "")
             .thenComparing(l -> l.getName() != null ? l.getName() : ""));
 
@@ -242,60 +256,142 @@ public final class TraceabilityService {
               null));
     }
 
-    // Trace upstream (incoming simple relationships where target == element)
+    // Trace & requirement upstream (incoming simple relationships where target == element)
     ISimpleRelationship[] incoming = safeToRelationships(element);
     if (incoming != null) {
       for (ISimpleRelationship rel : incoming) {
-        if (!isTraceRelationship(rel)) {
-          continue;
+        if (isTraceRelationship(rel)) {
+          IModelElement source = rel.getFrom();
+          if (source == null) {
+            continue;
+          }
+          String sourceId = sanitizeTrim(source.getId());
+          if (sourceId.isEmpty() || sourceId.equals(elementId)) {
+            continue;
+          }
+          String relId = sanitizeTrim(rel.getId());
+          String key = KIND_TRACE + '\u0000' + sourceId + '\u0000' + relId;
+          upstreamMap.putIfAbsent(
+              key,
+              new ElementTraceabilityLinkDto(
+                  KIND_TRACE,
+                  sourceId,
+                  resolveElementName(source),
+                  sanitizeTrim(source.getModelType()),
+                  relId.isEmpty() ? null : relId));
+        } else if (isRequirementRelationship(rel)) {
+          IModelElement source = rel.getFrom();
+          if (source == null) {
+            continue;
+          }
+          String sourceId = sanitizeTrim(source.getId());
+          if (sourceId.isEmpty() || sourceId.equals(elementId)) {
+            continue;
+          }
+          String relId = sanitizeTrim(rel.getId());
+          String relType = resolveRequirementRelationshipType(rel);
+          String key =
+              KIND_REQUIREMENT + '\u0000' + sourceId + '\u0000' + relType + '\u0000' + relId;
+          upstreamMap.putIfAbsent(
+              key,
+              new ElementTraceabilityLinkDto(
+                  KIND_REQUIREMENT,
+                  sourceId,
+                  resolveElementName(source),
+                  sanitizeTrim(source.getModelType()),
+                  relId.isEmpty() ? null : relId,
+                  relType));
         }
-        IModelElement source = rel.getFrom();
-        if (source == null) {
-          continue;
-        }
-        String sourceId = sanitizeTrim(source.getId());
-        if (sourceId.isEmpty() || sourceId.equals(elementId)) {
-          continue;
-        }
-        String relId = sanitizeTrim(rel.getId());
-        String key = KIND_TRACE + '\u0000' + sourceId + '\u0000' + relId;
-        upstreamMap.putIfAbsent(
-            key,
-            new ElementTraceabilityLinkDto(
-                KIND_TRACE,
-                sourceId,
-                resolveElementName(source),
-                sanitizeTrim(source.getModelType()),
-                relId.isEmpty() ? null : relId));
       }
     }
 
-    // Trace downstream (outgoing simple relationships where source == element)
+    // Trace & requirement downstream (outgoing simple relationships where source == element)
     ISimpleRelationship[] outgoing = safeFromRelationships(element);
     if (outgoing != null) {
       for (ISimpleRelationship rel : outgoing) {
-        if (!isTraceRelationship(rel)) {
-          continue;
+        if (isTraceRelationship(rel)) {
+          IModelElement target = rel.getTo();
+          if (target == null) {
+            continue;
+          }
+          String targetId = sanitizeTrim(target.getId());
+          if (targetId.isEmpty() || targetId.equals(elementId)) {
+            continue;
+          }
+          String relId = sanitizeTrim(rel.getId());
+          String key = KIND_TRACE + '\u0000' + targetId + '\u0000' + relId;
+          downstreamMap.putIfAbsent(
+              key,
+              new ElementTraceabilityLinkDto(
+                  KIND_TRACE,
+                  targetId,
+                  resolveElementName(target),
+                  sanitizeTrim(target.getModelType()),
+                  relId.isEmpty() ? null : relId));
+        } else if (isRequirementRelationship(rel)) {
+          IModelElement target = rel.getTo();
+          if (target == null) {
+            continue;
+          }
+          String targetId = sanitizeTrim(target.getId());
+          if (targetId.isEmpty() || targetId.equals(elementId)) {
+            continue;
+          }
+          String relId = sanitizeTrim(rel.getId());
+          String relType = resolveRequirementRelationshipType(rel);
+          String key =
+              KIND_REQUIREMENT + '\u0000' + targetId + '\u0000' + relType + '\u0000' + relId;
+          downstreamMap.putIfAbsent(
+              key,
+              new ElementTraceabilityLinkDto(
+                  KIND_REQUIREMENT,
+                  targetId,
+                  resolveElementName(target),
+                  sanitizeTrim(target.getModelType()),
+                  relId.isEmpty() ? null : relId,
+                  relType));
         }
-        IModelElement target = rel.getTo();
-        if (target == null) {
-          continue;
-        }
-        String targetId = sanitizeTrim(target.getId());
-        if (targetId.isEmpty() || targetId.equals(elementId)) {
-          continue;
-        }
-        String relId = sanitizeTrim(rel.getId());
-        String key = KIND_TRACE + '\u0000' + targetId + '\u0000' + relId;
-        downstreamMap.putIfAbsent(
-            key,
-            new ElementTraceabilityLinkDto(
-                KIND_TRACE,
-                targetId,
-                resolveElementName(target),
-                sanitizeTrim(target.getModelType()),
-                relId.isEmpty() ? null : relId));
       }
+    }
+
+    // TestCase.getModel() upstream (TestCase -> target model element: target is upstream of
+    // TestCase)
+    if (element instanceof ITestCase) {
+      IModelElement targetModel = ((ITestCase) element).getModel();
+      if (targetModel != null) {
+        String sourceId = sanitizeTrim(targetModel.getId());
+        if (!sourceId.isEmpty() && !sourceId.equals(elementId)) {
+          String key = KIND_REQUIREMENT + '\u0000' + sourceId + '\u0000' + TEST_CASE_MODEL_REL_TYPE;
+          upstreamMap.putIfAbsent(
+              key,
+              new ElementTraceabilityLinkDto(
+                  KIND_REQUIREMENT,
+                  sourceId,
+                  resolveElementName(targetModel),
+                  sanitizeTrim(targetModel.getModelType()),
+                  null,
+                  TEST_CASE_MODEL_REL_TYPE));
+        }
+      }
+    }
+
+    // TestCase.getModel() downstream (elements tested by any ITestCase whose getModel() == element)
+    Map<String, List<ITestCase>> testCasesByModelId = indexTestCasesByModelId(project);
+    for (ITestCase tc : testCasesByModelId.getOrDefault(elementId, List.of())) {
+      String tcId = sanitizeTrim(tc.getId());
+      if (tcId.isEmpty() || tcId.equals(elementId)) {
+        continue;
+      }
+      String key = KIND_REQUIREMENT + '\u0000' + tcId + '\u0000' + TEST_CASE_MODEL_REL_TYPE;
+      downstreamMap.putIfAbsent(
+          key,
+          new ElementTraceabilityLinkDto(
+              KIND_REQUIREMENT,
+              tcId,
+              resolveElementName(tc),
+              sanitizeTrim(tc.getModelType()),
+              null,
+              TEST_CASE_MODEL_REL_TYPE));
     }
 
     if (upstreamMap.isEmpty() && downstreamMap.isEmpty()) {
@@ -308,6 +404,7 @@ public final class TraceabilityService {
         Comparator.comparing(ElementTraceabilityLinkDto::getKind)
             .thenComparing(l -> l.getElementName().toLowerCase(Locale.ROOT))
             .thenComparing(ElementTraceabilityLinkDto::getElementId)
+            .thenComparing(l -> l.getRelationshipType() != null ? l.getRelationshipType() : "")
             .thenComparing(l -> l.getRelationshipId() != null ? l.getRelationshipId() : "");
     upstream.sort(linkOrder);
     downstream.sort(linkOrder);
@@ -398,6 +495,60 @@ public final class TraceabilityService {
     }
   }
 
+  boolean isRequirementRelationship(ISimpleRelationship rel) {
+    if (rel == null) {
+      return false;
+    }
+    if (rel instanceof IRequirementDerive
+        || rel instanceof IRQRefine
+        || rel instanceof ISatisfy
+        || rel instanceof IVerify
+        || rel instanceof ISysMLCopy) {
+      return true;
+    }
+    String modelType = sanitizeTrim(rel.getModelType());
+    return "RequirementDerive".equalsIgnoreCase(modelType)
+        || "RQRefine".equalsIgnoreCase(modelType)
+        || "Satisfy".equalsIgnoreCase(modelType)
+        || "Verify".equalsIgnoreCase(modelType)
+        || "SysMLCopy".equalsIgnoreCase(modelType);
+  }
+
+  String resolveRequirementRelationshipType(ISimpleRelationship rel) {
+    if (rel instanceof IRequirementDerive) {
+      return "RequirementDerive";
+    }
+    if (rel instanceof IRQRefine) {
+      return "RQRefine";
+    }
+    if (rel instanceof ISatisfy) {
+      return "Satisfy";
+    }
+    if (rel instanceof IVerify) {
+      return "Verify";
+    }
+    if (rel instanceof ISysMLCopy) {
+      return "SysMLCopy";
+    }
+    String modelType = sanitizeTrim(rel.getModelType());
+    if ("RequirementDerive".equalsIgnoreCase(modelType)) {
+      return "RequirementDerive";
+    }
+    if ("RQRefine".equalsIgnoreCase(modelType)) {
+      return "RQRefine";
+    }
+    if ("Satisfy".equalsIgnoreCase(modelType)) {
+      return "Satisfy";
+    }
+    if ("Verify".equalsIgnoreCase(modelType)) {
+      return "Verify";
+    }
+    if ("SysMLCopy".equalsIgnoreCase(modelType)) {
+      return "SysMLCopy";
+    }
+    return modelType;
+  }
+
   boolean isTraceRelationship(ISimpleRelationship rel) {
     if (rel == null) {
       return false;
@@ -461,22 +612,27 @@ public final class TraceabilityService {
 
   public static Set<String> normalizeLinkKinds(List<String> linkKinds) {
     if (linkKinds == null || linkKinds.isEmpty()) {
-      return Set.of(KIND_TRANSIT, KIND_TRACE);
+      return Set.of(KIND_TRANSIT, KIND_TRACE, KIND_REQUIREMENT);
     }
     Set<String> result = new LinkedHashSet<>();
     for (String raw : linkKinds) {
       if (raw == null || raw.isBlank()) {
-        throw new VpValidationException("link_kinds entries must be \"transit\" or \"trace\"");
+        throw new VpValidationException(
+            "link_kinds entries must be \"transit\", \"trace\", or \"requirement\"");
       }
       String normalized = raw.trim().toLowerCase(Locale.ROOT);
-      if (!KIND_TRANSIT.equals(normalized) && !KIND_TRACE.equals(normalized)) {
+      if (!KIND_TRANSIT.equals(normalized)
+          && !KIND_TRACE.equals(normalized)
+          && !KIND_REQUIREMENT.equals(normalized)) {
         throw new VpValidationException(
-            "Unsupported link kind: " + raw + " (allowed: \"transit\", \"trace\")");
+            "Unsupported link kind: "
+                + raw
+                + " (allowed: \"transit\", \"trace\", \"requirement\")");
       }
       result.add(normalized);
     }
     if (result.isEmpty()) {
-      return Set.of(KIND_TRANSIT, KIND_TRACE);
+      return Set.of(KIND_TRANSIT, KIND_TRACE, KIND_REQUIREMENT);
     }
     return Collections.unmodifiableSet(result);
   }
@@ -499,7 +655,9 @@ public final class TraceabilityService {
       boolean includeUpstream,
       boolean includeDownstream,
       boolean includeTransit,
-      boolean includeTrace) {
+      boolean includeTrace,
+      boolean includeRequirement,
+      Map<String, List<ITestCase>> testCasesByModelId) {
     List<IncidentLink> result = new ArrayList<>();
 
     if (includeUpstream) {
@@ -515,34 +673,76 @@ public final class TraceabilityService {
           }
         }
       }
-      if (includeTrace) {
-        ISimpleRelationship[] incoming = element.toToRelationshipArray();
+      if (includeTrace || includeRequirement) {
+        ISimpleRelationship[] incoming = safeToRelationships(element);
         if (incoming != null) {
           for (ISimpleRelationship rel : incoming) {
-            if (!isTraceRelationship(rel)) {
-              continue;
+            if (includeTrace && isTraceRelationship(rel)) {
+              IModelElement source = rel.getFrom();
+              if (source == null) {
+                continue;
+              }
+              String sourceId = sanitizeTrim(source.getId());
+              if (!sourceId.isEmpty() && !sourceId.equals(elementId)) {
+                String relId = sanitizeTrim(rel.getId());
+                String relName = sanitizeTrim(rel.getName());
+                String stereotype = extractTraceStereotype(rel);
+                result.add(
+                    new IncidentLink(
+                        sourceId,
+                        source,
+                        new TraceabilityLinkDto(
+                            KIND_TRACE,
+                            sourceId,
+                            elementId,
+                            relId.isEmpty() ? null : relId,
+                            relName.isEmpty() ? null : relName,
+                            stereotype)));
+              }
+            } else if (includeRequirement && isRequirementRelationship(rel)) {
+              IModelElement source = rel.getFrom();
+              if (source == null) {
+                continue;
+              }
+              String sourceId = sanitizeTrim(source.getId());
+              if (!sourceId.isEmpty() && !sourceId.equals(elementId)) {
+                String relId = sanitizeTrim(rel.getId());
+                String relName = sanitizeTrim(rel.getName());
+                String relType = resolveRequirementRelationshipType(rel);
+                result.add(
+                    new IncidentLink(
+                        sourceId,
+                        source,
+                        new TraceabilityLinkDto(
+                            KIND_REQUIREMENT,
+                            sourceId,
+                            elementId,
+                            relId.isEmpty() ? null : relId,
+                            relName.isEmpty() ? null : relName,
+                            null,
+                            relType)));
+              }
             }
-            IModelElement source = rel.getFrom();
-            if (source == null) {
-              continue;
-            }
-            String sourceId = sanitizeTrim(source.getId());
-            if (!sourceId.isEmpty() && !sourceId.equals(elementId)) {
-              String relId = sanitizeTrim(rel.getId());
-              String relName = sanitizeTrim(rel.getName());
-              String stereotype = extractTraceStereotype(rel);
-              result.add(
-                  new IncidentLink(
-                      sourceId,
-                      source,
-                      new TraceabilityLinkDto(
-                          KIND_TRACE,
-                          sourceId,
-                          elementId,
-                          relId.isEmpty() ? null : relId,
-                          relName.isEmpty() ? null : relName,
-                          stereotype)));
-            }
+          }
+        }
+      }
+      if (includeRequirement && element instanceof ITestCase) {
+        IModelElement targetModel = ((ITestCase) element).getModel();
+        if (targetModel != null) {
+          String sourceId = sanitizeTrim(targetModel.getId());
+          if (!sourceId.isEmpty() && !sourceId.equals(elementId)) {
+            result.add(
+                new IncidentLink(
+                    sourceId,
+                    targetModel,
+                    new TraceabilityLinkDto(
+                        KIND_REQUIREMENT,
+                        sourceId,
+                        elementId,
+                        null,
+                        null,
+                        null,
+                        TEST_CASE_MODEL_REL_TYPE)));
           }
         }
       }
@@ -561,40 +761,123 @@ public final class TraceabilityService {
           }
         }
       }
-      if (includeTrace) {
-        ISimpleRelationship[] outgoing = element.toFromRelationshipArray();
+      if (includeTrace || includeRequirement) {
+        ISimpleRelationship[] outgoing = safeFromRelationships(element);
         if (outgoing != null) {
           for (ISimpleRelationship rel : outgoing) {
-            if (!isTraceRelationship(rel)) {
-              continue;
+            if (includeTrace && isTraceRelationship(rel)) {
+              IModelElement target = rel.getTo();
+              if (target == null) {
+                continue;
+              }
+              String targetId = sanitizeTrim(target.getId());
+              if (!targetId.isEmpty() && !targetId.equals(elementId)) {
+                String relId = sanitizeTrim(rel.getId());
+                String relName = sanitizeTrim(rel.getName());
+                String stereotype = extractTraceStereotype(rel);
+                result.add(
+                    new IncidentLink(
+                        targetId,
+                        target,
+                        new TraceabilityLinkDto(
+                            KIND_TRACE,
+                            elementId,
+                            targetId,
+                            relId.isEmpty() ? null : relId,
+                            relName.isEmpty() ? null : relName,
+                            stereotype)));
+              }
+            } else if (includeRequirement && isRequirementRelationship(rel)) {
+              IModelElement target = rel.getTo();
+              if (target == null) {
+                continue;
+              }
+              String targetId = sanitizeTrim(target.getId());
+              if (!targetId.isEmpty() && !targetId.equals(elementId)) {
+                String relId = sanitizeTrim(rel.getId());
+                String relName = sanitizeTrim(rel.getName());
+                String relType = resolveRequirementRelationshipType(rel);
+                result.add(
+                    new IncidentLink(
+                        targetId,
+                        target,
+                        new TraceabilityLinkDto(
+                            KIND_REQUIREMENT,
+                            elementId,
+                            targetId,
+                            relId.isEmpty() ? null : relId,
+                            relName.isEmpty() ? null : relName,
+                            null,
+                            relType)));
+              }
             }
-            IModelElement target = rel.getTo();
-            if (target == null) {
-              continue;
-            }
-            String targetId = sanitizeTrim(target.getId());
-            if (!targetId.isEmpty() && !targetId.equals(elementId)) {
-              String relId = sanitizeTrim(rel.getId());
-              String relName = sanitizeTrim(rel.getName());
-              String stereotype = extractTraceStereotype(rel);
-              result.add(
-                  new IncidentLink(
-                      targetId,
-                      target,
-                      new TraceabilityLinkDto(
-                          KIND_TRACE,
-                          elementId,
-                          targetId,
-                          relId.isEmpty() ? null : relId,
-                          relName.isEmpty() ? null : relName,
-                          stereotype)));
-            }
+          }
+        }
+      }
+      if (includeRequirement) {
+        for (ITestCase tc : testCasesByModelId.getOrDefault(elementId, List.of())) {
+          String tcId = sanitizeTrim(tc.getId());
+          if (!tcId.isEmpty() && !tcId.equals(elementId)) {
+            result.add(
+                new IncidentLink(
+                    tcId,
+                    tc,
+                    new TraceabilityLinkDto(
+                        KIND_REQUIREMENT,
+                        elementId,
+                        tcId,
+                        null,
+                        null,
+                        null,
+                        TEST_CASE_MODEL_REL_TYPE)));
           }
         }
       }
     }
 
     return result;
+  }
+
+  private Map<String, List<ITestCase>> indexTestCasesByModelId(IProject project) {
+    if (project == null) {
+      return Collections.emptyMap();
+    }
+    Iterator<?> iterator = project.allLevelModelElementIterator();
+    if (iterator == null) {
+      return Collections.emptyMap();
+    }
+    Map<String, List<ITestCase>> index = new LinkedHashMap<>();
+    Set<IModelElement> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+    while (iterator.hasNext()) {
+      Object next = iterator.next();
+      if (next instanceof IModelElement) {
+        collectTestCasesRecursive((IModelElement) next, visited, index);
+      }
+    }
+    return index;
+  }
+
+  private void collectTestCasesRecursive(
+      IModelElement current, Set<IModelElement> visited, Map<String, List<ITestCase>> index) {
+    if (current == null || !visited.add(current)) {
+      return;
+    }
+    if (current instanceof ITestCase) {
+      ITestCase tc = (ITestCase) current;
+      IModelElement target = tc.getModel();
+      if (target != null) {
+        String targetId = sanitizeTrim(target.getId());
+        if (!targetId.isEmpty()) {
+          index.computeIfAbsent(targetId, k -> new ArrayList<>()).add(tc);
+        }
+      }
+    }
+    IModelElement[] children = current.toChildArray();
+    if (children != null) {
+      for (IModelElement child : children) {
+        collectTestCasesRecursive(child, visited, index);
+      }
+    }
   }
 
   private static void putUniqueLink(
@@ -605,6 +888,8 @@ public final class TraceabilityService {
             + link.getSourceId()
             + '\u0000'
             + link.getTargetId()
+            + '\u0000'
+            + (link.getRelationshipType() != null ? link.getRelationshipType() : "")
             + '\u0000'
             + (link.getRelationshipId() != null ? link.getRelationshipId() : "");
     uniqueLinks.putIfAbsent(key, link);

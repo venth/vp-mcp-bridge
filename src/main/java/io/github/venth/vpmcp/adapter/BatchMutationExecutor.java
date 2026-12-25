@@ -32,9 +32,12 @@ import com.vp.plugin.model.IOperation;
 import com.vp.plugin.model.IPackage;
 import com.vp.plugin.model.IPort;
 import com.vp.plugin.model.IProject;
+import com.vp.plugin.model.IRequirement;
 import com.vp.plugin.model.IState2;
 import com.vp.plugin.model.ITaggedValue;
 import com.vp.plugin.model.ITaggedValueContainer;
+import com.vp.plugin.model.ITestCase;
+import com.vp.plugin.model.ITestCaseStep;
 import com.vp.plugin.model.ITransition2;
 import io.github.venth.vpmcp.domain.ActivityDetailsDto;
 import io.github.venth.vpmcp.domain.ActivityElementSpec;
@@ -80,10 +83,18 @@ import io.github.venth.vpmcp.domain.OperationDetailsDto;
 import io.github.venth.vpmcp.domain.OperationSpec;
 import io.github.venth.vpmcp.domain.ParameterDto;
 import io.github.venth.vpmcp.domain.ParameterSpec;
+import io.github.venth.vpmcp.domain.RequirementDetailsDto;
+import io.github.venth.vpmcp.domain.RequirementElementSpec;
+import io.github.venth.vpmcp.domain.RequirementNodeSummaryDto;
 import io.github.venth.vpmcp.domain.StateMachineDetailsDto;
 import io.github.venth.vpmcp.domain.StateMachineElementSpec;
 import io.github.venth.vpmcp.domain.StateMachineNodeSummaryDto;
 import io.github.venth.vpmcp.domain.SubdiagramLinkDto;
+import io.github.venth.vpmcp.domain.TestCaseDetailsDto;
+import io.github.venth.vpmcp.domain.TestCaseElementSpec;
+import io.github.venth.vpmcp.domain.TestCaseNodeSummaryDto;
+import io.github.venth.vpmcp.domain.TestCaseStepDto;
+import io.github.venth.vpmcp.domain.TestCaseStepSpec;
 import io.github.venth.vpmcp.domain.UpdateDiagramElementRequest;
 import io.github.venth.vpmcp.domain.UpdateElementRequest;
 import io.github.venth.vpmcp.ports.VpBatchExecutionException;
@@ -406,6 +417,8 @@ final class BatchMutationExecutor {
     StateMachineElementSpec rawStateMachine = readOptionalStateMachineSpec(params, "state_machine");
     ComponentElementSpec rawComponent = readOptionalComponentSpec(params, "component");
     DeploymentElementSpec rawDeployment = readOptionalDeploymentSpec(params, "deployment");
+    RequirementElementSpec rawRequirement = readOptionalRequirementSpec(params, "requirement");
+    TestCaseElementSpec rawTestCase = readOptionalTestCaseSpec(params, "test_case");
 
     VpWriteApiGateway.validateOptionalName(name);
     VpWriteApiGateway.validateOptionalDocumentation(documentation);
@@ -471,6 +484,18 @@ final class BatchMutationExecutor {
         allDeclaredAliasSteps,
         dryRun);
     VpWriteApiGateway.validateDeploymentSpecForModelType(rawDeployment, normalizedType);
+    VpWriteApiGateway.validateRequirementSpecForModelType(rawRequirement, normalizedType);
+    validateTestCaseSpecWithRefs(
+        project,
+        rawTestCase,
+        normalizedType,
+        null,
+        false,
+        stepIndex,
+        op,
+        declared,
+        allDeclaredAliasSteps,
+        dryRun);
 
     boolean requiresUmlTypedParent =
         "Attribute".equals(normalizedType) || "Operation".equals(normalizedType);
@@ -559,6 +584,8 @@ final class BatchMutationExecutor {
     StateMachineElementSpec rawStateMachine = readOptionalStateMachineSpec(params, "state_machine");
     ComponentElementSpec rawComponent = readOptionalComponentSpec(params, "component");
     DeploymentElementSpec rawDeployment = readOptionalDeploymentSpec(params, "deployment");
+    RequirementElementSpec rawRequirement = readOptionalRequirementSpec(params, "requirement");
+    TestCaseElementSpec rawTestCase = readOptionalTestCaseSpec(params, "test_case");
 
     UpdateElementRequest probe =
         new UpdateElementRequest(
@@ -575,7 +602,9 @@ final class BatchMutationExecutor {
             rawActivity,
             rawStateMachine,
             rawComponent,
-            rawDeployment);
+            rawDeployment,
+            rawRequirement,
+            rawTestCase);
     if (!probe.hasAnyMutation()) {
       throw new VpValidationException("At least one field must be provided for update");
     }
@@ -657,6 +686,22 @@ final class BatchMutationExecutor {
       if (rawDeployment != null) {
         VpWriteApiGateway.validateDeploymentSpecForModelType(rawDeployment, targetType);
       }
+      if (rawRequirement != null) {
+        VpWriteApiGateway.validateRequirementSpecForModelType(rawRequirement, targetType);
+      }
+      if (rawTestCase != null) {
+        validateTestCaseSpecWithRefs(
+            project,
+            rawTestCase,
+            targetType,
+            null,
+            true,
+            stepIndex,
+            op,
+            declared,
+            allDeclaredAliasSteps,
+            dryRun);
+      }
     } else {
       IModelElement element = gateway.findModelElementById(project, targetRef.literalId);
       if (element == null) {
@@ -720,6 +765,22 @@ final class BatchMutationExecutor {
       }
       if (rawDeployment != null) {
         gateway.validateDeploymentSpecForTargetElement(rawDeployment, element);
+      }
+      if (rawRequirement != null) {
+        gateway.validateRequirementSpecForTargetElement(rawRequirement, element);
+      }
+      if (rawTestCase != null) {
+        validateTestCaseSpecWithRefs(
+            project,
+            rawTestCase,
+            null,
+            element,
+            true,
+            stepIndex,
+            op,
+            declared,
+            allDeclaredAliasSteps,
+            dryRun);
       }
     }
   }
@@ -1578,7 +1639,9 @@ final class BatchMutationExecutor {
             resolveActivitySpecRefs(readOptionalActivitySpec(params, "activity"), aliases),
             readOptionalStateMachineSpec(params, "state_machine"),
             resolveComponentSpecRefs(readOptionalComponentSpec(params, "component"), aliases),
-            readOptionalDeploymentSpec(params, "deployment"));
+            readOptionalDeploymentSpec(params, "deployment"),
+            readOptionalRequirementSpec(params, "requirement"),
+            resolveTestCaseSpecRefs(readOptionalTestCaseSpec(params, "test_case"), aliases));
 
     ElementDetailsDto created = gateway.createElement(req);
     String elementId = created.getId();
@@ -1621,6 +1684,9 @@ final class BatchMutationExecutor {
     ComponentElementSpec component =
         resolveComponentSpecRefs(readOptionalComponentSpec(params, "component"), aliases);
     DeploymentElementSpec deployment = readOptionalDeploymentSpec(params, "deployment");
+    RequirementElementSpec requirement = readOptionalRequirementSpec(params, "requirement");
+    TestCaseElementSpec testCase =
+        resolveTestCaseSpecRefs(readOptionalTestCaseSpec(params, "test_case"), aliases);
 
     // Capture pre-update state for rollback.
     IModelElement existing = gateway.findModelElementById(project, elementId);
@@ -1639,7 +1705,9 @@ final class BatchMutationExecutor {
                 activity != null,
                 stateMachine != null,
                 component != null,
-                deployment != null)
+                deployment != null,
+                requirement != null,
+                testCase != null)
             : null;
 
     ElementDetailsDto updated =
@@ -1659,7 +1727,9 @@ final class BatchMutationExecutor {
                 activity,
                 stateMachine,
                 component,
-                deployment));
+                deployment,
+                requirement,
+                testCase));
 
     CompensationAction comp =
         warnings -> {
@@ -1725,6 +1795,8 @@ final class BatchMutationExecutor {
                     VpWriteApiGateway.syncActivityPartitionContainment(
                         parentShape, null, shape.getModelElement());
                     VpWriteApiGateway.syncStructuralContainment(
+                        parentShape, null, shape.getModelElement());
+                    VpWriteApiGateway.syncRequirementContainment(
                         parentShape, null, shape.getModelElement());
                   }
                   VpWriteApiGateway.removeDiagramElementView(diagram, shape);
@@ -1809,6 +1881,8 @@ final class BatchMutationExecutor {
                   VpWriteApiGateway.syncActivityPartitionContainment(
                       currentParent, snapshot.oldParent, shape.getModelElement());
                   VpWriteApiGateway.syncStructuralContainment(
+                      currentParent, snapshot.oldParent, shape.getModelElement());
+                  VpWriteApiGateway.syncRequirementContainment(
                       currentParent, snapshot.oldParent, shape.getModelElement());
                 }
                 if (snapshot.boundsChanged) {
@@ -2705,7 +2779,9 @@ final class BatchMutationExecutor {
       boolean activityChanging,
       boolean stateMachineChanging,
       boolean componentChanging,
-      boolean deploymentChanging) {
+      boolean deploymentChanging,
+      boolean requirementChanging,
+      boolean testCaseChanging) {
     String oldName = nameChanging ? element.getName() : null;
     String oldDoc = docChanging ? element.getDocumentation() : null;
     String oldHtmlDoc = docChanging ? element.getHTMLDocumentation() : null;
@@ -2840,6 +2916,29 @@ final class BatchMutationExecutor {
       }
     }
 
+    RequirementElementSpec oldRequirementSpec = null;
+    if (requirementChanging && element instanceof IRequirement) {
+      IRequirement req = (IRequirement) element;
+      oldRequirementSpec =
+          new RequirementElementSpec(
+              req.getRequirementId() != null ? req.getRequirementId() : "",
+              req.getText() != null ? req.getText() : "",
+              req.getSource() != null ? req.getSource() : "",
+              req.getKind() != null ? req.getKind() : "",
+              req.getVerifyMethod() != null ? req.getVerifyMethod() : "",
+              req.getRisk() != null ? req.getRisk() : "");
+    }
+
+    IModelElement oldTestCaseModel = null;
+    List<TestCaseStepSpec> oldTestCaseSteps = null;
+    if (testCaseChanging && element instanceof ITestCase) {
+      ITestCase tc = (ITestCase) element;
+      oldTestCaseModel = tc.getModel();
+      oldTestCaseSteps =
+          snapshotTestCaseSteps(
+              tc.toStepArray(), Collections.newSetFromMap(new java.util.IdentityHashMap<>()));
+    }
+
     return new ElementSnapshot(
         nameChanging,
         oldName,
@@ -2872,7 +2971,32 @@ final class BatchMutationExecutor {
         oldNodeIsActive,
         oldFileName,
         oldDeploymentLocation,
-        oldExecutionLocation);
+        oldExecutionLocation,
+        requirementChanging,
+        oldRequirementSpec,
+        testCaseChanging,
+        oldTestCaseModel,
+        oldTestCaseSteps);
+  }
+
+  private static List<TestCaseStepSpec> snapshotTestCaseSteps(
+      ITestCaseStep[] rawSteps, Set<ITestCaseStep> visited) {
+    if (rawSteps == null || rawSteps.length == 0) {
+      return List.of();
+    }
+    List<TestCaseStepSpec> result = new ArrayList<>(rawSteps.length);
+    for (ITestCaseStep step : rawSteps) {
+      if (step == null || !visited.add(step)) {
+        continue;
+      }
+      result.add(
+          new TestCaseStepSpec(
+              step.getName() != null ? step.getName() : "",
+              step.getProcedure() != null ? step.getProcedure() : "",
+              step.getExpectedResults() != null ? step.getExpectedResults() : "",
+              snapshotTestCaseSteps(step.toStepArray(), visited)));
+    }
+    return List.copyOf(result);
   }
 
   private void restoreElementSnapshot(
@@ -2981,6 +3105,22 @@ final class BatchMutationExecutor {
                   snap.oldDeploymentLocation != null ? snap.oldDeploymentLocation : "");
               depSpec.setExecutionLocation(
                   snap.oldExecutionLocation != null ? snap.oldExecutionLocation : "");
+            }
+          }
+          if (snap.requirementChanging
+              && snap.oldRequirementSpec != null
+              && element instanceof IRequirement) {
+            VpWriteApiGateway.applyRequirementSpec((IRequirement) element, snap.oldRequirementSpec);
+          }
+          if (snap.testCaseChanging && element instanceof ITestCase) {
+            ITestCase tc = (ITestCase) element;
+            tc.setModel(snap.oldTestCaseModel);
+            if (snap.oldTestCaseSteps != null) {
+              VpWriteApiGateway.applyTestCaseSpec(
+                  tc,
+                  new TestCaseElementSpec(null, snap.oldTestCaseSteps),
+                  null,
+                  gateway.requireModelElementFactory());
             }
           }
           return null;
@@ -3106,6 +3246,65 @@ final class BatchMutationExecutor {
       return null;
     }
     return new ActivityElementSpec(spec.getGuard(), substituteRef(spec.getRepresentsId(), aliases));
+  }
+
+  private static TestCaseElementSpec resolveTestCaseSpecRefs(
+      TestCaseElementSpec spec, Map<String, String> aliases) {
+    if (spec == null) {
+      return null;
+    }
+    return new TestCaseElementSpec(substituteRef(spec.getModelId(), aliases), spec.getSteps());
+  }
+
+  private void validateTestCaseSpecWithRefs(
+      IProject project,
+      TestCaseElementSpec rawSpec,
+      String normalizedModelType,
+      IModelElement literalElement,
+      boolean allowClearModelId,
+      int stepIndex,
+      String op,
+      Map<String, AliasMeta> declared,
+      Map<String, Integer> allDeclaredAliasSteps,
+      boolean dryRun) {
+    if (rawSpec == null) {
+      return;
+    }
+    String rawModelId = rawSpec.getModelId();
+    String probeModelId = rawModelId;
+    if (rawModelId != null && !rawModelId.isEmpty()) {
+      ResolvedRef modelRef =
+          resolveAndCheckRef(
+              rawModelId,
+              "test_case.model_id",
+              EnumSet.of(BatchAliasKind.ELEMENT),
+              stepIndex,
+              op,
+              declared,
+              allDeclaredAliasSteps,
+              dryRun);
+      if (modelRef.isAliasRef()) {
+        probeModelId = REF_PLACEHOLDER_ID;
+      } else {
+        IModelElement target = gateway.findModelElementById(project, modelRef.literalId);
+        if (target == null) {
+          throw new VpNotFoundException("Target model element not found: " + modelRef.literalId);
+        }
+        probeModelId = modelRef.literalId;
+      }
+    }
+    TestCaseElementSpec probe = new TestCaseElementSpec(probeModelId, rawSpec.getSteps());
+    if (literalElement != null) {
+      gateway.validateTestCaseSpecForTargetElement(probe, literalElement);
+    } else if (allowClearModelId) {
+      VpWriteApiGateway.validateTestCaseSpecBasic(probe, true);
+      if (!"TestCase".equals(normalizedModelType)) {
+        throw new VpValidationException(
+            "test_case payload is only valid for TestCase elements, got: " + normalizedModelType);
+      }
+    } else {
+      VpWriteApiGateway.validateTestCaseSpecForModelType(probe, normalizedModelType);
+    }
   }
 
   private static ComponentElementSpec resolveComponentSpecRefs(
@@ -3433,6 +3632,65 @@ final class BatchMutationExecutor {
         readOptionalString(obj, "execution_location"));
   }
 
+  private static RequirementElementSpec readOptionalRequirementSpec(
+      Map<String, Object> map, String field) {
+    Map<String, Object> obj = readOptionalMap(map, field);
+    if (obj == null) {
+      return null;
+    }
+    return new RequirementElementSpec(
+        readOptionalString(obj, "requirement_id"),
+        readOptionalString(obj, "text"),
+        readOptionalString(obj, "source"),
+        readOptionalString(obj, "kind"),
+        readOptionalString(obj, "verify_method"),
+        readOptionalString(obj, "risk"));
+  }
+
+  private static TestCaseElementSpec readOptionalTestCaseSpec(
+      Map<String, Object> map, String field) {
+    Map<String, Object> obj = readOptionalMap(map, field);
+    if (obj == null) {
+      return null;
+    }
+    String modelId = readOptionalString(obj, "model_id");
+    List<TestCaseStepSpec> steps = null;
+    if (obj.containsKey("steps") && obj.get("steps") != null) {
+      steps = readTestCaseStepList(obj.get("steps"), "test_case.steps", 1);
+    }
+    return new TestCaseElementSpec(modelId, steps);
+  }
+
+  @SuppressWarnings("unchecked")
+  private static List<TestCaseStepSpec> readTestCaseStepList(
+      Object raw, String fieldPath, int depth) {
+    if (depth > 10) {
+      throw new VpValidationException("Field '" + fieldPath + "' exceeds maximum nesting depth");
+    }
+    if (!(raw instanceof List)) {
+      throw new VpValidationException("Field '" + fieldPath + "' must be an array");
+    }
+    List<?> list = (List<?>) raw;
+    List<TestCaseStepSpec> out = new ArrayList<>(list.size());
+    for (Object item : list) {
+      if (!(item instanceof Map)) {
+        throw new VpValidationException("Field '" + fieldPath + "' must contain only JSON objects");
+      }
+      Map<String, Object> stepObj = (Map<String, Object>) item;
+      List<TestCaseStepSpec> subSteps = List.of();
+      if (stepObj.containsKey("steps") && stepObj.get("steps") != null) {
+        subSteps = readTestCaseStepList(stepObj.get("steps"), fieldPath + "[].steps", depth + 1);
+      }
+      out.add(
+          new TestCaseStepSpec(
+              readOptionalString(stepObj, "name"),
+              readOptionalString(stepObj, "procedure"),
+              readOptionalString(stepObj, "expected_results"),
+              subSteps));
+    }
+    return List.copyOf(out);
+  }
+
   @SuppressWarnings("unchecked")
   private static List<CombinedFragmentOperandSpec> readOptionalOperands(
       Map<String, Object> map, String field) {
@@ -3479,6 +3737,67 @@ final class BatchMutationExecutor {
         .ifPresent(s -> out.put("state_machine", stateMachineDetailsToSnakeMap(s)));
     dto.getComponent().ifPresent(c -> out.put("component", componentDetailsToSnakeMap(c)));
     dto.getDeployment().ifPresent(d -> out.put("deployment", deploymentDetailsToSnakeMap(d)));
+    dto.getRequirement().ifPresent(r -> out.put("requirement", requirementDetailsToSnakeMap(r)));
+    dto.getTestCase().ifPresent(t -> out.put("test_case", testCaseDetailsToSnakeMap(t)));
+    return out;
+  }
+
+  private static Map<String, Object> requirementDetailsToSnakeMap(RequirementDetailsDto r) {
+    Map<String, Object> out = new LinkedHashMap<>();
+    r.getRequirementId().ifPresent(v -> out.put("requirement_id", v));
+    r.getText().ifPresent(v -> out.put("text", v));
+    r.getSource().ifPresent(v -> out.put("source", v));
+    r.getKind().ifPresent(v -> out.put("kind", v));
+    r.getVerifyMethod().ifPresent(v -> out.put("verify_method", v));
+    r.getRisk().ifPresent(v -> out.put("risk", v));
+    r.getParentRequirementId().ifPresent(v -> out.put("parent_requirement_id", v));
+    return out;
+  }
+
+  private static Map<String, Object> testCaseDetailsToSnakeMap(TestCaseDetailsDto t) {
+    Map<String, Object> out = new LinkedHashMap<>();
+    t.getModelId().ifPresent(v -> out.put("model_id", v));
+    t.getModelName().ifPresent(v -> out.put("model_name", v));
+    if (!t.getSteps().isEmpty()) {
+      List<Map<String, Object>> steps = new ArrayList<>(t.getSteps().size());
+      for (TestCaseStepDto step : t.getSteps()) {
+        steps.add(testCaseStepToSnakeMap(step));
+      }
+      out.put("steps", steps);
+    }
+    return out;
+  }
+
+  private static Map<String, Object> testCaseStepToSnakeMap(TestCaseStepDto s) {
+    Map<String, Object> out = new LinkedHashMap<>();
+    s.getName().ifPresent(v -> out.put("name", v));
+    s.getProcedure().ifPresent(v -> out.put("procedure", v));
+    s.getExpectedResults().ifPresent(v -> out.put("expected_results", v));
+    if (!s.getSteps().isEmpty()) {
+      List<Map<String, Object>> subSteps = new ArrayList<>(s.getSteps().size());
+      for (TestCaseStepDto sub : s.getSteps()) {
+        subSteps.add(testCaseStepToSnakeMap(sub));
+      }
+      out.put("steps", subSteps);
+    }
+    return out;
+  }
+
+  private static Map<String, Object> requirementNodeSummaryToSnakeMap(RequirementNodeSummaryDto r) {
+    Map<String, Object> out = new LinkedHashMap<>();
+    r.getParentId().ifPresent(v -> out.put("parent_id", v));
+    r.getRequirementId().ifPresent(v -> out.put("requirement_id", v));
+    r.getText().ifPresent(v -> out.put("text", v));
+    r.getKind().ifPresent(v -> out.put("kind", v));
+    r.getVerifyMethod().ifPresent(v -> out.put("verify_method", v));
+    r.getRisk().ifPresent(v -> out.put("risk", v));
+    return out;
+  }
+
+  private static Map<String, Object> testCaseNodeSummaryToSnakeMap(TestCaseNodeSummaryDto t) {
+    Map<String, Object> out = new LinkedHashMap<>();
+    t.getModelId().ifPresent(v -> out.put("model_id", v));
+    t.getStepCount().ifPresent(v -> out.put("step_count", v));
     return out;
   }
 
@@ -3629,6 +3948,8 @@ final class BatchMutationExecutor {
         .ifPresent(s -> out.put("state_machine", stateMachineNodeSummaryToSnakeMap(s)));
     n.getComponent().ifPresent(c -> out.put("component", componentNodeSummaryToSnakeMap(c)));
     n.getDeployment().ifPresent(d -> out.put("deployment", deploymentNodeSummaryToSnakeMap(d)));
+    n.getRequirement().ifPresent(r -> out.put("requirement", requirementNodeSummaryToSnakeMap(r)));
+    n.getTestCase().ifPresent(t -> out.put("test_case", testCaseNodeSummaryToSnakeMap(t)));
     return out;
   }
 
@@ -3927,6 +4248,11 @@ final class BatchMutationExecutor {
     final String oldFileName;
     final String oldDeploymentLocation;
     final String oldExecutionLocation;
+    final boolean requirementChanging;
+    final RequirementElementSpec oldRequirementSpec;
+    final boolean testCaseChanging;
+    final IModelElement oldTestCaseModel;
+    final List<TestCaseStepSpec> oldTestCaseSteps;
 
     ElementSnapshot(
         boolean nameChanging,
@@ -3960,7 +4286,12 @@ final class BatchMutationExecutor {
         boolean oldNodeIsActive,
         String oldFileName,
         String oldDeploymentLocation,
-        String oldExecutionLocation) {
+        String oldExecutionLocation,
+        boolean requirementChanging,
+        RequirementElementSpec oldRequirementSpec,
+        boolean testCaseChanging,
+        IModelElement oldTestCaseModel,
+        List<TestCaseStepSpec> oldTestCaseSteps) {
       this.nameChanging = nameChanging;
       this.oldName = oldName;
       this.docChanging = docChanging;
@@ -3993,6 +4324,11 @@ final class BatchMutationExecutor {
       this.oldFileName = oldFileName;
       this.oldDeploymentLocation = oldDeploymentLocation;
       this.oldExecutionLocation = oldExecutionLocation;
+      this.requirementChanging = requirementChanging;
+      this.oldRequirementSpec = oldRequirementSpec;
+      this.testCaseChanging = testCaseChanging;
+      this.oldTestCaseModel = oldTestCaseModel;
+      this.oldTestCaseSteps = oldTestCaseSteps;
     }
   }
 

@@ -39,8 +39,11 @@ import io.github.venth.vpmcp.domain.NodeDto;
 import io.github.venth.vpmcp.domain.OperationSpec;
 import io.github.venth.vpmcp.domain.ParameterSpec;
 import io.github.venth.vpmcp.domain.ProjectSaveResultDto;
+import io.github.venth.vpmcp.domain.RequirementElementSpec;
 import io.github.venth.vpmcp.domain.StateMachineElementSpec;
 import io.github.venth.vpmcp.domain.SubdiagramLinkDto;
+import io.github.venth.vpmcp.domain.TestCaseElementSpec;
+import io.github.venth.vpmcp.domain.TestCaseStepSpec;
 import io.github.venth.vpmcp.domain.UpdateDiagramElementRequest;
 import io.github.venth.vpmcp.domain.UpdateElementRequest;
 import io.github.venth.vpmcp.ports.VpBatchExecutionException;
@@ -225,6 +228,8 @@ final class WriteRequestHandler {
     StateMachineElementSpec stateMachine = readOptionalStateMachineSpec(json, "stateMachine");
     ComponentElementSpec component = readOptionalComponentSpec(json, "component");
     DeploymentElementSpec deployment = readOptionalDeploymentSpec(json, "deployment");
+    RequirementElementSpec requirement = readOptionalRequirementSpec(json, "requirement");
+    TestCaseElementSpec testCase = readOptionalTestCaseSpec(json, "testCase");
 
     ElementDetailsDto created =
         writeGateway.createElement(
@@ -241,7 +246,9 @@ final class WriteRequestHandler {
                 activity,
                 stateMachine,
                 component,
-                deployment));
+                deployment,
+                requirement,
+                testCase));
     return new WriteResponse(201, "Created", created);
   }
 
@@ -264,6 +271,8 @@ final class WriteRequestHandler {
     StateMachineElementSpec stateMachine = readOptionalStateMachineSpec(json, "stateMachine");
     ComponentElementSpec component = readOptionalComponentSpec(json, "component");
     DeploymentElementSpec deployment = readOptionalDeploymentSpec(json, "deployment");
+    RequirementElementSpec requirement = readOptionalRequirementSpec(json, "requirement");
+    TestCaseElementSpec testCase = readOptionalTestCaseSpec(json, "testCase");
 
     ElementDetailsDto updated =
         writeGateway.updateElement(
@@ -282,7 +291,9 @@ final class WriteRequestHandler {
                 activity,
                 stateMachine,
                 component,
-                deployment));
+                deployment,
+                requirement,
+                testCase));
     return new WriteResponse(200, "OK", updated);
   }
 
@@ -669,6 +680,70 @@ final class WriteRequestHandler {
         readOptionalString(depObj, "fileName"),
         readOptionalString(depObj, "deploymentLocation"),
         readOptionalString(depObj, "executionLocation"));
+  }
+
+  private static RequirementElementSpec readOptionalRequirementSpec(JsonObject obj, String field) {
+    if (!obj.has(field) || obj.get(field).isJsonNull()) {
+      return null;
+    }
+    JsonElement element = obj.get(field);
+    if (!element.isJsonObject()) {
+      throw new VpValidationException("Field '" + field + "' must be a JSON object");
+    }
+    JsonObject reqObj = element.getAsJsonObject();
+    return new RequirementElementSpec(
+        readOptionalString(reqObj, "requirementId"),
+        readOptionalString(reqObj, "text"),
+        readOptionalString(reqObj, "source"),
+        readOptionalString(reqObj, "kind"),
+        readOptionalString(reqObj, "verifyMethod"),
+        readOptionalString(reqObj, "risk"));
+  }
+
+  private static TestCaseElementSpec readOptionalTestCaseSpec(JsonObject obj, String field) {
+    if (!obj.has(field) || obj.get(field).isJsonNull()) {
+      return null;
+    }
+    JsonElement element = obj.get(field);
+    if (!element.isJsonObject()) {
+      throw new VpValidationException("Field '" + field + "' must be a JSON object");
+    }
+    JsonObject tcObj = element.getAsJsonObject();
+    String modelId = readOptionalString(tcObj, "modelId");
+    List<TestCaseStepSpec> steps = null;
+    if (tcObj.has("steps") && !tcObj.get("steps").isJsonNull()) {
+      steps = readTestCaseStepList(tcObj.get("steps"), "testCase.steps", 1);
+    }
+    return new TestCaseElementSpec(modelId, steps);
+  }
+
+  private static List<TestCaseStepSpec> readTestCaseStepList(
+      JsonElement element, String fieldPath, int depth) {
+    if (depth > 10) {
+      throw new VpValidationException("Field '" + fieldPath + "' exceeds maximum nesting depth");
+    }
+    if (!element.isJsonArray()) {
+      throw new VpValidationException("Field '" + fieldPath + "' must be an array");
+    }
+    JsonArray array = element.getAsJsonArray();
+    List<TestCaseStepSpec> result = new ArrayList<>(array.size());
+    for (JsonElement item : array) {
+      if (item == null || !item.isJsonObject()) {
+        throw new VpValidationException("Field '" + fieldPath + "' must contain only JSON objects");
+      }
+      JsonObject stepObj = item.getAsJsonObject();
+      List<TestCaseStepSpec> subSteps = List.of();
+      if (stepObj.has("steps") && !stepObj.get("steps").isJsonNull()) {
+        subSteps = readTestCaseStepList(stepObj.get("steps"), fieldPath + "[].steps", depth + 1);
+      }
+      result.add(
+          new TestCaseStepSpec(
+              readOptionalString(stepObj, "name"),
+              readOptionalString(stepObj, "procedure"),
+              readOptionalString(stepObj, "expectedResults"),
+              subSteps));
+    }
+    return List.copyOf(result);
   }
 
   private static AttributeSpec readOptionalAttributeSpec(JsonObject obj, String field) {

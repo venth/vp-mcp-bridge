@@ -19,6 +19,7 @@ import com.vp.plugin.model.IProject;
 import com.vp.plugin.model.IRelationship;
 import com.vp.plugin.model.IRelationshipEnd;
 import com.vp.plugin.model.IState2;
+import com.vp.plugin.model.ITestCase;
 import com.vp.plugin.model.ITransition2;
 import com.vp.plugin.model.ITrigger;
 import io.github.venth.vpmcp.domain.DuplicateElementRefDto;
@@ -121,6 +122,7 @@ public final class RepositoryNavigationService {
           "LiteralSpecification",
           "OpaqueExpression",
           "ValueSpecification",
+          "TestCaseStep",
           // Relationships / connectors
           "Association",
           "AssociationClass",
@@ -128,6 +130,11 @@ public final class RepositoryNavigationService {
           "Abstraction",
           "Dependency",
           "RQTrace",
+          "RequirementDerive",
+          "RQRefine",
+          "Satisfy",
+          "Verify",
+          "SysMLCopy",
           "Generalization",
           "GeneralizationSet",
           "Realization",
@@ -716,6 +723,10 @@ public final class RepositoryNavigationService {
         recordAttachedArray(attachedIds, ((IPort) elem).toPortArray());
       } else if (elem instanceof IArtifact) {
         recordAttachedArray(attachedIds, ((IArtifact) elem).toDeploymentSpecificationArray());
+      } else if (elem instanceof ITestCase) {
+        if (((ITestCase) elem).getModel() != null) {
+          recordAttached(attachedIds, elem);
+        }
       }
     }
     return attachedIds;

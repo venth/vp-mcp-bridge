@@ -22,6 +22,8 @@ public final class UpdateElementRequest {
   private final StateMachineElementSpec stateMachine;
   private final ComponentElementSpec component;
   private final DeploymentElementSpec deployment;
+  private final RequirementElementSpec requirement;
+  private final TestCaseElementSpec testCase;
 
   public UpdateElementRequest(
       String name,
@@ -37,6 +39,8 @@ public final class UpdateElementRequest {
         removeStereotypes,
         setTaggedValues,
         removeTaggedValues,
+        null,
+        null,
         null,
         null,
         null,
@@ -71,6 +75,8 @@ public final class UpdateElementRequest {
         null,
         null,
         null,
+        null,
+        null,
         null);
   }
 
@@ -96,6 +102,8 @@ public final class UpdateElementRequest {
         operation,
         baseClassifierId,
         bpmn,
+        null,
+        null,
         null,
         null,
         null,
@@ -129,6 +137,8 @@ public final class UpdateElementRequest {
         activity,
         stateMachine,
         null,
+        null,
+        null,
         null);
   }
 
@@ -147,6 +157,42 @@ public final class UpdateElementRequest {
       StateMachineElementSpec stateMachine,
       ComponentElementSpec component,
       DeploymentElementSpec deployment) {
+    this(
+        name,
+        documentation,
+        addStereotypes,
+        removeStereotypes,
+        setTaggedValues,
+        removeTaggedValues,
+        attribute,
+        operation,
+        baseClassifierId,
+        bpmn,
+        activity,
+        stateMachine,
+        component,
+        deployment,
+        null,
+        null);
+  }
+
+  public UpdateElementRequest(
+      String name,
+      String documentation,
+      List<String> addStereotypes,
+      List<String> removeStereotypes,
+      Map<String, String> setTaggedValues,
+      List<String> removeTaggedValues,
+      AttributeSpec attribute,
+      OperationSpec operation,
+      String baseClassifierId,
+      BpmnElementSpec bpmn,
+      ActivityElementSpec activity,
+      StateMachineElementSpec stateMachine,
+      ComponentElementSpec component,
+      DeploymentElementSpec deployment,
+      RequirementElementSpec requirement,
+      TestCaseElementSpec testCase) {
     this.name = name;
     this.documentation = documentation;
     this.addStereotypes = addStereotypes != null ? List.copyOf(addStereotypes) : List.of();
@@ -165,6 +211,8 @@ public final class UpdateElementRequest {
     this.stateMachine = stateMachine;
     this.component = component;
     this.deployment = deployment;
+    this.requirement = requirement;
+    this.testCase = testCase;
   }
 
   public String getName() {
@@ -223,6 +271,14 @@ public final class UpdateElementRequest {
     return deployment;
   }
 
+  public RequirementElementSpec getRequirement() {
+    return requirement;
+  }
+
+  public TestCaseElementSpec getTestCase() {
+    return testCase;
+  }
+
   public boolean hasAnyMutation() {
     return name != null
         || documentation != null
@@ -237,7 +293,9 @@ public final class UpdateElementRequest {
         || (activity != null && activity.hasAnyField())
         || (stateMachine != null && stateMachine.hasAnyField())
         || (component != null && component.hasAnyField())
-        || (deployment != null && deployment.hasAnyField());
+        || (deployment != null && deployment.hasAnyField())
+        || (requirement != null && requirement.hasAnyField())
+        || (testCase != null && testCase.hasAnyField());
   }
 
   @Override
@@ -262,7 +320,9 @@ public final class UpdateElementRequest {
         && Objects.equals(activity, that.activity)
         && Objects.equals(stateMachine, that.stateMachine)
         && Objects.equals(component, that.component)
-        && Objects.equals(deployment, that.deployment);
+        && Objects.equals(deployment, that.deployment)
+        && Objects.equals(requirement, that.requirement)
+        && Objects.equals(testCase, that.testCase);
   }
 
   @Override
@@ -281,7 +341,9 @@ public final class UpdateElementRequest {
         activity,
         stateMachine,
         component,
-        deployment);
+        deployment,
+        requirement,
+        testCase);
   }
 
   @Override
@@ -314,6 +376,10 @@ public final class UpdateElementRequest {
         + component
         + ", deployment="
         + deployment
+        + ", requirement="
+        + requirement
+        + ", testCase="
+        + testCase
         + "}";
   }
 }
