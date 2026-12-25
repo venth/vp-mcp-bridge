@@ -218,6 +218,33 @@ class VpBridgePluginTest {
     assertThat(plugin.getRunningPort()).isEqualTo(-1);
   }
 
+  @Test
+  void shouldRegisterSharedGatewayOnLoadedAndInvokeUiUnloadHookOnUnloaded() throws Exception {
+    VpGateway sharedGateway = healthOnlyGateway(new HealthStatus("ok", true, "RuntimeProject"));
+    AtomicBoolean uiCleanedUp = new AtomicBoolean(false);
+    VpBridgePlugin plugin =
+        new VpBridgePlugin(
+            () -> sharedGateway, () -> 0, () -> stubViewManager(new CopyOnWriteArrayList<>()));
+
+    try {
+      plugin.loaded(new VPPluginInfo("io.github.venth.vpmcp", new File(".")));
+      flushEdt();
+
+      assertThat(VpPluginRuntime.getOrCreateGateway()).isSameAs(sharedGateway);
+
+      VpPluginRuntime.registerUiUnloadHook(() -> uiCleanedUp.set(true));
+      plugin.unloaded();
+      flushEdt();
+
+      assertThat(uiCleanedUp.get()).isTrue();
+      assertThat(VpPluginRuntime.getOrCreateGateway()).isNotSameAs(sharedGateway);
+    } finally {
+      VpPluginRuntime.clearActiveGateway();
+      VpPluginRuntime.runAndClearUiUnloadHook();
+      plugin.unloaded();
+    }
+  }
+
   private static void flushEdt() throws Exception {
     SwingUtilities.invokeAndWait(() -> {});
   }
