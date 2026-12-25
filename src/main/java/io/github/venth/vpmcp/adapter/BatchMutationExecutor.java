@@ -7,6 +7,8 @@ import com.vp.plugin.diagram.IInteractionDiagramUIModel;
 import com.vp.plugin.diagram.IShapeUIModel;
 import com.vp.plugin.diagram.shape.IBPPoolUIModel;
 import com.vp.plugin.diagram.shape.IBPSubProcessUIModel;
+import com.vp.plugin.model.IActivityObjectFlow;
+import com.vp.plugin.model.IActivityPartition;
 import com.vp.plugin.model.IActor;
 import com.vp.plugin.model.IAttribute;
 import com.vp.plugin.model.IBPLane;
@@ -16,16 +18,23 @@ import com.vp.plugin.model.IBPPool;
 import com.vp.plugin.model.IBPSubProcess;
 import com.vp.plugin.model.IClass;
 import com.vp.plugin.model.IComponent;
+import com.vp.plugin.model.IControlFlow;
 import com.vp.plugin.model.IInteractionActor;
 import com.vp.plugin.model.IInteractionLifeLine;
 import com.vp.plugin.model.IModelElement;
 import com.vp.plugin.model.INoChildrenBaseModelElement;
 import com.vp.plugin.model.INoChildrenNoRelationshipBaseModelElement;
+import com.vp.plugin.model.IObjectFlow;
 import com.vp.plugin.model.IOperation;
 import com.vp.plugin.model.IPackage;
 import com.vp.plugin.model.IProject;
+import com.vp.plugin.model.IState2;
 import com.vp.plugin.model.ITaggedValue;
 import com.vp.plugin.model.ITaggedValueContainer;
+import com.vp.plugin.model.ITransition2;
+import io.github.venth.vpmcp.domain.ActivityDetailsDto;
+import io.github.venth.vpmcp.domain.ActivityElementSpec;
+import io.github.venth.vpmcp.domain.ActivityNodeSummaryDto;
 import io.github.venth.vpmcp.domain.AddDiagramNodeRequest;
 import io.github.venth.vpmcp.domain.AttributeDetailsDto;
 import io.github.venth.vpmcp.domain.AttributeSpec;
@@ -61,6 +70,9 @@ import io.github.venth.vpmcp.domain.OperationDetailsDto;
 import io.github.venth.vpmcp.domain.OperationSpec;
 import io.github.venth.vpmcp.domain.ParameterDto;
 import io.github.venth.vpmcp.domain.ParameterSpec;
+import io.github.venth.vpmcp.domain.StateMachineDetailsDto;
+import io.github.venth.vpmcp.domain.StateMachineElementSpec;
+import io.github.venth.vpmcp.domain.StateMachineNodeSummaryDto;
 import io.github.venth.vpmcp.domain.SubdiagramLinkDto;
 import io.github.venth.vpmcp.domain.UpdateDiagramElementRequest;
 import io.github.venth.vpmcp.domain.UpdateElementRequest;
@@ -112,7 +124,23 @@ final class BatchMutationExecutor {
           "BPStartEvent",
           "BPIntermediateEvent",
           "BPEndEvent",
-          "BPGateway");
+          "BPGateway",
+          "InitialNode",
+          "ActivityFinalNode",
+          "FlowFinalNode",
+          "DecisionNode",
+          "MergeNode",
+          "ForkNode",
+          "JoinNode",
+          "ObjectNode",
+          "InitialPseudoState",
+          "Choice",
+          "Junction",
+          "ShallowHistory",
+          "DeepHistory",
+          "Terminate",
+          "Fork",
+          "Join");
 
   private final VpWriteApiGateway gateway;
 
@@ -364,6 +392,8 @@ final class BatchMutationExecutor {
     OperationSpec rawOp = readOptionalOperationSpec(params, "operation");
     String rawBaseClassifierId = readOptionalString(params, "base_classifier_id");
     BpmnElementSpec rawBpmn = readOptionalBpmnSpec(params, "bpmn");
+    ActivityElementSpec rawActivity = readOptionalActivitySpec(params, "activity");
+    StateMachineElementSpec rawStateMachine = readOptionalStateMachineSpec(params, "state_machine");
 
     VpWriteApiGateway.validateOptionalName(name);
     VpWriteApiGateway.validateOptionalDocumentation(documentation);
@@ -406,6 +436,18 @@ final class BatchMutationExecutor {
         declared,
         allDeclaredAliasSteps,
         dryRun);
+    validateActivitySpecWithRefs(
+        project,
+        rawActivity,
+        normalizedType,
+        null,
+        false,
+        stepIndex,
+        op,
+        declared,
+        allDeclaredAliasSteps,
+        dryRun);
+    VpWriteApiGateway.validateStateMachineSpecForModelType(rawStateMachine, normalizedType);
 
     boolean requiresUmlTypedParent =
         "Attribute".equals(normalizedType) || "Operation".equals(normalizedType);
@@ -490,6 +532,8 @@ final class BatchMutationExecutor {
     OperationSpec rawOp = readOptionalOperationSpec(params, "operation");
     String rawBaseClassifierId = readOptionalString(params, "base_classifier_id");
     BpmnElementSpec rawBpmn = readOptionalBpmnSpec(params, "bpmn");
+    ActivityElementSpec rawActivity = readOptionalActivitySpec(params, "activity");
+    StateMachineElementSpec rawStateMachine = readOptionalStateMachineSpec(params, "state_machine");
 
     UpdateElementRequest probe =
         new UpdateElementRequest(
@@ -502,7 +546,9 @@ final class BatchMutationExecutor {
             rawAttr,
             rawOp,
             rawBaseClassifierId,
-            rawBpmn);
+            rawBpmn,
+            rawActivity,
+            rawStateMachine);
     if (!probe.hasAnyMutation()) {
       throw new VpValidationException("At least one field must be provided for update");
     }
@@ -548,6 +594,27 @@ final class BatchMutationExecutor {
             allDeclaredAliasSteps,
             dryRun);
       }
+      if (rawActivity != null) {
+        validateActivitySpecWithRefs(
+            project,
+            rawActivity,
+            targetType,
+            null,
+            true,
+            stepIndex,
+            op,
+            declared,
+            allDeclaredAliasSteps,
+            dryRun);
+      }
+      if (rawStateMachine != null) {
+        if ("Transition2".equals(targetType)) {
+          VpWriteApiGateway.validateStateMachineSpecForRelationshipType(
+              rawStateMachine, targetType);
+        } else {
+          VpWriteApiGateway.validateStateMachineSpecForModelType(rawStateMachine, targetType);
+        }
+      }
     } else {
       IModelElement element = gateway.findModelElementById(project, targetRef.literalId);
       if (element == null) {
@@ -580,6 +647,22 @@ final class BatchMutationExecutor {
             declared,
             allDeclaredAliasSteps,
             dryRun);
+      }
+      if (rawActivity != null) {
+        validateActivitySpecWithRefs(
+            project,
+            rawActivity,
+            null,
+            element,
+            true,
+            stepIndex,
+            op,
+            declared,
+            allDeclaredAliasSteps,
+            dryRun);
+      }
+      if (rawStateMachine != null) {
+        gateway.validateStateMachineSpecForTargetElement(rawStateMachine, element);
       }
     }
   }
@@ -835,6 +918,9 @@ final class BatchMutationExecutor {
     String operationId = readOptionalString(params, "operation_id");
     String guard = readOptionalString(params, "guard");
     BpmnElementSpec bpmnSpec = readOptionalBpmnSpec(params, "bpmn");
+    ActivityElementSpec activitySpec = readOptionalActivitySpec(params, "activity");
+    StateMachineElementSpec stateMachineSpec =
+        readOptionalStateMachineSpec(params, "state_machine");
 
     VpWriteApiGateway.validateOptionalName(name);
     VpWriteApiGateway.validateOptionalDocumentation(documentation);
@@ -847,10 +933,19 @@ final class BatchMutationExecutor {
       throw new VpValidationException("from_shape_id and to_shape_id require diagram_id");
     }
 
-    boolean hasMessageOptions = messageKind != null || operationId != null || guard != null;
-    if (hasMessageOptions && !"Message".equals(relType)) {
+    boolean hasMessageOnlyOptions = messageKind != null || operationId != null;
+    if (hasMessageOnlyOptions && !"Message".equals(relType)) {
       throw new VpValidationException(
-          "message_kind, operation_id, and guard are only valid when relationship_type is Message");
+          "message_kind and operation_id are only valid when relationship_type is Message");
+    }
+    if (guard != null
+        && !"Message".equals(relType)
+        && !"ControlFlow".equals(relType)
+        && !"ObjectFlow".equals(relType)
+        && !"Transition2".equals(relType)) {
+      throw new VpValidationException(
+          "guard is only valid for Message, ControlFlow, ObjectFlow, and Transition2, got: "
+              + relType);
     }
     if (messageKind != null && !CreateRelationshipRequest.isSupportedMessageKind(messageKind)) {
       throw new VpValidationException("Unsupported message_kind: " + messageKind);
@@ -893,6 +988,26 @@ final class BatchMutationExecutor {
 
     if (bpmnSpec != null) {
       VpWriteApiGateway.validateBpmnSpecForRelationshipType(bpmnSpec, relType);
+    }
+    if (activitySpec != null) {
+      VpWriteApiGateway.validateActivitySpecForRelationshipType(activitySpec, relType);
+    }
+    if (stateMachineSpec != null) {
+      VpWriteApiGateway.validateStateMachineSpecForRelationshipType(stateMachineSpec, relType);
+    }
+    if (guard != null
+        && activitySpec != null
+        && activitySpec.getGuard() != null
+        && !guard.equals(activitySpec.getGuard())) {
+      throw new VpValidationException(
+          "Top-level guard conflicts with activity.guard; specify one consistent guard value");
+    }
+    if (guard != null
+        && stateMachineSpec != null
+        && stateMachineSpec.getGuard() != null
+        && !guard.equals(stateMachineSpec.getGuard())) {
+      throw new VpValidationException(
+          "Top-level guard conflicts with state_machine.guard; specify one consistent guard value");
     }
 
     ResolvedRef fromRef =
@@ -1402,7 +1517,9 @@ final class BatchMutationExecutor {
             resolveAttributeSpecRefs(readOptionalAttributeSpec(params, "attribute"), aliases),
             resolveOperationSpecRefs(readOptionalOperationSpec(params, "operation"), aliases),
             substituteRef(readOptionalString(params, "base_classifier_id"), aliases),
-            resolveBpmnSpecRefs(readOptionalBpmnSpec(params, "bpmn"), aliases));
+            resolveBpmnSpecRefs(readOptionalBpmnSpec(params, "bpmn"), aliases),
+            resolveActivitySpecRefs(readOptionalActivitySpec(params, "activity"), aliases),
+            readOptionalStateMachineSpec(params, "state_machine"));
 
     ElementDetailsDto created = gateway.createElement(req);
     String elementId = created.getId();
@@ -1414,6 +1531,7 @@ final class BatchMutationExecutor {
             VpWriteApiGateway.inTransaction(
                 project,
                 () -> {
+                  VpWriteApiGateway.deleteBehavioralSubElements(elem);
                   elem.delete();
                   return null;
                 });
@@ -1438,6 +1556,9 @@ final class BatchMutationExecutor {
     String baseClassifierId =
         substituteRef(readOptionalString(params, "base_classifier_id"), aliases);
     BpmnElementSpec bpmn = resolveBpmnSpecRefs(readOptionalBpmnSpec(params, "bpmn"), aliases);
+    ActivityElementSpec activity =
+        resolveActivitySpecRefs(readOptionalActivitySpec(params, "activity"), aliases);
+    StateMachineElementSpec stateMachine = readOptionalStateMachineSpec(params, "state_machine");
 
     // Capture pre-update state for rollback.
     IModelElement existing = gateway.findModelElementById(project, elementId);
@@ -1452,7 +1573,9 @@ final class BatchMutationExecutor {
                 setTaggedValues,
                 removeTaggedValues,
                 baseClassifierId != null,
-                attr != null || opSpec != null || bpmn != null)
+                attr != null || opSpec != null || bpmn != null,
+                activity != null,
+                stateMachine != null)
             : null;
 
     ElementDetailsDto updated =
@@ -1468,7 +1591,9 @@ final class BatchMutationExecutor {
                 attr,
                 opSpec,
                 baseClassifierId,
-                bpmn));
+                bpmn,
+                activity,
+                stateMachine));
 
     CompensationAction comp =
         warnings -> {
@@ -1528,6 +1653,12 @@ final class BatchMutationExecutor {
             VpWriteApiGateway.inTransaction(
                 project,
                 () -> {
+                  IDiagramElement parentShape =
+                      shape instanceof IShapeUIModel ? ((IShapeUIModel) shape).getParent() : null;
+                  if (parentShape != null) {
+                    VpWriteApiGateway.syncActivityPartitionContainment(
+                        parentShape, null, shape.getModelElement());
+                  }
                   VpWriteApiGateway.removeDiagramElementView(diagram, shape);
                   return null;
                 });
@@ -1607,6 +1738,8 @@ final class BatchMutationExecutor {
                   if (snapshot.oldParent != null && currentParent != snapshot.oldParent) {
                     snapshot.oldParent.addChild(shape);
                   }
+                  VpWriteApiGateway.syncActivityPartitionContainment(
+                      currentParent, snapshot.oldParent, shape.getModelElement());
                 }
                 if (snapshot.boundsChanged) {
                   shape.setBounds(
@@ -1641,7 +1774,9 @@ final class BatchMutationExecutor {
             readOptionalString(params, "message_kind"),
             substituteRef(readOptionalString(params, "operation_id"), aliases),
             readOptionalString(params, "guard"),
-            resolveBpmnSpecRefs(readOptionalBpmnSpec(params, "bpmn"), aliases));
+            resolveBpmnSpecRefs(readOptionalBpmnSpec(params, "bpmn"), aliases),
+            resolveActivitySpecRefs(readOptionalActivitySpec(params, "activity"), aliases),
+            readOptionalStateMachineSpec(params, "state_machine"));
 
     CreatedRelationshipDto created = gateway.createRelationship(req);
     String relId = created.getId();
@@ -1676,6 +1811,7 @@ final class BatchMutationExecutor {
                       msg.delete();
                     }
                   }
+                  VpWriteApiGateway.deleteBehavioralSubElements(rel);
                   rel.delete();
                   return null;
                 });
@@ -2321,6 +2457,61 @@ final class BatchMutationExecutor {
     }
   }
 
+  private void validateActivitySpecWithRefs(
+      IProject project,
+      ActivityElementSpec spec,
+      String normalizedModelType,
+      IModelElement literalTarget,
+      boolean isUpdate,
+      int stepIndex,
+      String op,
+      Map<String, AliasMeta> declared,
+      Map<String, Integer> allDeclaredAliasSteps,
+      boolean dryRun) {
+    if (spec == null) {
+      return;
+    }
+    String sanitizedRepresentsId = spec.getRepresentsId();
+    if (sanitizedRepresentsId != null && !sanitizedRepresentsId.isEmpty()) {
+      ResolvedRef repRef =
+          resolveAndCheckRef(
+              sanitizedRepresentsId,
+              "activity.represents_id",
+              EnumSet.of(BatchAliasKind.ELEMENT),
+              stepIndex,
+              op,
+              declared,
+              allDeclaredAliasSteps,
+              dryRun);
+      if (repRef.isAliasRef()) {
+        sanitizedRepresentsId = REF_PLACEHOLDER_ID;
+      } else {
+        IModelElement rep = gateway.findModelElementById(project, repRef.literalId);
+        if (rep == null) {
+          throw new VpNotFoundException("Represents element not found: " + repRef.literalId);
+        }
+        sanitizedRepresentsId = repRef.literalId;
+      }
+    }
+    ActivityElementSpec probe = new ActivityElementSpec(spec.getGuard(), sanitizedRepresentsId);
+    if (literalTarget != null) {
+      gateway.validateActivitySpecForTargetElement(probe, literalTarget, isUpdate);
+    } else if (normalizedModelType != null) {
+      if (isUpdate
+          && ("ControlFlow".equals(normalizedModelType)
+              || "ObjectFlow".equals(normalizedModelType))) {
+        VpWriteApiGateway.validateActivitySpecForRelationshipType(probe, normalizedModelType);
+      } else if (isUpdate
+          && "ActivityPartition".equals(normalizedModelType)
+          && "".equals(sanitizedRepresentsId)) {
+        VpWriteApiGateway.validateActivitySpecForModelType(
+            new ActivityElementSpec(probe.getGuard(), null), normalizedModelType);
+      } else {
+        VpWriteApiGateway.validateActivitySpecForModelType(probe, normalizedModelType);
+      }
+    }
+  }
+
   private void validateParentTypeCompatibility(
       String childType,
       String parentType,
@@ -2348,6 +2539,10 @@ final class BatchMutationExecutor {
             childType
                 + " parent must be a BPPool, BPLane, BPSubProcess, or Package, got: "
                 + parentType);
+      }
+    } else if ("ActivityPartition".equals(parentType)) {
+      if (!VpWriteApiGateway.ACTIVITY_PARTITION_CONTAINABLE_TYPES.contains(childType)) {
+        throw new VpValidationException("ActivityPartition cannot contain " + childType);
       }
     } else if (NO_CHILDREN_MODEL_TYPES.contains(parentType)) {
       throw new VpValidationException("Parent element cannot contain children: " + parentType);
@@ -2385,6 +2580,10 @@ final class BatchMutationExecutor {
                 + " parent must be a BPPool, BPLane, BPSubProcess, or Package, got: "
                 + gateway.sanitizePlain(parent.getModelType()));
       }
+    } else if (parent instanceof IActivityPartition) {
+      if (!VpWriteApiGateway.ACTIVITY_PARTITION_CONTAINABLE_TYPES.contains(childType)) {
+        throw new VpValidationException("ActivityPartition cannot contain " + childType);
+      }
     } else if (parent instanceof INoChildrenBaseModelElement) {
       throw new VpValidationException(
           "Parent element cannot contain children: "
@@ -2415,7 +2614,9 @@ final class BatchMutationExecutor {
       Map<String, String> setTaggedValues,
       List<String> removeTaggedValues,
       boolean baseClassifierChanging,
-      boolean hasComplexSubObjectUpdate) {
+      boolean hasComplexSubObjectUpdate,
+      boolean activityChanging,
+      boolean stateMachineChanging) {
     String oldName = nameChanging ? element.getName() : null;
     String oldDoc = docChanging ? element.getDocumentation() : null;
     String oldHtmlDoc = docChanging ? element.getHTMLDocumentation() : null;
@@ -2464,6 +2665,52 @@ final class BatchMutationExecutor {
       oldBaseClassifierStr = lifeline.getBaseClassifierAsString();
     }
 
+    String oldActivityGuard = null;
+    IModelElement oldPartitionRepresents = null;
+    if (activityChanging) {
+      if (element instanceof IControlFlow) {
+        String g = ((IControlFlow) element).getGuard();
+        oldActivityGuard = g != null ? g : "";
+      } else if (element instanceof IActivityObjectFlow) {
+        String g = ((IActivityObjectFlow) element).getGuard();
+        oldActivityGuard = g != null ? g : "";
+      } else if (element instanceof IObjectFlow) {
+        com.vp.plugin.model.IGuard g = ((IObjectFlow) element).getGuard();
+        oldActivityGuard = g != null && g.getExpression() != null ? g.getExpression() : "";
+      } else if (element instanceof IActivityPartition) {
+        oldPartitionRepresents = ((IActivityPartition) element).getRepresents();
+      }
+    }
+
+    StateMachineElementSpec oldStateMachineSpec = null;
+    if (stateMachineChanging) {
+      StateMachineDetailExtractor extractor = new StateMachineDetailExtractor();
+      if (element instanceof IState2) {
+        IState2 st = (IState2) element;
+        String entry = extractor.extractBehaviorText(st.getEntry());
+        String doAct = extractor.extractBehaviorText(st.getDoActivity());
+        String exit = extractor.extractBehaviorText(st.getExit());
+        oldStateMachineSpec =
+            new StateMachineElementSpec(
+                entry != null ? entry : "", doAct != null ? doAct : "", exit != null ? exit : "");
+      } else if (element instanceof ITransition2) {
+        ITransition2 tr = (ITransition2) element;
+        String trigger = extractor.extractTransitionTrigger(tr);
+        String guard = extractor.extractTransitionGuard(tr);
+        String effect = extractor.extractBehaviorText(tr.getEffect());
+        String kind = StateMachineDetailExtractor.resolveTransitionKind(tr.getKind());
+        oldStateMachineSpec =
+            new StateMachineElementSpec(
+                null,
+                null,
+                null,
+                trigger != null ? trigger : "",
+                guard != null ? guard : "",
+                effect != null ? effect : "",
+                kind);
+      }
+    }
+
     return new ElementSnapshot(
         nameChanging,
         oldName,
@@ -2477,7 +2724,12 @@ final class BatchMutationExecutor {
         baseClassifierChanging,
         oldBaseClassifierElem,
         oldBaseClassifierStr,
-        hasComplexSubObjectUpdate);
+        hasComplexSubObjectUpdate,
+        activityChanging,
+        oldActivityGuard,
+        oldPartitionRepresents,
+        stateMachineChanging,
+        oldStateMachineSpec);
   }
 
   private void restoreElementSnapshot(
@@ -2537,6 +2789,18 @@ final class BatchMutationExecutor {
               lifeline.setBaseClassifier(
                   snap.oldBaseClassifierStr != null ? snap.oldBaseClassifierStr : "");
             }
+          }
+          if (snap.activityChanging) {
+            if (element instanceof IActivityPartition) {
+              ((IActivityPartition) element).setRepresents(snap.oldPartitionRepresents);
+            } else if (snap.oldActivityGuard != null) {
+              VpWriteApiGateway.applyActivityFlowGuard(
+                  element, snap.oldActivityGuard, gateway.requireModelElementFactory());
+            }
+          }
+          if (snap.stateMachineChanging && snap.oldStateMachineSpec != null) {
+            VpWriteApiGateway.applyStateMachineSpec(
+                element, snap.oldStateMachineSpec, gateway.requireModelElementFactory());
           }
           return null;
         });
@@ -2653,6 +2917,14 @@ final class BatchMutationExecutor {
         spec.getConditionExpression(),
         spec.getIsDefault(),
         spec.getMessageName());
+  }
+
+  private static ActivityElementSpec resolveActivitySpecRefs(
+      ActivityElementSpec spec, Map<String, String> aliases) {
+    if (spec == null) {
+      return null;
+    }
+    return new ActivityElementSpec(spec.getGuard(), substituteRef(spec.getRepresentsId(), aliases));
   }
 
   // ---- Snake-Case Param Parsers ----
@@ -2841,6 +3113,32 @@ final class BatchMutationExecutor {
         readOptionalString(obj, "message_name"));
   }
 
+  private static ActivityElementSpec readOptionalActivitySpec(
+      Map<String, Object> map, String field) {
+    Map<String, Object> obj = readOptionalMap(map, field);
+    if (obj == null) {
+      return null;
+    }
+    return new ActivityElementSpec(
+        readOptionalString(obj, "guard"), readOptionalString(obj, "represents_id"));
+  }
+
+  private static StateMachineElementSpec readOptionalStateMachineSpec(
+      Map<String, Object> map, String field) {
+    Map<String, Object> obj = readOptionalMap(map, field);
+    if (obj == null) {
+      return null;
+    }
+    return new StateMachineElementSpec(
+        readOptionalString(obj, "entry"),
+        readOptionalString(obj, "do_activity"),
+        readOptionalString(obj, "exit"),
+        readOptionalString(obj, "trigger"),
+        readOptionalString(obj, "guard"),
+        readOptionalString(obj, "effect"),
+        readOptionalString(obj, "kind"));
+  }
+
   @SuppressWarnings("unchecked")
   private static List<CombinedFragmentOperandSpec> readOptionalOperands(
       Map<String, Object> map, String field) {
@@ -2882,6 +3180,51 @@ final class BatchMutationExecutor {
     dto.getAttribute().ifPresent(a -> out.put("attribute", attributeDetailsToSnakeMap(a)));
     dto.getOperation().ifPresent(o -> out.put("operation", operationDetailsToSnakeMap(o)));
     dto.getBpmn().ifPresent(b -> out.put("bpmn", bpmnDetailsToSnakeMap(b)));
+    dto.getActivity().ifPresent(a -> out.put("activity", activityDetailsToSnakeMap(a)));
+    dto.getStateMachine()
+        .ifPresent(s -> out.put("state_machine", stateMachineDetailsToSnakeMap(s)));
+    return out;
+  }
+
+  private static Map<String, Object> activityDetailsToSnakeMap(ActivityDetailsDto a) {
+    Map<String, Object> out = new LinkedHashMap<>();
+    a.getPartitionId().ifPresent(v -> out.put("partition_id", v));
+    a.getRepresentsId().ifPresent(v -> out.put("represents_id", v));
+    if (!a.getContainedElementIds().isEmpty()) {
+      out.put("contained_element_ids", a.getContainedElementIds());
+    }
+    a.getGuard().ifPresent(v -> out.put("guard", v));
+    return out;
+  }
+
+  private static Map<String, Object> activityNodeSummaryToSnakeMap(ActivityNodeSummaryDto a) {
+    Map<String, Object> out = new LinkedHashMap<>();
+    a.getNodeKind().ifPresent(v -> out.put("node_kind", v));
+    return out;
+  }
+
+  private static Map<String, Object> stateMachineDetailsToSnakeMap(StateMachineDetailsDto s) {
+    Map<String, Object> out = new LinkedHashMap<>();
+    s.getEntry().ifPresent(v -> out.put("entry", v));
+    s.getDoActivity().ifPresent(v -> out.put("do_activity", v));
+    s.getExit().ifPresent(v -> out.put("exit", v));
+    s.getPseudoStateKind().ifPresent(v -> out.put("pseudo_state_kind", v));
+    s.getIsComposite().ifPresent(v -> out.put("is_composite", v));
+    s.getTrigger().ifPresent(v -> out.put("trigger", v));
+    s.getGuard().ifPresent(v -> out.put("guard", v));
+    s.getEffect().ifPresent(v -> out.put("effect", v));
+    s.getKind().ifPresent(v -> out.put("kind", v));
+    return out;
+  }
+
+  private static Map<String, Object> stateMachineNodeSummaryToSnakeMap(
+      StateMachineNodeSummaryDto s) {
+    Map<String, Object> out = new LinkedHashMap<>();
+    s.getEntry().ifPresent(v -> out.put("entry", v));
+    s.getDoActivity().ifPresent(v -> out.put("do_activity", v));
+    s.getExit().ifPresent(v -> out.put("exit", v));
+    s.getIsComposite().ifPresent(v -> out.put("is_composite", v));
+    s.getPseudoStateKind().ifPresent(v -> out.put("pseudo_state_kind", v));
     return out;
   }
 
@@ -2939,6 +3282,9 @@ final class BatchMutationExecutor {
     out.put("stereotypes", n.getStereotypes());
     n.getBounds().ifPresent(b -> out.put("bounds", boundsToMap(b)));
     n.getBpmn().ifPresent(b -> out.put("bpmn", bpmnNodeSummaryToSnakeMap(b)));
+    n.getActivity().ifPresent(a -> out.put("activity", activityNodeSummaryToSnakeMap(a)));
+    n.getStateMachine()
+        .ifPresent(s -> out.put("state_machine", stateMachineNodeSummaryToSnakeMap(s)));
     return out;
   }
 
@@ -3048,6 +3394,9 @@ final class BatchMutationExecutor {
     }
     rel.getMessage().ifPresent(m -> out.put("message", messageDetailsToSnakeMap(m)));
     rel.getBpmn().ifPresent(b -> out.put("bpmn", bpmnDetailsToSnakeMap(b)));
+    rel.getActivity().ifPresent(a -> out.put("activity", activityDetailsToSnakeMap(a)));
+    rel.getStateMachine()
+        .ifPresent(s -> out.put("state_machine", stateMachineDetailsToSnakeMap(s)));
     return out;
   }
 
@@ -3214,6 +3563,11 @@ final class BatchMutationExecutor {
     final IModelElement oldBaseClassifierElem;
     final String oldBaseClassifierStr;
     final boolean hasComplexSubObjectUpdate;
+    final boolean activityChanging;
+    final String oldActivityGuard;
+    final IModelElement oldPartitionRepresents;
+    final boolean stateMachineChanging;
+    final StateMachineElementSpec oldStateMachineSpec;
 
     ElementSnapshot(
         boolean nameChanging,
@@ -3228,7 +3582,12 @@ final class BatchMutationExecutor {
         boolean baseClassifierChanging,
         IModelElement oldBaseClassifierElem,
         String oldBaseClassifierStr,
-        boolean hasComplexSubObjectUpdate) {
+        boolean hasComplexSubObjectUpdate,
+        boolean activityChanging,
+        String oldActivityGuard,
+        IModelElement oldPartitionRepresents,
+        boolean stateMachineChanging,
+        StateMachineElementSpec oldStateMachineSpec) {
       this.nameChanging = nameChanging;
       this.oldName = oldName;
       this.docChanging = docChanging;
@@ -3242,6 +3601,11 @@ final class BatchMutationExecutor {
       this.oldBaseClassifierElem = oldBaseClassifierElem;
       this.oldBaseClassifierStr = oldBaseClassifierStr;
       this.hasComplexSubObjectUpdate = hasComplexSubObjectUpdate;
+      this.activityChanging = activityChanging;
+      this.oldActivityGuard = oldActivityGuard;
+      this.oldPartitionRepresents = oldPartitionRepresents;
+      this.stateMachineChanging = stateMachineChanging;
+      this.oldStateMachineSpec = oldStateMachineSpec;
     }
   }
 

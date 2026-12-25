@@ -10,8 +10,10 @@ import com.vp.plugin.VPProductInfo;
 import com.vp.plugin.diagram.IBaseDiagramElement;
 import com.vp.plugin.diagram.IConnectorUIModel;
 import com.vp.plugin.diagram.IDiagramElement;
+import com.vp.plugin.diagram.IDiagramTypeConstants;
 import com.vp.plugin.diagram.IDiagramUIModel;
 import com.vp.plugin.diagram.IShapeUIModel;
+import com.vp.plugin.model.IActivityPartition;
 import com.vp.plugin.model.ICombinedFragment;
 import com.vp.plugin.model.IEndRelationship;
 import com.vp.plugin.model.IHasChildrenBaseModelElement;
@@ -23,6 +25,9 @@ import com.vp.plugin.model.IRelationship;
 import com.vp.plugin.model.IRelationshipEnd;
 import com.vp.plugin.model.ISimpleRelationship;
 import com.vp.plugin.model.IStereotype;
+import io.github.venth.vpmcp.domain.ActivityDetailsDto;
+import io.github.venth.vpmcp.domain.ActivityEdgeSummaryDto;
+import io.github.venth.vpmcp.domain.ActivityNodeSummaryDto;
 import io.github.venth.vpmcp.domain.AttributeDetailsDto;
 import io.github.venth.vpmcp.domain.BoundsDto;
 import io.github.venth.vpmcp.domain.BpmnDetailsDto;
@@ -49,6 +54,9 @@ import io.github.venth.vpmcp.domain.OperationDetailsDto;
 import io.github.venth.vpmcp.domain.OrphanAuditResultDto;
 import io.github.venth.vpmcp.domain.PackageListDto;
 import io.github.venth.vpmcp.domain.ProjectInfoDto;
+import io.github.venth.vpmcp.domain.StateMachineDetailsDto;
+import io.github.venth.vpmcp.domain.StateMachineEdgeSummaryDto;
+import io.github.venth.vpmcp.domain.StateMachineNodeSummaryDto;
 import io.github.venth.vpmcp.domain.TaggedValueDto;
 import io.github.venth.vpmcp.domain.TraceabilityGraphDto;
 import io.github.venth.vpmcp.domain.UseCaseDetailsDto;
@@ -95,6 +103,8 @@ public final class VpApiGateway implements VpGateway {
   private final ModelLabelResolver modelLabelResolver;
   private final SemanticDetailExtractor semanticDetailExtractor;
   private final BpmnDetailExtractor bpmnDetailExtractor;
+  private final ActivityDetailExtractor activityDetailExtractor;
+  private final StateMachineDetailExtractor stateMachineDetailExtractor;
   private final RepositorySearchService repositorySearchService;
   private final RepositoryNavigationService repositoryNavigationService;
   private final TraceabilityService traceabilityService;
@@ -200,6 +210,8 @@ public final class VpApiGateway implements VpGateway {
     this.modelLabelResolver = new ModelLabelResolver();
     this.semanticDetailExtractor = new SemanticDetailExtractor(this.textSanitizer);
     this.bpmnDetailExtractor = new BpmnDetailExtractor(this.textSanitizer);
+    this.activityDetailExtractor = new ActivityDetailExtractor(this.textSanitizer);
+    this.stateMachineDetailExtractor = new StateMachineDetailExtractor(this.textSanitizer);
     this.repositorySearchService =
         new RepositorySearchService(this.textSanitizer, this.modelLabelResolver);
     this.repositoryNavigationService =
@@ -442,6 +454,10 @@ public final class VpApiGateway implements VpGateway {
           Optional<BpmnDetailsDto> bpmnOpt = bpmnDetailExtractor.extractDetails(element);
           Optional<ElementTraceabilityDto> traceabilityOpt =
               traceabilityService.extractDirectTraceability(project, element);
+          Optional<ActivityDetailsDto> activityOpt =
+              activityDetailExtractor.extractDetails(element, project);
+          Optional<StateMachineDetailsDto> stateMachineOpt =
+              stateMachineDetailExtractor.extractDetails(element);
 
           return Optional.of(
               new ElementDetailsDto(
@@ -469,7 +485,9 @@ public final class VpApiGateway implements VpGateway {
                   useCaseOpt,
                   combinedFragmentOpt,
                   bpmnOpt,
-                  traceabilityOpt));
+                  traceabilityOpt,
+                  activityOpt,
+                  stateMachineOpt));
         });
   }
 
@@ -644,7 +662,13 @@ public final class VpApiGateway implements VpGateway {
           shape, null, orderedShapes, visitedInstances, seenIds, inferredParents);
     }
 
+    boolean isActivityDiagram =
+        IDiagramTypeConstants.DIAGRAM_TYPE_ACTIVITY_DIAGRAM.equals(diagram.getType());
+    boolean isStateDiagram =
+        IDiagramTypeConstants.DIAGRAM_TYPE_STATE_DIAGRAM.equals(diagram.getType());
+
     Map<String, String> modelElementIdToShapeId = new HashMap<>(orderedShapes.size());
+    Map<String, String> partitionShapeByContainedModelId = new HashMap<>();
     for (IShapeUIModel shape : orderedShapes) {
       String shapeId = sanitizePlain(shape.getId());
       IModelElement model = shape.getModelElement();
@@ -652,6 +676,19 @@ public final class VpApiGateway implements VpGateway {
         String modelId = sanitizePlain(model.getId());
         if (!modelId.isEmpty()) {
           modelElementIdToShapeId.putIfAbsent(modelId, shapeId);
+        }
+        if (isActivityDiagram && model instanceof IActivityPartition) {
+          IModelElement[] contained = ((IActivityPartition) model).toContainedElementArray();
+          if (contained != null) {
+            for (IModelElement child : contained) {
+              if (child != null) {
+                String childModelId = sanitizePlain(child.getId());
+                if (!childModelId.isEmpty()) {
+                  partitionShapeByContainedModelId.putIfAbsent(childModelId, shapeId);
+                }
+              }
+            }
+          }
         }
       }
     }
@@ -663,6 +700,9 @@ public final class VpApiGateway implements VpGateway {
               shape,
               inferredParents.get(shape),
               modelElementIdToShapeId,
+              partitionShapeByContainedModelId,
+              isActivityDiagram,
+              isStateDiagram,
               includeBounds,
               includeDocs));
     }
@@ -705,6 +745,9 @@ public final class VpApiGateway implements VpGateway {
       IShapeUIModel shape,
       IDiagramElement fallbackParent,
       Map<String, String> modelElementIdToShapeId,
+      Map<String, String> partitionShapeByContainedModelId,
+      boolean isActivityDiagram,
+      boolean isStateDiagram,
       boolean includeBounds,
       boolean includeDocs) {
     String id = sanitizePlain(shape.getId());
@@ -735,6 +778,12 @@ public final class VpApiGateway implements VpGateway {
         }
       }
     }
+    if (parentId.isEmpty() && isActivityDiagram && !modelElementId.isEmpty()) {
+      String partitionShapeId = partitionShapeByContainedModelId.get(modelElementId);
+      if (partitionShapeId != null && !partitionShapeId.equals(id)) {
+        parentId = partitionShapeId;
+      }
+    }
 
     List<String> stereotypes = extractStereotypes(model);
     Optional<String> documentation =
@@ -750,6 +799,14 @@ public final class VpApiGateway implements VpGateway {
     Optional<String> guard = extractInteractionGuard(model);
     List<String> subDiagramIds = extractSubDiagramIds(model);
     Optional<BpmnNodeSummaryDto> bpmnSummary = bpmnDetailExtractor.extractNodeSummary(model, shape);
+    Optional<ActivityNodeSummaryDto> activitySummary =
+        isActivityDiagram
+            ? activityDetailExtractor.extractNodeSummary(model, shape)
+            : Optional.empty();
+    Optional<StateMachineNodeSummaryDto> stateMachineSummary =
+        isStateDiagram
+            ? stateMachineDetailExtractor.extractNodeSummary(model, shape)
+            : Optional.empty();
 
     return new NodeDto(
         id,
@@ -765,7 +822,9 @@ public final class VpApiGateway implements VpGateway {
         guard,
         classifierId,
         subDiagramIds,
-        bpmnSummary);
+        bpmnSummary,
+        activitySummary,
+        stateMachineSummary);
   }
 
   private Optional<String> extractInteractionOperator(IModelElement model) {
@@ -796,6 +855,10 @@ public final class VpApiGateway implements VpGateway {
     if (connectors == null || connectors.length == 0) {
       return List.of();
     }
+    boolean isActivityDiagram =
+        IDiagramTypeConstants.DIAGRAM_TYPE_ACTIVITY_DIAGRAM.equals(diagram.getType());
+    boolean isStateDiagram =
+        IDiagramTypeConstants.DIAGRAM_TYPE_STATE_DIAGRAM.equals(diagram.getType());
 
     List<SortableEdge> sortableEdges = new ArrayList<>(connectors.length);
     for (IConnectorUIModel connector : connectors) {
@@ -821,6 +884,14 @@ public final class VpApiGateway implements VpGateway {
           model != null ? semanticDetailExtractor.extractMessageDetails(model) : Optional.empty();
       Optional<BpmnEdgeSummaryDto> bpmnSummary =
           model != null ? bpmnDetailExtractor.extractEdgeSummary(model) : Optional.empty();
+      Optional<ActivityEdgeSummaryDto> activitySummary =
+          (isActivityDiagram && model != null)
+              ? activityDetailExtractor.extractEdgeSummary(model)
+              : Optional.empty();
+      Optional<StateMachineEdgeSummaryDto> stateMachineSummary =
+          (isStateDiagram && model != null)
+              ? stateMachineDetailExtractor.extractEdgeSummary(model)
+              : Optional.empty();
 
       Point firstPoint = extractFirstPoint(connector);
       int sortY = firstPoint != null ? firstPoint.y : Integer.MAX_VALUE;
@@ -838,7 +909,9 @@ public final class VpApiGateway implements VpGateway {
                   targetId,
                   documentation,
                   messageDetails,
-                  bpmnSummary),
+                  bpmnSummary,
+                  activitySummary,
+                  stateMachineSummary),
               sortY,
               sortX));
     }

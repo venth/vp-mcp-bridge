@@ -5,11 +5,19 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.vp.plugin.diagram.IDiagramElement;
 import com.vp.plugin.diagram.IDiagramUIModel;
+import com.vp.plugin.model.IActivity;
+import com.vp.plugin.model.ICompositeValueSpecification;
+import com.vp.plugin.model.IConstraintElement;
+import com.vp.plugin.model.IGuard;
 import com.vp.plugin.model.IModel;
 import com.vp.plugin.model.IModelElement;
+import com.vp.plugin.model.IObjectFlow;
 import com.vp.plugin.model.IPackage;
 import com.vp.plugin.model.IProject;
 import com.vp.plugin.model.IRelationship;
+import com.vp.plugin.model.IState2;
+import com.vp.plugin.model.ITransition2;
+import com.vp.plugin.model.ITrigger;
 import io.github.venth.vpmcp.domain.ModelTreeDto;
 import io.github.venth.vpmcp.domain.OrphanAuditResultDto;
 import io.github.venth.vpmcp.domain.PackageListDto;
@@ -273,6 +281,160 @@ class RepositoryNavigationServiceTest {
     assertThat(res.getScannedCount()).isEqualTo(1);
     assertThat(res.getOrphanCount()).isEqualTo(1);
     assertThat(res.getOrphans()).extracting("id").containsExactly("c-real");
+  }
+
+  @Test
+  void findOrphanElementsTreatsAttachedBehavioralSubElementsAsNonOrphansAndFlagsDetachedOnes() {
+    IDiagramUIModel diagram = stubDiagram("d-sm", "OrderSM", "StateDiagram");
+    IDiagramElement stateView = stubView("vs-1", diagram);
+
+    IActivity attachedEntry = simpleProxy(IActivity.class, "act-entry", "onEnter()", "Activity");
+    IActivity attachedEffect = simpleProxy(IActivity.class, "act-effect", "doEffect()", "Activity");
+    ITrigger attachedTrigger = simpleProxy(ITrigger.class, "trig-1", "submit", "Trigger");
+    ICompositeValueSpecification attachedSpec =
+        simpleProxy(
+            ICompositeValueSpecification.class, "spec-1", "", "CompositeValueSpecification");
+    IConstraintElement attachedConstraint =
+        (IConstraintElement)
+            Proxy.newProxyInstance(
+                IConstraintElement.class.getClassLoader(),
+                new Class<?>[] {IConstraintElement.class},
+                (p, m, a) -> {
+                  switch (m.getName()) {
+                    case "getId":
+                      return "const-1";
+                    case "getName":
+                      return "x > 0";
+                    case "getModelType":
+                      return "ConstraintElement";
+                    case "getSpecification":
+                      return attachedSpec;
+                    default:
+                      return defaultValue(m.getReturnType());
+                  }
+                });
+    IGuard attachedGuard = simpleProxy(IGuard.class, "guard-1", "", "Guard");
+
+    IState2 placedState =
+        (IState2)
+            Proxy.newProxyInstance(
+                IState2.class.getClassLoader(),
+                new Class<?>[] {IState2.class},
+                (p, m, a) -> {
+                  switch (m.getName()) {
+                    case "getId":
+                      return "st-1";
+                    case "getName":
+                      return "Active";
+                    case "getModelType":
+                      return "State2";
+                    case "getEntry":
+                      return attachedEntry;
+                    case "getDiagramElements":
+                      return new IDiagramElement[] {stateView};
+                    default:
+                      return defaultValue(m.getReturnType());
+                  }
+                });
+
+    ITransition2 transition =
+        (ITransition2)
+            Proxy.newProxyInstance(
+                ITransition2.class.getClassLoader(),
+                new Class<?>[] {ITransition2.class},
+                (p, m, a) -> {
+                  switch (m.getName()) {
+                    case "getId":
+                      return "tr-1";
+                    case "getName":
+                      return "";
+                    case "getModelType":
+                      return "Transition2";
+                    case "getGuard":
+                      return attachedConstraint;
+                    case "getEffect":
+                      return attachedEffect;
+                    case "toTriggers2Array":
+                      return new ITrigger[] {attachedTrigger};
+                    default:
+                      return defaultValue(m.getReturnType());
+                  }
+                });
+
+    IObjectFlow objectFlow =
+        (IObjectFlow)
+            Proxy.newProxyInstance(
+                IObjectFlow.class.getClassLoader(),
+                new Class<?>[] {IObjectFlow.class},
+                (p, m, a) -> {
+                  switch (m.getName()) {
+                    case "getId":
+                      return "of-1";
+                    case "getName":
+                      return "";
+                    case "getModelType":
+                      return "ObjectFlow";
+                    case "getGuard":
+                      return attachedGuard;
+                    default:
+                      return defaultValue(m.getReturnType());
+                  }
+                });
+
+    // Detached/leaked sub-elements that MUST be caught as orphans
+    IActivity detachedActivity = simpleProxy(IActivity.class, "act-leaked", "leaked()", "Activity");
+    IGuard detachedGuard = simpleProxy(IGuard.class, "guard-leaked", "", "Guard");
+    ITrigger detachedTrigger = simpleProxy(ITrigger.class, "trig-leaked", "stale", "Trigger");
+
+    List<IModelElement> all =
+        List.of(
+            placedState,
+            transition,
+            objectFlow,
+            attachedEntry,
+            attachedEffect,
+            attachedTrigger,
+            attachedConstraint,
+            attachedSpec,
+            attachedGuard,
+            detachedActivity,
+            detachedGuard,
+            detachedTrigger);
+    IProject project =
+        stubProject(
+            "Shop",
+            null,
+            false,
+            new IDiagramUIModel[] {diagram},
+            new IModelElement[] {placedState},
+            all);
+
+    OrphanAuditResultDto res =
+        service.findOrphanElements(project, null, List.of(), false, "same_package");
+    assertThat(res.getOrphans())
+        .extracting("id")
+        .containsExactlyInAnyOrder("act-leaked", "guard-leaked", "trig-leaked");
+  }
+
+  @SuppressWarnings("unchecked")
+  private static <T extends IModelElement> T simpleProxy(
+      Class<T> iface, String id, String name, String modelType) {
+    return (T)
+        Proxy.newProxyInstance(
+            iface.getClassLoader(),
+            new Class<?>[] {iface},
+            (p, m, a) -> {
+              switch (m.getName()) {
+                case "getId":
+                  return id;
+                case "getName":
+                  return name;
+                case "getModelType":
+                  return modelType;
+                default:
+                  return defaultValue(m.getReturnType());
+              }
+            });
   }
 
   @Test

@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import com.google.gson.JsonSyntaxException;
+import io.github.venth.vpmcp.domain.ActivityElementSpec;
 import io.github.venth.vpmcp.domain.AddDiagramNodeRequest;
 import io.github.venth.vpmcp.domain.AttributeSpec;
 import io.github.venth.vpmcp.domain.BatchErrorResponse;
@@ -36,6 +37,7 @@ import io.github.venth.vpmcp.domain.NodeDto;
 import io.github.venth.vpmcp.domain.OperationSpec;
 import io.github.venth.vpmcp.domain.ParameterSpec;
 import io.github.venth.vpmcp.domain.ProjectSaveResultDto;
+import io.github.venth.vpmcp.domain.StateMachineElementSpec;
 import io.github.venth.vpmcp.domain.SubdiagramLinkDto;
 import io.github.venth.vpmcp.domain.UpdateDiagramElementRequest;
 import io.github.venth.vpmcp.domain.UpdateElementRequest;
@@ -217,6 +219,8 @@ final class WriteRequestHandler {
     OperationSpec operation = readOptionalOperationSpec(json, "operation");
     String baseClassifierId = readOptionalString(json, "baseClassifierId");
     BpmnElementSpec bpmn = readOptionalBpmnSpec(json, "bpmn");
+    ActivityElementSpec activity = readOptionalActivitySpec(json, "activity");
+    StateMachineElementSpec stateMachine = readOptionalStateMachineSpec(json, "stateMachine");
 
     ElementDetailsDto created =
         writeGateway.createElement(
@@ -229,7 +233,9 @@ final class WriteRequestHandler {
                 attribute,
                 operation,
                 baseClassifierId,
-                bpmn));
+                bpmn,
+                activity,
+                stateMachine));
     return new WriteResponse(201, "Created", created);
   }
 
@@ -248,6 +254,8 @@ final class WriteRequestHandler {
     OperationSpec operation = readOptionalOperationSpec(json, "operation");
     String baseClassifierId = readOptionalString(json, "baseClassifierId");
     BpmnElementSpec bpmn = readOptionalBpmnSpec(json, "bpmn");
+    ActivityElementSpec activity = readOptionalActivitySpec(json, "activity");
+    StateMachineElementSpec stateMachine = readOptionalStateMachineSpec(json, "stateMachine");
 
     ElementDetailsDto updated =
         writeGateway.updateElement(
@@ -262,7 +270,9 @@ final class WriteRequestHandler {
                 attribute,
                 operation,
                 baseClassifierId,
-                bpmn));
+                bpmn,
+                activity,
+                stateMachine));
     return new WriteResponse(200, "OK", updated);
   }
 
@@ -303,6 +313,8 @@ final class WriteRequestHandler {
     String operationId = readOptionalString(json, "operationId");
     String guard = readOptionalString(json, "guard");
     BpmnElementSpec bpmn = readOptionalBpmnSpec(json, "bpmn");
+    ActivityElementSpec activity = readOptionalActivitySpec(json, "activity");
+    StateMachineElementSpec stateMachine = readOptionalStateMachineSpec(json, "stateMachine");
 
     CreatedRelationshipDto created =
         writeGateway.createRelationship(
@@ -319,7 +331,9 @@ final class WriteRequestHandler {
                 messageKind,
                 operationId,
                 guard,
-                bpmn));
+                bpmn,
+                activity,
+                stateMachine));
     return new WriteResponse(201, "Created", created);
   }
 
@@ -576,6 +590,39 @@ final class WriteRequestHandler {
         readOptionalString(bpmnObj, "conditionExpression"),
         readOptionalBoolean(bpmnObj, "isDefault").orElse(null),
         readOptionalString(bpmnObj, "messageName"));
+  }
+
+  private static ActivityElementSpec readOptionalActivitySpec(JsonObject obj, String field) {
+    if (!obj.has(field) || obj.get(field).isJsonNull()) {
+      return null;
+    }
+    JsonElement element = obj.get(field);
+    if (!element.isJsonObject()) {
+      throw new VpValidationException("Field '" + field + "' must be a JSON object");
+    }
+    JsonObject actObj = element.getAsJsonObject();
+    return new ActivityElementSpec(
+        readOptionalString(actObj, "guard"), readOptionalString(actObj, "representsId"));
+  }
+
+  private static StateMachineElementSpec readOptionalStateMachineSpec(
+      JsonObject obj, String field) {
+    if (!obj.has(field) || obj.get(field).isJsonNull()) {
+      return null;
+    }
+    JsonElement element = obj.get(field);
+    if (!element.isJsonObject()) {
+      throw new VpValidationException("Field '" + field + "' must be a JSON object");
+    }
+    JsonObject smObj = element.getAsJsonObject();
+    return new StateMachineElementSpec(
+        readOptionalString(smObj, "entry"),
+        readOptionalString(smObj, "doActivity"),
+        readOptionalString(smObj, "exit"),
+        readOptionalString(smObj, "trigger"),
+        readOptionalString(smObj, "guard"),
+        readOptionalString(smObj, "effect"),
+        readOptionalString(smObj, "kind"));
   }
 
   private static AttributeSpec readOptionalAttributeSpec(JsonObject obj, String field) {

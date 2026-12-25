@@ -19,6 +19,11 @@ import com.vp.plugin.model.IActionTypeCreate;
 import com.vp.plugin.model.IActionTypeDestroy;
 import com.vp.plugin.model.IActionTypeReturn;
 import com.vp.plugin.model.IActionTypeSend;
+import com.vp.plugin.model.IActivity;
+import com.vp.plugin.model.IActivityAction;
+import com.vp.plugin.model.IActivityFinalNode;
+import com.vp.plugin.model.IActivityObjectFlow;
+import com.vp.plugin.model.IActivityPartition;
 import com.vp.plugin.model.IActor;
 import com.vp.plugin.model.IAssociation;
 import com.vp.plugin.model.IAttribute;
@@ -75,42 +80,70 @@ import com.vp.plugin.model.IBPTerminateResult;
 import com.vp.plugin.model.IBPTimerTrigger;
 import com.vp.plugin.model.IBPTransaction;
 import com.vp.plugin.model.IBPUserTask;
+import com.vp.plugin.model.IChoice;
 import com.vp.plugin.model.IClass;
 import com.vp.plugin.model.ICombinedFragment;
 import com.vp.plugin.model.IComponent;
+import com.vp.plugin.model.ICompositeValueSpecification;
+import com.vp.plugin.model.IConstraintElement;
+import com.vp.plugin.model.IControlFlow;
 import com.vp.plugin.model.IDataType;
+import com.vp.plugin.model.IDecisionNode;
+import com.vp.plugin.model.IDeepHistory;
 import com.vp.plugin.model.IDependency;
 import com.vp.plugin.model.IEndRelationship;
+import com.vp.plugin.model.IFinalState2;
+import com.vp.plugin.model.IFlowFinalNode;
+import com.vp.plugin.model.IFork;
+import com.vp.plugin.model.IForkNode;
 import com.vp.plugin.model.IFrame;
 import com.vp.plugin.model.IGeneralization;
+import com.vp.plugin.model.IGuard;
 import com.vp.plugin.model.IHasChildrenBaseModelElement;
+import com.vp.plugin.model.IInitialNode;
+import com.vp.plugin.model.IInitialPseudoState;
 import com.vp.plugin.model.IInteractionActor;
 import com.vp.plugin.model.IInteractionConstraint;
 import com.vp.plugin.model.IInteractionLifeLine;
 import com.vp.plugin.model.IInteractionOperand;
 import com.vp.plugin.model.IInterface;
+import com.vp.plugin.model.IJoin;
+import com.vp.plugin.model.IJoinNode;
+import com.vp.plugin.model.IJunction;
+import com.vp.plugin.model.IMergeNode;
 import com.vp.plugin.model.IMessage;
 import com.vp.plugin.model.IModelElement;
 import com.vp.plugin.model.INOTE;
 import com.vp.plugin.model.INoChildrenBaseModelElement;
 import com.vp.plugin.model.INoChildrenNoRelationshipBaseModelElement;
+import com.vp.plugin.model.IObjectFlow;
+import com.vp.plugin.model.IObjectNode;
 import com.vp.plugin.model.IOperation;
 import com.vp.plugin.model.IPackage;
 import com.vp.plugin.model.IParameter;
 import com.vp.plugin.model.IProject;
 import com.vp.plugin.model.IProjectTransaction;
 import com.vp.plugin.model.IRealization;
+import com.vp.plugin.model.IRegion;
 import com.vp.plugin.model.IRelationship;
 import com.vp.plugin.model.IRelationshipEnd;
+import com.vp.plugin.model.IShallowHistory;
 import com.vp.plugin.model.ISimpleRelationship;
+import com.vp.plugin.model.IState2;
 import com.vp.plugin.model.IStereotype;
 import com.vp.plugin.model.ITaggedValue;
 import com.vp.plugin.model.ITaggedValueContainer;
+import com.vp.plugin.model.ITerminate;
+import com.vp.plugin.model.ITransition2;
+import com.vp.plugin.model.ITrigger;
 import com.vp.plugin.model.IUsage;
 import com.vp.plugin.model.IUseCase;
 import com.vp.plugin.model.factory.IModelElementFactory;
 import com.vp.plugin.model.property.IModelProperty;
 import com.vp.plugin.model.property.ITransitProperty;
+import io.github.venth.vpmcp.domain.ActivityDetailsDto;
+import io.github.venth.vpmcp.domain.ActivityElementSpec;
+import io.github.venth.vpmcp.domain.ActivityNodeSummaryDto;
 import io.github.venth.vpmcp.domain.AddDiagramNodeRequest;
 import io.github.venth.vpmcp.domain.AttributeDetailsDto;
 import io.github.venth.vpmcp.domain.AttributeSpec;
@@ -147,6 +180,9 @@ import io.github.venth.vpmcp.domain.OperationDetailsDto;
 import io.github.venth.vpmcp.domain.OperationSpec;
 import io.github.venth.vpmcp.domain.ParameterSpec;
 import io.github.venth.vpmcp.domain.ProjectSaveResultDto;
+import io.github.venth.vpmcp.domain.StateMachineDetailsDto;
+import io.github.venth.vpmcp.domain.StateMachineElementSpec;
+import io.github.venth.vpmcp.domain.StateMachineNodeSummaryDto;
 import io.github.venth.vpmcp.domain.SubdiagramLinkDto;
 import io.github.venth.vpmcp.domain.TaggedValueDto;
 import io.github.venth.vpmcp.domain.UpdateDiagramElementRequest;
@@ -203,7 +239,40 @@ public final class VpWriteApiGateway implements VpWriteGateway {
           "BPStartEvent",
           "BPIntermediateEvent",
           "BPEndEvent",
-          "BPGateway");
+          "BPGateway",
+          "ActivityAction",
+          "InitialNode",
+          "ActivityFinalNode",
+          "FlowFinalNode",
+          "DecisionNode",
+          "MergeNode",
+          "ForkNode",
+          "JoinNode",
+          "ActivityPartition",
+          "ObjectNode",
+          "State2",
+          "Region",
+          "InitialPseudoState",
+          "FinalState2",
+          "Choice",
+          "Junction",
+          "ShallowHistory",
+          "DeepHistory",
+          "Terminate",
+          "Fork",
+          "Join");
+
+  static final Set<String> ACTIVITY_PARTITION_CONTAINABLE_TYPES =
+      Set.of(
+          "ActivityAction",
+          "InitialNode",
+          "ActivityFinalNode",
+          "FlowFinalNode",
+          "DecisionNode",
+          "MergeNode",
+          "ForkNode",
+          "JoinNode",
+          "ObjectNode");
 
   static final Set<String> ALLOWED_RELATIONSHIP_TYPES =
       Set.of(
@@ -214,7 +283,10 @@ public final class VpWriteApiGateway implements VpWriteGateway {
           "Usage",
           "Message",
           "BPSequenceFlow",
-          "BPMessageFlow");
+          "BPMessageFlow",
+          "ControlFlow",
+          "ObjectFlow",
+          "Transition2");
 
   private static final Map<String, String> DIAGRAM_TYPE_MAP =
       Map.ofEntries(
@@ -245,6 +317,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
   private final ModelLabelResolver modelLabelResolver;
   private final SemanticDetailExtractor semanticDetailExtractor;
   private final BpmnDetailExtractor bpmnDetailExtractor;
+  private final ActivityDetailExtractor activityDetailExtractor;
+  private final StateMachineDetailExtractor stateMachineDetailExtractor;
   private final TraceabilityService traceabilityService;
   private final BatchMutationExecutor batchMutationExecutor;
 
@@ -281,6 +355,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     this.modelLabelResolver = new ModelLabelResolver();
     this.semanticDetailExtractor = new SemanticDetailExtractor(this.textSanitizer);
     this.bpmnDetailExtractor = new BpmnDetailExtractor(this.textSanitizer);
+    this.activityDetailExtractor = new ActivityDetailExtractor(this.textSanitizer);
+    this.stateMachineDetailExtractor = new StateMachineDetailExtractor(this.textSanitizer);
     this.traceabilityService = new TraceabilityService(this.textSanitizer, this.modelLabelResolver);
     this.batchMutationExecutor = new BatchMutationExecutor(this);
   }
@@ -719,6 +795,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     validateOperationSpec(request.getOperation());
     validateBaseClassifierId(request.getBaseClassifierId(), true);
     validateBpmnSpecEnums(request.getBpmn());
+    validateStateMachineSpecEnums(request.getStateMachine());
 
     return edtExecutor.supply(
         () -> {
@@ -746,6 +823,12 @@ public final class VpWriteApiGateway implements VpWriteGateway {
           if (request.getBpmn() != null) {
             validateBpmnSpecForTargetElement(request.getBpmn(), element);
           }
+          if (request.getActivity() != null) {
+            validateActivitySpecForTargetElement(request.getActivity(), element, true);
+          }
+          if (request.getStateMachine() != null) {
+            validateStateMachineSpecForTargetElement(request.getStateMachine(), element);
+          }
 
           IModelElement resolvedAttrType =
               resolveOptionalTypeElement(project, request.getAttribute(), "attribute.typeId");
@@ -758,6 +841,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
               resolveOptionalBaseClassifier(project, request.getBaseClassifierId());
           IModelElement resolvedAttachedHost =
               resolveOptionalAttachedHost(project, request.getBpmn());
+          IModelElement resolvedRepresents =
+              resolveOptionalRepresentsElement(project, request.getActivity());
 
           ModelElementFactory factory =
               needsFactoryForUpdate(request) ? requireModelElementFactory() : null;
@@ -830,7 +915,13 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                 if (request.getBpmn() != null) {
                   applyBpmnSpec(element, request.getBpmn(), factory, resolvedAttachedHost);
                 }
-                return buildElementDetails(element, true);
+                if (request.getActivity() != null) {
+                  applyActivitySpec(element, request.getActivity(), resolvedRepresents, factory);
+                }
+                if (request.getStateMachine() != null) {
+                  applyStateMachineSpec(element, request.getStateMachine(), factory);
+                }
+                return buildElementDetails(project, element, true);
               });
         });
   }
@@ -848,6 +939,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     validateOperationSpec(request.getOperation());
     validateBaseClassifierId(request.getBaseClassifierId(), false);
     validateBpmnSpecForModelType(request.getBpmn(), normalizedType);
+    validateActivitySpecForModelType(request.getActivity(), normalizedType);
+    validateStateMachineSpecForModelType(request.getStateMachine(), normalizedType);
 
     if (request.getAttribute() != null && !"Attribute".equals(normalizedType)) {
       throw new VpValidationException(
@@ -921,6 +1014,10 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                         + " parent must be a BPPool, BPLane, BPSubProcess, or Package, got: "
                         + sanitizePlain(parent.getModelType()));
               }
+            } else if (parent instanceof IActivityPartition) {
+              if (!ACTIVITY_PARTITION_CONTAINABLE_TYPES.contains(normalizedType)) {
+                throw new VpConflictException("ActivityPartition cannot contain " + normalizedType);
+              }
             } else if (parent instanceof INoChildrenBaseModelElement) {
               throw new VpConflictException(
                   "Parent element cannot contain children: "
@@ -937,6 +1034,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
               resolveParameterTypeElements(project, request.getOperation());
           IModelElement resolvedBaseClassifier =
               resolveOptionalBaseClassifier(project, request.getBaseClassifierId());
+          IModelElement resolvedRepresents =
+              resolveOptionalRepresentsElement(project, request.getActivity());
 
           ModelElementFactory factory = requireModelElementFactory();
           IModelElement resolvedParent = parent;
@@ -982,7 +1081,13 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                 if (request.getBpmn() != null) {
                   applyBpmnSpec(created, request.getBpmn(), factory, null);
                 }
-                return buildElementDetails(created, false);
+                if (request.getActivity() != null) {
+                  applyActivitySpec(created, request.getActivity(), resolvedRepresents, factory);
+                }
+                if (request.getStateMachine() != null) {
+                  applyStateMachineSpec(created, request.getStateMachine(), factory);
+                }
+                return buildElementDetails(project, created, false);
               });
         });
   }
@@ -1087,6 +1192,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
 
                 if (resolvedParentShape != null) {
                   resolvedParentShape.addChild((IShapeUIModel) shape);
+                  syncActivityPartitionContainment(null, resolvedParentShape, modelElement);
                 }
                 shape.setBounds(finalX, finalY, finalW, finalH);
 
@@ -1104,7 +1210,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                 String expectedParentId =
                     resolvedParentShape != null ? sanitizePlain(resolvedParentShape.getId()) : null;
                 return buildNodeDto(
-                    shape, modelElement, finalX, finalY, finalW, finalH, expectedParentId);
+                    diagram, shape, modelElement, finalX, finalY, finalW, finalH, expectedParentId);
               });
         });
   }
@@ -1136,10 +1242,21 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     String messageKind = request.getMessageKind();
     String operationId = request.getOperationId();
     String guard = request.getGuard();
-    boolean hasMessageOptions = messageKind != null || operationId != null || guard != null;
-    if (hasMessageOptions && !"Message".equals(relType)) {
+    boolean hasMessageOnlyOptions = messageKind != null || operationId != null;
+    boolean hasMessageOptions =
+        hasMessageOnlyOptions || (guard != null && "Message".equals(relType));
+    if (hasMessageOnlyOptions && !"Message".equals(relType)) {
       throw new VpValidationException(
-          "messageKind, operationId, and guard are only valid when relationshipType is Message");
+          "messageKind and operationId are only valid when relationshipType is Message");
+    }
+    if (guard != null
+        && !"Message".equals(relType)
+        && !"ControlFlow".equals(relType)
+        && !"ObjectFlow".equals(relType)
+        && !"Transition2".equals(relType)) {
+      throw new VpValidationException(
+          "guard is only valid for Message, ControlFlow, ObjectFlow, and Transition2, got: "
+              + relType);
     }
     if (messageKind != null && !CreateRelationshipRequest.isSupportedMessageKind(messageKind)) {
       throw new VpValidationException("Unsupported messageKind: " + messageKind);
@@ -1157,6 +1274,28 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     BpmnElementSpec bpmnSpec = request.getBpmn();
     if (bpmnSpec != null) {
       validateBpmnSpecForRelationshipType(bpmnSpec, relType);
+    }
+    ActivityElementSpec activitySpec = request.getActivity();
+    if (activitySpec != null) {
+      validateActivitySpecForRelationshipType(activitySpec, relType);
+    }
+    StateMachineElementSpec stateMachineSpec = request.getStateMachine();
+    if (stateMachineSpec != null) {
+      validateStateMachineSpecForRelationshipType(stateMachineSpec, relType);
+    }
+    if (guard != null
+        && activitySpec != null
+        && activitySpec.getGuard() != null
+        && !guard.equals(activitySpec.getGuard())) {
+      throw new VpValidationException(
+          "Top-level guard conflicts with activity.guard; specify one consistent guard value");
+    }
+    if (guard != null
+        && stateMachineSpec != null
+        && stateMachineSpec.getGuard() != null
+        && !guard.equals(stateMachineSpec.getGuard())) {
+      throw new VpValidationException(
+          "Top-level guard conflicts with stateMachine.guard; specify one consistent guard value");
     }
 
     return edtExecutor.supply(
@@ -1249,6 +1388,20 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                 } else if (bpmnSpec != null && rel instanceof IBPMessageFlow) {
                   applyBpmnMessageFlowSpec((IBPMessageFlow) rel, bpmnSpec, factory);
                 }
+                String effectiveActivityGuard =
+                    activitySpec != null && activitySpec.getGuard() != null
+                        ? activitySpec.getGuard()
+                        : (("ControlFlow".equals(relType) || "ObjectFlow".equals(relType))
+                            ? guard
+                            : null);
+                if (effectiveActivityGuard != null) {
+                  applyActivityFlowGuard(rel, effectiveActivityGuard, factory);
+                }
+                if (rel instanceof ITransition2 && (stateMachineSpec != null || guard != null)) {
+                  StateMachineElementSpec effectiveSmSpec =
+                      mergeTransitionGuard(stateMachineSpec, guard);
+                  applyStateMachineTransitionSpec((ITransition2) rel, effectiveSmSpec, factory);
+                }
 
                 String connectorId = null;
                 if (resolvedDiagram != null) {
@@ -1270,6 +1423,14 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                     ("BPSequenceFlow".equals(relType) || "BPMessageFlow".equals(relType))
                         ? bpmnDetailExtractor.extractDetails(rel)
                         : Optional.empty();
+                Optional<ActivityDetailsDto> activityDetails =
+                    ("ControlFlow".equals(relType) || "ObjectFlow".equals(relType))
+                        ? activityDetailExtractor.extractDetails(rel, project)
+                        : Optional.empty();
+                Optional<StateMachineDetailsDto> stateMachineDetails =
+                    "Transition2".equals(relType)
+                        ? stateMachineDetailExtractor.extractDetails(rel)
+                        : Optional.empty();
 
                 return new CreatedRelationshipDto(
                     sanitizePlain(rel.getId()),
@@ -1282,7 +1443,9 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                     diagramId,
                     connectorId,
                     messageDetails,
-                    bpmnDetails);
+                    bpmnDetails,
+                    activityDetails,
+                    stateMachineDetails);
               });
         });
   }
@@ -1456,6 +1619,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
           return inTransaction(
               project,
               () -> {
+                deleteBehavioralSubElements(element);
                 element.delete();
                 return new ElementDeletionDto(
                     id,
@@ -1648,6 +1812,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                     if (currentParent != null) {
                       currentParent.removeChild(shape);
                     }
+                    syncActivityPartitionContainment(currentParent, null, shape.getModelElement());
                   } else if (resolvedTargetParent != null) {
                     if (currentParent != null && currentParent != resolvedTargetParent) {
                       currentParent.removeChild(shape);
@@ -1655,6 +1820,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                     if (currentParent != resolvedTargetParent) {
                       resolvedTargetParent.addChild(shape);
                     }
+                    syncActivityPartitionContainment(
+                        currentParent, resolvedTargetParent, shape.getModelElement());
                   }
                 }
 
@@ -1677,7 +1844,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                   expectedParentId =
                       request.isDetachToRoot() ? "" : sanitizePlain(resolvedTargetParent.getId());
                 }
-                return buildUpdatedNodeDto(shape, finalX, finalY, finalW, finalH, expectedParentId);
+                return buildUpdatedNodeDto(
+                    diagram, shape, finalX, finalY, finalW, finalH, expectedParentId);
               });
         });
   }
@@ -2005,6 +2173,48 @@ public final class VpWriteApiGateway implements VpWriteGateway {
         return factory.createBPEndEvent();
       case "BPGateway":
         return factory.createBPGateway();
+      case "ActivityAction":
+        return factory.createActivityAction();
+      case "InitialNode":
+        return factory.createInitialNode();
+      case "ActivityFinalNode":
+        return factory.createActivityFinalNode();
+      case "FlowFinalNode":
+        return factory.createFlowFinalNode();
+      case "DecisionNode":
+        return factory.createDecisionNode();
+      case "MergeNode":
+        return factory.createMergeNode();
+      case "ForkNode":
+        return factory.createForkNode();
+      case "JoinNode":
+        return factory.createJoinNode();
+      case "ActivityPartition":
+        return factory.createActivityPartition();
+      case "ObjectNode":
+        return factory.createObjectNode();
+      case "State2":
+        return factory.createState2();
+      case "Region":
+        return factory.createRegion();
+      case "InitialPseudoState":
+        return factory.createInitialPseudoState();
+      case "FinalState2":
+        return factory.createFinalState2();
+      case "Choice":
+        return factory.createChoice();
+      case "Junction":
+        return factory.createJunction();
+      case "ShallowHistory":
+        return factory.createShallowHistory();
+      case "DeepHistory":
+        return factory.createDeepHistory();
+      case "Terminate":
+        return factory.createTerminate();
+      case "Fork":
+        return factory.createFork();
+      case "Join":
+        return factory.createJoin();
       default:
         throw new VpValidationException("Unsupported modelType: " + normalizedType);
     }
@@ -2131,6 +2341,58 @@ public final class VpWriteApiGateway implements VpWriteGateway {
       ((IFrame) parent).addInteractionLifeLine((IInteractionLifeLine) child);
       return;
     }
+    if (parent instanceof IActivityPartition
+        && ACTIVITY_PARTITION_CONTAINABLE_TYPES.contains(normalizedType)) {
+      ((IActivityPartition) parent).addContainedElement(child);
+      return;
+    }
+    if ("Region".equals(normalizedType) && parent instanceof IState2) {
+      ((IState2) parent).addRegion((IRegion) child);
+      return;
+    }
+    if (parent instanceof IRegion) {
+      IRegion region = (IRegion) parent;
+      if (child instanceof IState2) {
+        region.addState2((IState2) child);
+        return;
+      }
+      if (child instanceof IInitialPseudoState) {
+        region.addInitialPseudoState((IInitialPseudoState) child);
+        return;
+      }
+      if (child instanceof IFinalState2) {
+        region.addFinalState2((IFinalState2) child);
+        return;
+      }
+      if (child instanceof IChoice) {
+        region.addChoice((IChoice) child);
+        return;
+      }
+      if (child instanceof IJunction) {
+        region.addJunction((IJunction) child);
+        return;
+      }
+      if (child instanceof IShallowHistory) {
+        region.addShallowHistory((IShallowHistory) child);
+        return;
+      }
+      if (child instanceof IDeepHistory) {
+        region.addDeepHistory((IDeepHistory) child);
+        return;
+      }
+      if (child instanceof ITerminate) {
+        region.addTerminate((ITerminate) child);
+        return;
+      }
+      if (child instanceof IFork) {
+        region.addFork((IFork) child);
+        return;
+      }
+      if (child instanceof IJoin) {
+        region.addJoin((IJoin) child);
+        return;
+      }
+    }
     parent.addChild(child);
   }
 
@@ -2153,6 +2415,12 @@ public final class VpWriteApiGateway implements VpWriteGateway {
         return factory.createBPSequenceFlow();
       case "BPMessageFlow":
         return factory.createBPMessageFlow();
+      case "ControlFlow":
+        return factory.createControlFlow();
+      case "ObjectFlow":
+        return factory.createActivityObjectFlow();
+      case "Transition2":
+        return factory.createTransition2();
       default:
         throw new VpValidationException("Unsupported relationshipType: " + relationshipType);
     }
@@ -2363,7 +2631,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
   }
 
   private ElementDetailsDto buildElementDetails(
-      IModelElement element, boolean includeTaggedValues) {
+      IProject project, IModelElement element, boolean includeTaggedValues) {
     String id = sanitizePlain(element.getId());
     ModelLabelResolver.ResolvedLabel resolved = modelLabelResolver.resolve(element);
     String name = sanitizePlain(resolved.name());
@@ -2392,6 +2660,10 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     Optional<CombinedFragmentDetailsDto> combinedFragmentOpt =
         semanticDetailExtractor.extractCombinedFragmentDetails(element);
     Optional<BpmnDetailsDto> bpmnOpt = bpmnDetailExtractor.extractDetails(element);
+    Optional<ActivityDetailsDto> activityOpt =
+        activityDetailExtractor.extractDetails(element, project);
+    Optional<StateMachineDetailsDto> stateMachineOpt =
+        stateMachineDetailExtractor.extractDetails(element);
 
     return new ElementDetailsDto(
         id,
@@ -2417,10 +2689,14 @@ public final class VpWriteApiGateway implements VpWriteGateway {
         messageOpt,
         Optional.empty(),
         combinedFragmentOpt,
-        bpmnOpt);
+        bpmnOpt,
+        Optional.empty(),
+        activityOpt,
+        stateMachineOpt);
   }
 
   private NodeDto buildNodeDto(
+      IDiagramUIModel diagram,
       IDiagramElement shape,
       IModelElement modelElement,
       int fallbackX,
@@ -2461,6 +2737,15 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     int height = shape.getHeight() > 0 ? shape.getHeight() : fallbackH;
     Optional<BpmnNodeSummaryDto> bpmnSummary =
         bpmnDetailExtractor.extractNodeSummary(modelElement, shapeUi);
+    String diagramType = diagram != null ? diagram.getType() : null;
+    Optional<ActivityNodeSummaryDto> activitySummary =
+        IDiagramTypeConstants.DIAGRAM_TYPE_ACTIVITY_DIAGRAM.equals(diagramType)
+            ? activityDetailExtractor.extractNodeSummary(modelElement, shapeUi)
+            : Optional.empty();
+    Optional<StateMachineNodeSummaryDto> stateMachineSummary =
+        IDiagramTypeConstants.DIAGRAM_TYPE_STATE_DIAGRAM.equals(diagramType)
+            ? stateMachineDetailExtractor.extractNodeSummary(modelElement, shapeUi)
+            : Optional.empty();
 
     return new NodeDto(
         id,
@@ -2476,10 +2761,13 @@ public final class VpWriteApiGateway implements VpWriteGateway {
         Optional.empty(),
         classifierId,
         List.of(),
-        bpmnSummary);
+        bpmnSummary,
+        activitySummary,
+        stateMachineSummary);
   }
 
   private NodeDto buildUpdatedNodeDto(
+      IDiagramUIModel diagram,
       IShapeUIModel shape,
       int finalX,
       int finalY,
@@ -2507,6 +2795,15 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     }
     Optional<BpmnNodeSummaryDto> bpmnSummary =
         bpmnDetailExtractor.extractNodeSummary(modelElement, shape);
+    String diagramType = diagram != null ? diagram.getType() : null;
+    Optional<ActivityNodeSummaryDto> activitySummary =
+        IDiagramTypeConstants.DIAGRAM_TYPE_ACTIVITY_DIAGRAM.equals(diagramType)
+            ? activityDetailExtractor.extractNodeSummary(modelElement, shape)
+            : Optional.empty();
+    Optional<StateMachineNodeSummaryDto> stateMachineSummary =
+        IDiagramTypeConstants.DIAGRAM_TYPE_STATE_DIAGRAM.equals(diagramType)
+            ? stateMachineDetailExtractor.extractNodeSummary(modelElement, shape)
+            : Optional.empty();
 
     return new NodeDto(
         id,
@@ -2522,7 +2819,9 @@ public final class VpWriteApiGateway implements VpWriteGateway {
         Optional.empty(),
         classifierId,
         List.of(),
-        bpmnSummary);
+        bpmnSummary,
+        activitySummary,
+        stateMachineSummary);
   }
 
   IModelElement findModelElementById(IProject project, String elementId) {
@@ -3892,7 +4191,398 @@ public final class VpWriteApiGateway implements VpWriteGateway {
   private static boolean needsFactoryForUpdate(UpdateElementRequest request) {
     return !request.getSetTaggedValues().isEmpty()
         || (request.getOperation() != null && request.getOperation().hasParameters())
-        || (request.getBpmn() != null && request.getBpmn().hasAnyField());
+        || (request.getBpmn() != null && request.getBpmn().hasAnyField())
+        || (request.getActivity() != null && request.getActivity().hasFlowFields())
+        || (request.getStateMachine() != null && request.getStateMachine().hasAnyField());
+  }
+
+  // ---- Activity & State Machine Validation, Mutation & Orphan-Free Cleanup ----
+
+  static void validateActivitySpecForModelType(ActivityElementSpec spec, String normalizedType) {
+    if (spec == null) {
+      return;
+    }
+    if ("ActivityPartition".equals(normalizedType)) {
+      if (spec.hasFlowFields()) {
+        throw new VpValidationException("activity.guard is only valid for ControlFlow/ObjectFlow");
+      }
+      if (spec.getRepresentsId() != null) {
+        if (spec.getRepresentsId().isEmpty()) {
+          throw new VpValidationException("activity.representsId must not be empty on create");
+        }
+        requireValidId(spec.getRepresentsId(), "activity.representsId");
+      }
+      return;
+    }
+    throw new VpValidationException(
+        "activity payload is only valid for ActivityPartition, ControlFlow, and ObjectFlow, got: "
+            + normalizedType);
+  }
+
+  static void validateActivitySpecForRelationshipType(ActivityElementSpec spec, String relType) {
+    if (spec == null) {
+      return;
+    }
+    if ("ControlFlow".equals(relType) || "ObjectFlow".equals(relType)) {
+      if (spec.hasPartitionFields()) {
+        throw new VpValidationException(
+            "activity.representsId is only valid for ActivityPartition");
+      }
+      return;
+    }
+    throw new VpValidationException(
+        "activity payload is only valid for ControlFlow and ObjectFlow, got: " + relType);
+  }
+
+  void validateActivitySpecForTargetElement(
+      ActivityElementSpec spec, IModelElement element, boolean allowEmptyClear) {
+    if (element instanceof IActivityPartition) {
+      if (spec.hasFlowFields()) {
+        throw new VpValidationException("activity.guard is only valid for ControlFlow/ObjectFlow");
+      }
+      if (spec.getRepresentsId() != null) {
+        if (spec.getRepresentsId().isEmpty()) {
+          if (!allowEmptyClear) {
+            throw new VpValidationException("activity.representsId must not be empty");
+          }
+        } else {
+          requireValidId(spec.getRepresentsId(), "activity.representsId");
+        }
+      }
+      return;
+    }
+    if (element instanceof IControlFlow
+        || element instanceof IObjectFlow
+        || element instanceof IActivityObjectFlow) {
+      if (spec.hasPartitionFields()) {
+        throw new VpValidationException(
+            "activity.representsId is only valid for ActivityPartition");
+      }
+      return;
+    }
+    throw new VpValidationException(
+        "activity payload is only valid for ActivityPartition, ControlFlow, and ObjectFlow, got: "
+            + sanitizePlain(element.getModelType()));
+  }
+
+  static void validateStateMachineSpecEnums(StateMachineElementSpec spec) {
+    if (spec == null) {
+      return;
+    }
+    if (spec.getKind() != null
+        && !StateMachineElementSpec.isSupportedTransitionKind(spec.getKind())) {
+      throw new VpValidationException("Unsupported stateMachine.kind: " + spec.getKind());
+    }
+  }
+
+  static void validateStateMachineSpecForModelType(
+      StateMachineElementSpec spec, String normalizedType) {
+    if (spec == null) {
+      return;
+    }
+    validateStateMachineSpecEnums(spec);
+    if ("State2".equals(normalizedType)) {
+      if (spec.hasTransitionFields()) {
+        throw new VpValidationException(
+            "Only entry, doActivity, and exit are valid in stateMachine payload for State");
+      }
+      return;
+    }
+    throw new VpValidationException(
+        "stateMachine payload is only valid for State (State2) elements, got: " + normalizedType);
+  }
+
+  static void validateStateMachineSpecForRelationshipType(
+      StateMachineElementSpec spec, String relType) {
+    if (spec == null) {
+      return;
+    }
+    validateStateMachineSpecEnums(spec);
+    if ("Transition2".equals(relType)) {
+      if (spec.hasStateFields()) {
+        throw new VpValidationException(
+            "Only trigger, guard, effect, and kind are valid in stateMachine payload for"
+                + " Transition");
+      }
+      return;
+    }
+    throw new VpValidationException(
+        "stateMachine payload is only valid for Transition (Transition2), got: " + relType);
+  }
+
+  void validateStateMachineSpecForTargetElement(
+      StateMachineElementSpec spec, IModelElement element) {
+    validateStateMachineSpecEnums(spec);
+    if (element instanceof IState2) {
+      if (spec.hasTransitionFields()) {
+        throw new VpValidationException(
+            "Only entry, doActivity, and exit are valid in stateMachine payload for State");
+      }
+      return;
+    }
+    if (element instanceof ITransition2) {
+      if (spec.hasStateFields()) {
+        throw new VpValidationException(
+            "Only trigger, guard, effect, and kind are valid in stateMachine payload for"
+                + " Transition");
+      }
+      return;
+    }
+    throw new VpValidationException(
+        "stateMachine payload is only valid for State (State2) and Transition (Transition2), got: "
+            + sanitizePlain(element.getModelType()));
+  }
+
+  private IModelElement resolveOptionalRepresentsElement(
+      IProject project, ActivityElementSpec spec) {
+    if (spec == null || spec.getRepresentsId() == null || spec.getRepresentsId().isEmpty()) {
+      return null;
+    }
+    IModelElement elem = findModelElementById(project, spec.getRepresentsId());
+    if (elem == null) {
+      throw new VpNotFoundException("Represents element not found: " + spec.getRepresentsId());
+    }
+    return elem;
+  }
+
+  static void syncActivityPartitionContainment(
+      IDiagramElement oldParentShape, IDiagramElement newParentShape, IModelElement childModel) {
+    if (childModel == null) {
+      return;
+    }
+    IModelElement oldParentModel = oldParentShape != null ? oldParentShape.getModelElement() : null;
+    IModelElement newParentModel = newParentShape != null ? newParentShape.getModelElement() : null;
+    if (oldParentModel instanceof IActivityPartition && oldParentModel != newParentModel) {
+      ((IActivityPartition) oldParentModel).removeContainedElement(childModel);
+    }
+    if (newParentModel instanceof IActivityPartition && oldParentModel != newParentModel) {
+      ((IActivityPartition) newParentModel).addContainedElement(childModel);
+    }
+  }
+
+  private static StateMachineElementSpec mergeTransitionGuard(
+      StateMachineElementSpec spec, String topLevelGuard) {
+    if (spec == null) {
+      return new StateMachineElementSpec(null, null, null, null, topLevelGuard, null, null);
+    }
+    if (spec.getGuard() != null || topLevelGuard == null) {
+      return spec;
+    }
+    return new StateMachineElementSpec(
+        spec.getEntry(),
+        spec.getDoActivity(),
+        spec.getExit(),
+        spec.getTrigger(),
+        topLevelGuard,
+        spec.getEffect(),
+        spec.getKind());
+  }
+
+  private static void applyActivitySpec(
+      IModelElement element,
+      ActivityElementSpec spec,
+      IModelElement resolvedRepresents,
+      ModelElementFactory factory) {
+    if (element instanceof IActivityPartition && spec.getRepresentsId() != null) {
+      IActivityPartition partition = (IActivityPartition) element;
+      partition.setRepresents(spec.getRepresentsId().isEmpty() ? null : resolvedRepresents);
+    }
+    if (spec.getGuard() != null) {
+      applyActivityFlowGuard(element, spec.getGuard(), factory);
+    }
+  }
+
+  static void applyActivityFlowGuard(
+      IModelElement flow, String guardValue, ModelElementFactory factory) {
+    if (guardValue == null) {
+      return;
+    }
+    if (flow instanceof IControlFlow) {
+      ((IControlFlow) flow).setGuard(guardValue);
+      return;
+    }
+    if (flow instanceof IActivityObjectFlow) {
+      ((IActivityObjectFlow) flow).setGuard(guardValue);
+      return;
+    }
+    if (flow instanceof IObjectFlow) {
+      IObjectFlow objectFlow = (IObjectFlow) flow;
+      IGuard oldGuard = objectFlow.getGuard();
+      if (oldGuard != null) {
+        objectFlow.setGuard(null);
+        oldGuard.delete();
+      }
+      if (!guardValue.isEmpty()) {
+        IGuard newGuard = factory.createGuard();
+        newGuard.setExpression(guardValue);
+        objectFlow.setGuard(newGuard);
+      }
+    }
+  }
+
+  static void applyStateMachineSpec(
+      IModelElement element, StateMachineElementSpec spec, ModelElementFactory factory) {
+    if (element instanceof IState2) {
+      applyStateMachineStateSpec((IState2) element, spec, factory);
+    } else if (element instanceof ITransition2) {
+      applyStateMachineTransitionSpec((ITransition2) element, spec, factory);
+    }
+  }
+
+  static void applyStateMachineStateSpec(
+      IState2 state, StateMachineElementSpec spec, ModelElementFactory factory) {
+    if (spec.getEntry() != null) {
+      replaceStateActivity(state::getEntry, state::setEntry, spec.getEntry(), factory);
+    }
+    if (spec.getDoActivity() != null) {
+      replaceStateActivity(
+          state::getDoActivity, state::setDoActivity, spec.getDoActivity(), factory);
+    }
+    if (spec.getExit() != null) {
+      replaceStateActivity(state::getExit, state::setExit, spec.getExit(), factory);
+    }
+  }
+
+  private static void replaceStateActivity(
+      Supplier<IActivity> getter,
+      Consumer<IActivity> setter,
+      String value,
+      ModelElementFactory factory) {
+    IActivity old = getter.get();
+    if (old != null) {
+      setter.accept(null);
+      old.delete();
+    }
+    if (!value.isEmpty()) {
+      IActivity created = factory.createActivity();
+      created.setName(value);
+      setter.accept(created);
+    }
+  }
+
+  static void applyStateMachineTransitionSpec(
+      ITransition2 transition, StateMachineElementSpec spec, ModelElementFactory factory) {
+    if (spec.getTrigger() != null) {
+      clearTransitionTriggers(transition);
+      if (!spec.getTrigger().isEmpty()) {
+        ITrigger trigger = factory.createTrigger();
+        trigger.setName(spec.getTrigger());
+        transition.addTriggers2(trigger);
+      }
+    }
+    if (spec.getGuard() != null) {
+      clearTransitionGuard(transition);
+      if (!spec.getGuard().isEmpty()) {
+        IConstraintElement constraint = factory.createConstraintElement();
+        constraint.setName(spec.getGuard());
+        ICompositeValueSpecification valueSpec = factory.createCompositeValueSpecification();
+        valueSpec.setValue(spec.getGuard());
+        constraint.setSpecification(valueSpec);
+        transition.setGuard(constraint);
+      }
+    }
+    if (spec.getEffect() != null) {
+      clearTransitionEffect(transition);
+      if (!spec.getEffect().isEmpty()) {
+        IActivity effect = factory.createActivity();
+        effect.setName(spec.getEffect());
+        effect.setBody(spec.getEffect());
+        transition.setEffect(effect);
+      }
+    }
+    if (spec.getKind() != null) {
+      transition.setKind(mapTransitionKind(spec.getKind()));
+    }
+  }
+
+  private static int mapTransitionKind(String kind) {
+    switch (kind) {
+      case "internal":
+        return ITransition2.KIND_INTERNAL;
+      case "local":
+        return ITransition2.KIND_LOCAL;
+      case "external":
+      default:
+        return ITransition2.KIND_EXTERNAL;
+    }
+  }
+
+  private static void clearTransitionTriggers(ITransition2 transition) {
+    ITrigger[] triggers2 = transition.toTriggers2Array();
+    if (triggers2 != null) {
+      for (ITrigger old : triggers2) {
+        if (old != null) {
+          transition.removeTriggers2(old);
+          old.delete();
+        }
+      }
+    }
+    IModelElement[] triggers = transition.toTriggerArray();
+    if (triggers != null) {
+      for (IModelElement old : triggers) {
+        if (old != null) {
+          transition.removeTrigger(old);
+          old.delete();
+        }
+      }
+    }
+  }
+
+  private static void clearTransitionGuard(ITransition2 transition) {
+    IConstraintElement old = transition.getGuard();
+    if (old != null) {
+      transition.setGuard(null);
+      ICompositeValueSpecification oldSpec = old.getSpecification();
+      if (oldSpec != null) {
+        old.setSpecification(null);
+        oldSpec.delete();
+      }
+      old.delete();
+    }
+  }
+
+  private static void clearTransitionEffect(ITransition2 transition) {
+    IModelElement old = transition.getEffect();
+    if (old != null) {
+      transition.setEffect(null);
+      old.delete();
+    }
+  }
+
+  static void deleteBehavioralSubElements(IModelElement element) {
+    if (element == null) {
+      return;
+    }
+    if (element instanceof IState2) {
+      IState2 state = (IState2) element;
+      IActivity entry = state.getEntry();
+      if (entry != null) {
+        state.setEntry(null);
+        entry.delete();
+      }
+      IActivity doActivity = state.getDoActivity();
+      if (doActivity != null) {
+        state.setDoActivity(null);
+        doActivity.delete();
+      }
+      IActivity exit = state.getExit();
+      if (exit != null) {
+        state.setExit(null);
+        exit.delete();
+      }
+    } else if (element instanceof ITransition2) {
+      ITransition2 transition = (ITransition2) element;
+      clearTransitionTriggers(transition);
+      clearTransitionGuard(transition);
+      clearTransitionEffect(transition);
+    } else if (element instanceof IObjectFlow) {
+      IObjectFlow flow = (IObjectFlow) element;
+      IGuard guard = flow.getGuard();
+      if (guard != null) {
+        flow.setGuard(null);
+        guard.delete();
+      }
+    }
   }
 
   private IModelElement resolveOptionalTypeElement(
@@ -4663,6 +5353,156 @@ public final class VpWriteApiGateway implements VpWriteGateway {
       public IBPMessage createBPMessage() {
         return delegate.createBPMessage();
       }
+
+      @Override
+      public IActivityAction createActivityAction() {
+        return delegate.createActivityAction();
+      }
+
+      @Override
+      public IInitialNode createInitialNode() {
+        return delegate.createInitialNode();
+      }
+
+      @Override
+      public IActivityFinalNode createActivityFinalNode() {
+        return delegate.createActivityFinalNode();
+      }
+
+      @Override
+      public IFlowFinalNode createFlowFinalNode() {
+        return delegate.createFlowFinalNode();
+      }
+
+      @Override
+      public IDecisionNode createDecisionNode() {
+        return delegate.createDecisionNode();
+      }
+
+      @Override
+      public IMergeNode createMergeNode() {
+        return delegate.createMergeNode();
+      }
+
+      @Override
+      public IForkNode createForkNode() {
+        return delegate.createForkNode();
+      }
+
+      @Override
+      public IJoinNode createJoinNode() {
+        return delegate.createJoinNode();
+      }
+
+      @Override
+      public IActivityPartition createActivityPartition() {
+        return delegate.createActivityPartition();
+      }
+
+      @Override
+      public IObjectNode createObjectNode() {
+        return delegate.createObjectNode();
+      }
+
+      @Override
+      public IControlFlow createControlFlow() {
+        return delegate.createControlFlow();
+      }
+
+      @Override
+      public IObjectFlow createObjectFlow() {
+        return delegate.createObjectFlow();
+      }
+
+      @Override
+      public IActivityObjectFlow createActivityObjectFlow() {
+        return delegate.createActivityObjectFlow();
+      }
+
+      @Override
+      public IGuard createGuard() {
+        return delegate.createGuard();
+      }
+
+      @Override
+      public IState2 createState2() {
+        return delegate.createState2();
+      }
+
+      @Override
+      public IRegion createRegion() {
+        return delegate.createRegion();
+      }
+
+      @Override
+      public IInitialPseudoState createInitialPseudoState() {
+        return delegate.createInitialPseudoState();
+      }
+
+      @Override
+      public IFinalState2 createFinalState2() {
+        return delegate.createFinalState2();
+      }
+
+      @Override
+      public IChoice createChoice() {
+        return delegate.createChoice();
+      }
+
+      @Override
+      public IJunction createJunction() {
+        return delegate.createJunction();
+      }
+
+      @Override
+      public IShallowHistory createShallowHistory() {
+        return delegate.createShallowHistory();
+      }
+
+      @Override
+      public IDeepHistory createDeepHistory() {
+        return delegate.createDeepHistory();
+      }
+
+      @Override
+      public ITerminate createTerminate() {
+        return delegate.createTerminate();
+      }
+
+      @Override
+      public IFork createFork() {
+        return delegate.createFork();
+      }
+
+      @Override
+      public IJoin createJoin() {
+        return delegate.createJoin();
+      }
+
+      @Override
+      public ITransition2 createTransition2() {
+        return delegate.createTransition2();
+      }
+
+      @Override
+      public ITrigger createTrigger() {
+        return delegate.createTrigger();
+      }
+
+      @Override
+      public IConstraintElement createConstraintElement() {
+        return delegate.createConstraintElement();
+      }
+
+      @Override
+      public ICompositeValueSpecification createCompositeValueSpecification() {
+        return delegate.createCompositeValueSpecification();
+      }
+
+      @Override
+      public IActivity createActivity() {
+        return delegate.createActivity();
+      }
     };
   }
 
@@ -4921,6 +5761,126 @@ public final class VpWriteApiGateway implements VpWriteGateway {
 
     default IBPMessage createBPMessage() {
       throw new UnsupportedOperationException("createBPMessage");
+    }
+
+    default IActivityAction createActivityAction() {
+      throw new UnsupportedOperationException("createActivityAction");
+    }
+
+    default IInitialNode createInitialNode() {
+      throw new UnsupportedOperationException("createInitialNode");
+    }
+
+    default IActivityFinalNode createActivityFinalNode() {
+      throw new UnsupportedOperationException("createActivityFinalNode");
+    }
+
+    default IFlowFinalNode createFlowFinalNode() {
+      throw new UnsupportedOperationException("createFlowFinalNode");
+    }
+
+    default IDecisionNode createDecisionNode() {
+      throw new UnsupportedOperationException("createDecisionNode");
+    }
+
+    default IMergeNode createMergeNode() {
+      throw new UnsupportedOperationException("createMergeNode");
+    }
+
+    default IForkNode createForkNode() {
+      throw new UnsupportedOperationException("createForkNode");
+    }
+
+    default IJoinNode createJoinNode() {
+      throw new UnsupportedOperationException("createJoinNode");
+    }
+
+    default IActivityPartition createActivityPartition() {
+      throw new UnsupportedOperationException("createActivityPartition");
+    }
+
+    default IObjectNode createObjectNode() {
+      throw new UnsupportedOperationException("createObjectNode");
+    }
+
+    default IControlFlow createControlFlow() {
+      throw new UnsupportedOperationException("createControlFlow");
+    }
+
+    default IObjectFlow createObjectFlow() {
+      throw new UnsupportedOperationException("createObjectFlow");
+    }
+
+    default IActivityObjectFlow createActivityObjectFlow() {
+      throw new UnsupportedOperationException("createActivityObjectFlow");
+    }
+
+    default IGuard createGuard() {
+      throw new UnsupportedOperationException("createGuard");
+    }
+
+    default IState2 createState2() {
+      throw new UnsupportedOperationException("createState2");
+    }
+
+    default IRegion createRegion() {
+      throw new UnsupportedOperationException("createRegion");
+    }
+
+    default IInitialPseudoState createInitialPseudoState() {
+      throw new UnsupportedOperationException("createInitialPseudoState");
+    }
+
+    default IFinalState2 createFinalState2() {
+      throw new UnsupportedOperationException("createFinalState2");
+    }
+
+    default IChoice createChoice() {
+      throw new UnsupportedOperationException("createChoice");
+    }
+
+    default IJunction createJunction() {
+      throw new UnsupportedOperationException("createJunction");
+    }
+
+    default IShallowHistory createShallowHistory() {
+      throw new UnsupportedOperationException("createShallowHistory");
+    }
+
+    default IDeepHistory createDeepHistory() {
+      throw new UnsupportedOperationException("createDeepHistory");
+    }
+
+    default ITerminate createTerminate() {
+      throw new UnsupportedOperationException("createTerminate");
+    }
+
+    default IFork createFork() {
+      throw new UnsupportedOperationException("createFork");
+    }
+
+    default IJoin createJoin() {
+      throw new UnsupportedOperationException("createJoin");
+    }
+
+    default ITransition2 createTransition2() {
+      throw new UnsupportedOperationException("createTransition2");
+    }
+
+    default ITrigger createTrigger() {
+      throw new UnsupportedOperationException("createTrigger");
+    }
+
+    default IConstraintElement createConstraintElement() {
+      throw new UnsupportedOperationException("createConstraintElement");
+    }
+
+    default ICompositeValueSpecification createCompositeValueSpecification() {
+      throw new UnsupportedOperationException("createCompositeValueSpecification");
+    }
+
+    default IActivity createActivity() {
+      throw new UnsupportedOperationException("createActivity");
     }
   }
 
