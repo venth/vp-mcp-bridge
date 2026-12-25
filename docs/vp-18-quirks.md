@@ -189,6 +189,15 @@ Visual Paradigm splits associations between model elements across three independ
 
 ---
 
-## 14. Document Maintenance Rule
+## 14. Visual Paradigm 18.1 UI Actions, `plugin.xml` & Message Pane Quirks (`plugin.xml`, `LintResultsView`)
+
+- **Ribbon `<actionSet>` Placement Under `Plugin` Tab:** In Visual Paradigm 18.1's ribbon UI, plugin `<actionSet>` toolbars appear under the `Plugin` tab rather than a standalone classic menu bar. Keep `<toolbar label="..."/>` short (e.g., `"MCP Linter"`) so the ribbon group label does not truncate.
+- **Explicit Diagram Types Required in `<contextTypes>`:** In `<contextSensitiveActionSet>`, generic `<include type="Diagram"/>` is ignored by Visual Paradigm 18.1's diagram canvas popup menu. Each supported diagram type (`BusinessProcessDiagram`, `ActivityDiagram`, `StateDiagram`, `ClassDiagram`, `InteractionDiagram`, `UseCaseDiagram`, `ComponentDiagram`, `DeploymentDiagram`, `RequirementDiagram`) must be listed explicitly as an `<include type="..."/>` entry.
+- **Diagram Popup Menu Anchor (`menuPath="OpenSpecification"`):** Setting `menuPath="OpenSpecification"` on the context `<action>` reliably places the action in the diagram right-click popup menu (whereas omitting `menuPath` or targeting `"Tools"` does not surface it in the canvas popup).
+- **`ViewManager.showMessagePaneComponent` Docking/Undocking & Height Constraints:** Custom message panes registered via `ViewManager.showMessagePaneComponent(id, title, component)` do not render a built-in close button when undocked and open with a short vertical height when docked at the bottom of the workbench. `LintResultsView` therefore provides an explicit in-pane `Close` button calling `clearLastHighlight()` + `ViewManager.removeMessagePaneComponent(PANE_ID)` and uses a single-row compact header with a horizontal `JSplitPane` (`HORIZONTAL_SPLIT`) so both table rows and violation details remain readable when docked.
+
+---
+
+## 15. Document Maintenance Rule
 
 Whenever a new Open API surprise, inconsistency, or workaround is verified in E2E tests (live or headless) or in `openapi.jar`, add a short, concrete entry to the appropriate section of this file, citing the verified class/method names and the corresponding implementation in this repository.

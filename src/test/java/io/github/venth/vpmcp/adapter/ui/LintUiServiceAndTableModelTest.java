@@ -38,13 +38,15 @@ class LintUiServiceAndTableModelTest {
     assertThat(infoResult.getDiagramName()).isEqualTo("OrderModel");
     assertThat(infoResult.isValid()).isFalse();
     assertThat(infoResult.getSummary().getErrorCount()).isGreaterThanOrEqualTo(1);
-    assertThat(LintUiService.formatStatusBadge(infoResult))
-        .startsWith("Invalid — ")
-        .contains("error");
+    assertThat(LintUiService.formatStatusBadge(infoResult)).isEqualTo("Invalid");
     assertThat(LintUiService.formatSummaryCounts(infoResult))
-        .contains("Errors: " + infoResult.getSummary().getErrorCount())
-        .contains("Warnings: " + infoResult.getSummary().getWarningCount())
-        .contains("Info: " + infoResult.getSummary().getInfoCount());
+        .isEqualTo(
+            infoResult.getSummary().getErrorCount()
+                + "E / "
+                + infoResult.getSummary().getWarningCount()
+                + "W / "
+                + infoResult.getSummary().getInfoCount()
+                + "I");
 
     DiagramValidationResultDto errorOnly =
         service.lintDiagram("diag-1", ValidationSeverity.ERROR).orElseThrow();
@@ -71,7 +73,7 @@ class LintUiServiceAndTableModelTest {
         service.lintDiagram("diag-2", ValidationSeverity.INFO).orElseThrow();
     assertThat(afterFix.isValid()).isTrue();
     assertThat(afterFix.getViolations()).isEmpty();
-    assertThat(LintUiService.formatStatusBadge(afterFix)).isEqualTo("Valid — 0 errors");
+    assertThat(LintUiService.formatStatusBadge(afterFix)).isEqualTo("Valid");
     assertThat(LintUiService.formatCleanStateDetails(afterFix, ValidationSeverity.INFO))
         .contains("No notation violations found");
   }
@@ -131,6 +133,18 @@ class LintUiServiceAndTableModelTest {
             "model-1",
             "Order Received",
             "BPStartEvent");
+    DiagramViolationDto unnamedElementViolation =
+        new DiagramViolationDto(
+            "BPMN-006",
+            ValidationSeverity.INFO,
+            "bpmn",
+            "Gateway should have a clear decision label.",
+            "Unnamed gateways are harder to read.",
+            "Name the gateway with a short question.",
+            "shape-2",
+            "model-2",
+            "   ",
+            "BPGateway");
     DiagramViolationDto diagramViolation =
         DiagramViolationDto.forDiagram(
             "BPMN-003",
@@ -140,12 +154,12 @@ class LintUiServiceAndTableModelTest {
             "Explicit end events clarify process completion.",
             "Add at least one End Event.");
 
-    model.setViolations(List.of(elementViolation, diagramViolation));
+    model.setViolations(List.of(elementViolation, unnamedElementViolation, diagramViolation));
 
     assertThat(changeEvents.get()).isEqualTo(1);
-    assertThat(model.getRowCount()).isEqualTo(2);
+    assertThat(model.getRowCount()).isEqualTo(3);
     assertThat(model.isCellEditable(0, 0)).isFalse();
-    assertThat(model.isCellEditable(1, 4)).isFalse();
+    assertThat(model.isCellEditable(2, 4)).isFalse();
 
     assertThat(model.getValueAt(0, 0)).isEqualTo("ERROR");
     assertThat(model.getValueAt(0, 1)).isEqualTo("BPMN-001");
@@ -153,16 +167,24 @@ class LintUiServiceAndTableModelTest {
     assertThat(model.getValueAt(0, 3)).isEqualTo("BPStartEvent");
     assertThat(model.getValueAt(0, 4)).isEqualTo("Start event cannot have incoming sequence flow.");
 
-    assertThat(model.getValueAt(1, 0)).isEqualTo("WARNING");
-    assertThat(model.getValueAt(1, 1)).isEqualTo("BPMN-003");
-    assertThat(model.getValueAt(1, 2)).isEqualTo("(diagram)");
-    assertThat(model.getValueAt(1, 3)).isEqualTo("Diagram");
-    assertThat(model.getValueAt(1, 4)).isEqualTo("Process has no end event.");
+    assertThat(model.getValueAt(1, 0)).isEqualTo("INFO");
+    assertThat(model.getValueAt(1, 1)).isEqualTo("BPMN-006");
+    assertThat(model.getValueAt(1, 2)).isEqualTo("(unnamed)");
+    assertThat(model.getValueAt(1, 3)).isEqualTo("BPGateway");
+    assertThat(LintUiService.formatViolationDetails(unnamedElementViolation))
+        .contains("(unnamed) [BPGateway]");
+
+    assertThat(model.getValueAt(2, 0)).isEqualTo("WARNING");
+    assertThat(model.getValueAt(2, 1)).isEqualTo("BPMN-003");
+    assertThat(model.getValueAt(2, 2)).isEqualTo("(diagram)");
+    assertThat(model.getValueAt(2, 3)).isEqualTo("Diagram");
+    assertThat(model.getValueAt(2, 4)).isEqualTo("Process has no end event.");
 
     assertThat(model.getViolationAt(0)).contains(elementViolation);
-    assertThat(model.getViolationAt(1)).contains(diagramViolation);
+    assertThat(model.getViolationAt(1)).contains(unnamedElementViolation);
+    assertThat(model.getViolationAt(2)).contains(diagramViolation);
     assertThat(model.getViolationAt(-1)).isEmpty();
-    assertThat(model.getViolationAt(2)).isEmpty();
+    assertThat(model.getViolationAt(3)).isEmpty();
   }
 
   private static DiagramGraph flawedClassDiagram(String id, String name) {

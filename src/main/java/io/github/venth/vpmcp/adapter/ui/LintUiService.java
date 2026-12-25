@@ -58,32 +58,35 @@ public final class LintUiService {
 
   public static String formatStatusBadge(DiagramValidationResultDto result) {
     Objects.requireNonNull(result, "result must not be null");
-    if (result.isValid()) {
-      return "Valid — 0 errors";
-    }
-    int errors = result.getSummary().getErrorCount();
-    return "Invalid — " + errors + (errors == 1 ? " error" : " errors");
+    return result.isValid() ? "Valid" : "Invalid";
   }
 
   public static String formatSummaryCounts(DiagramValidationResultDto result) {
     Objects.requireNonNull(result, "result must not be null");
     ValidationSummaryDto summary = result.getSummary();
     String base =
-        "Errors: "
-            + summary.getErrorCount()
-            + "  |  Warnings: "
+        summary.getErrorCount()
+            + "E / "
             + summary.getWarningCount()
-            + "  |  Info: "
-            + summary.getInfoCount();
+            + "W / "
+            + summary.getInfoCount()
+            + "I";
     if (summary.getFilteredCount() < summary.getTotalCount()) {
-      return base
-          + "  (showing "
-          + summary.getFilteredCount()
-          + " of "
-          + summary.getTotalCount()
-          + ")";
+      return base + " (" + summary.getFilteredCount() + "/" + summary.getTotalCount() + ")";
     }
     return base;
+  }
+
+  public static String formatElementLabel(DiagramViolationDto violation) {
+    Objects.requireNonNull(violation, "violation must not be null");
+    Optional<String> name = violation.getElementName().filter(n -> !n.isBlank());
+    if (name.isPresent()) {
+      return name.get();
+    }
+    if (violation.getDiagramElementId().isPresent() || violation.getModelElementId().isPresent()) {
+      return "(unnamed)";
+    }
+    return "(diagram)";
   }
 
   public static String formatViolationDetails(DiagramViolationDto violation) {
@@ -96,7 +99,7 @@ public final class LintUiService {
         .append(violation.getCategory())
         .append(")");
 
-    String elementName = violation.getElementName().orElse("(diagram)");
+    String elementName = formatElementLabel(violation);
     String elementType = violation.getElementType().orElse("Diagram");
     sb.append(" — ").append(elementName).append(" [").append(elementType).append("]\n\n");
 

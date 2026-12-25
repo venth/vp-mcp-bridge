@@ -24,7 +24,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import javax.swing.JSplitPane;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -96,7 +98,9 @@ class LintResultsViewTest {
     view.displayResult(result, ValidationSeverity.INFO);
 
     assertThat(view.getTableRowCount()).isZero();
-    assertThat(view.getStatusBadgeText()).isEqualTo("Valid — 0 errors");
+    assertThat(view.getStatusBadgeText()).isEqualTo("Valid");
+    assertThat(view.getSummaryText()).isEqualTo("0E / 0W / 0I");
+    assertThat(view.getSplitOrientation()).isEqualTo(JSplitPane.HORIZONTAL_SPLIT);
     assertThat(view.getDetailsText()).contains("No notation violations found");
     assertThat(view.getFooterStatusText()).isEqualTo("Validation complete.");
   }
@@ -286,6 +290,30 @@ class LintResultsViewTest {
     long openCallsAfterReclickRow1 =
         navCalls.stream().filter(c -> c.startsWith("openDiagram:")).count();
     assertThat(openCallsAfterReclickRow1).isEqualTo(1);
+  }
+
+  @Test
+  void closeButtonShouldClearLastHighlightAndInvokeCloseAction() {
+    DiagramGraph diagram = mixedSeverityBpmnDiagram("diag-close", "CloseTest");
+    List<String> navCalls = new ArrayList<>();
+    LintUiService service = new LintUiService(() -> stubGateway(Map.of("diag-close", diagram)));
+    DiagramNavigator navigator = navigatorForDiagrams(Map.of("diag-close", diagram), navCalls);
+
+    AtomicInteger closeInvocations = new AtomicInteger();
+    LintResultsView view =
+        new LintResultsView(service, navigator, msg -> {}, closeInvocations::incrementAndGet);
+
+    DiagramValidationResultDto result =
+        service.lintDiagram("diag-close", ValidationSeverity.INFO).orElseThrow();
+    view.displayResult(result, ValidationSeverity.INFO);
+    view.dispatchTableMouseClick(0);
+    assertThat(navCalls).anyMatch(call -> call.startsWith("highlight:"));
+
+    navCalls.clear();
+    view.clickCloseButton();
+
+    assertThat(navCalls).containsExactly("clearHighlightAsAnimation:diag-close");
+    assertThat(closeInvocations.get()).isEqualTo(1);
   }
 
   private static DiagramGraph mixedSeverityBpmnDiagram(String id, String name) {

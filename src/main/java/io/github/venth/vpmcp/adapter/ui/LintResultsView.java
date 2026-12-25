@@ -19,8 +19,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
 import javax.swing.BorderFactory;
-import javax.swing.Box;
-import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
@@ -55,6 +53,7 @@ public final class LintResultsView {
   private final LintUiService lintService;
   private final DiagramNavigator navigator;
   private final Consumer<String> infoNotifier;
+  private final Runnable closePaneAction;
   private final LintResultsTableModel tableModel;
 
   private final JPanel rootPanel;
@@ -62,6 +61,8 @@ public final class LintResultsView {
   private final JLabel statusBadgeLabel;
   private final JLabel summaryLabel;
   private final JComboBox<SeverityChoice> severityCombo;
+  private final JButton closeButton;
+  private final JSplitPane splitPane;
   private final JTable table;
   private final MouseAdapter tableMouseAdapter;
   private final JTextArea detailsArea;
@@ -74,18 +75,32 @@ public final class LintResultsView {
   private int selectedRowBeforePress = -1;
 
   LintResultsView(LintUiService lintService, DiagramNavigator navigator) {
-    this(lintService, navigator, LintResultsView::showInfoMessage);
+    this(
+        lintService,
+        navigator,
+        LintResultsView::showInfoMessage,
+        LintResultsView::removeMessagePaneComponentSafely);
   }
 
   LintResultsView(
       LintUiService lintService, DiagramNavigator navigator, Consumer<String> infoNotifier) {
+    this(lintService, navigator, infoNotifier, LintResultsView::removeMessagePaneComponentSafely);
+  }
+
+  LintResultsView(
+      LintUiService lintService,
+      DiagramNavigator navigator,
+      Consumer<String> infoNotifier,
+      Runnable closePaneAction) {
     this.lintService = Objects.requireNonNull(lintService, "lintService must not be null");
     this.navigator = Objects.requireNonNull(navigator, "navigator must not be null");
     this.infoNotifier = Objects.requireNonNull(infoNotifier, "infoNotifier must not be null");
+    this.closePaneAction =
+        Objects.requireNonNull(closePaneAction, "closePaneAction must not be null");
     this.tableModel = new LintResultsTableModel();
 
-    this.rootPanel = new JPanel(new BorderLayout(6, 6));
-    this.rootPanel.setBorder(BorderFactory.createEmptyBorder(6, 8, 6, 8));
+    this.rootPanel = new JPanel(new BorderLayout(4, 4));
+    this.rootPanel.setBorder(BorderFactory.createEmptyBorder(4, 6, 4, 6));
 
     this.diagramLabel = new JLabel("No diagram validated yet");
     this.diagramLabel.setFont(this.diagramLabel.getFont().deriveFont(Font.BOLD));
@@ -110,24 +125,25 @@ public final class LintResultsView {
     JButton clearHighlightButton = new JButton("Clear Highlight");
     clearHighlightButton.addActionListener(e -> clearCurrentHighlight());
 
-    JPanel headerPanel = new JPanel();
-    headerPanel.setLayout(new BoxLayout(headerPanel, BoxLayout.Y_AXIS));
+    this.closeButton = new JButton("Close");
+    this.closeButton.addActionListener(e -> closePane());
 
-    JPanel topInfoRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 2));
-    topInfoRow.add(diagramLabel);
-    topInfoRow.add(Box.createHorizontalStrut(6));
-    topInfoRow.add(statusBadgeLabel);
-    topInfoRow.add(Box.createHorizontalStrut(6));
-    topInfoRow.add(summaryLabel);
+    JPanel headerPanel = new JPanel(new BorderLayout(8, 0));
 
-    JPanel controlsRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 2));
-    controlsRow.add(new JLabel("Min Severity:"));
-    controlsRow.add(severityCombo);
-    controlsRow.add(revalidateButton);
-    controlsRow.add(clearHighlightButton);
+    JPanel leftInfo = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 2));
+    leftInfo.add(diagramLabel);
+    leftInfo.add(statusBadgeLabel);
+    leftInfo.add(summaryLabel);
 
-    headerPanel.add(topInfoRow);
-    headerPanel.add(controlsRow);
+    JPanel rightControls = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 2));
+    rightControls.add(new JLabel("Min Severity:"));
+    rightControls.add(severityCombo);
+    rightControls.add(revalidateButton);
+    rightControls.add(clearHighlightButton);
+    rightControls.add(this.closeButton);
+
+    headerPanel.add(leftInfo, BorderLayout.WEST);
+    headerPanel.add(rightControls, BorderLayout.EAST);
 
     this.table = new JTable(tableModel);
     this.table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
@@ -167,27 +183,30 @@ public final class LintResultsView {
         };
     this.table.addMouseListener(this.tableMouseAdapter);
 
-    this.detailsArea = new JTextArea(5, 80);
+    this.detailsArea = new JTextArea(5, 36);
     this.detailsArea.setEditable(false);
     this.detailsArea.setLineWrap(true);
     this.detailsArea.setWrapStyleWord(true);
     this.detailsArea.setBorder(BorderFactory.createEmptyBorder(4, 6, 4, 6));
 
     JScrollPane tableScroll = new JScrollPane(table);
-    tableScroll.setPreferredSize(new Dimension(800, 170));
+    tableScroll.setMinimumSize(new Dimension(240, 80));
+    tableScroll.setPreferredSize(new Dimension(520, 140));
 
     JScrollPane detailsScroll = new JScrollPane(detailsArea);
     detailsScroll.setBorder(
         BorderFactory.createTitledBorder("Violation Details (Message, Rationale & Suggestion)"));
-    detailsScroll.setPreferredSize(new Dimension(800, 120));
+    detailsScroll.setMinimumSize(new Dimension(200, 80));
+    detailsScroll.setPreferredSize(new Dimension(380, 140));
 
-    JSplitPane splitPane = new JSplitPane(JSplitPane.VERTICAL_SPLIT, tableScroll, detailsScroll);
-    splitPane.setResizeWeight(0.62);
+    this.splitPane = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, tableScroll, detailsScroll);
+    this.splitPane.setResizeWeight(0.55);
+    this.splitPane.setContinuousLayout(true);
 
     this.footerStatusLabel = new JLabel("Select a violation row to navigate and highlight.");
 
     this.rootPanel.add(headerPanel, BorderLayout.NORTH);
-    this.rootPanel.add(splitPane, BorderLayout.CENTER);
+    this.rootPanel.add(this.splitPane, BorderLayout.CENTER);
     this.rootPanel.add(footerStatusLabel, BorderLayout.SOUTH);
   }
 
@@ -274,15 +293,32 @@ public final class LintResultsView {
           if (viewToUnload != null) {
             viewToUnload.clearLastHighlightOnUnload();
           }
-          ViewManager viewManager = resolveViewManager();
-          if (viewManager != null) {
-            try {
-              viewManager.removeMessagePaneComponent(PANE_ID);
-            } catch (RuntimeException ignored) {
-              // Ignore if pane was already closed by user or VP is shutting down.
-            }
-          }
+          removeMessagePaneComponentSafely();
         });
+  }
+
+  private static void removeMessagePaneComponentSafely() {
+    ViewManager viewManager = resolveViewManager();
+    if (viewManager != null) {
+      try {
+        viewManager.removeMessagePaneComponent(PANE_ID);
+      } catch (RuntimeException ignored) {
+        // Ignore if pane was already closed by user or VP is shutting down.
+      }
+    }
+  }
+
+  void closePane() {
+    try {
+      navigator.clearLastHighlight();
+    } catch (RuntimeException ignored) {
+      // Proceed with closing the pane even if highlight cleanup fails.
+    }
+    try {
+      closePaneAction.run();
+    } catch (RuntimeException e) {
+      footerStatusLabel.setText(formatErrorMessage("Could not close pane", e));
+    }
   }
 
   void clearLastHighlightOnUnload() {
@@ -425,6 +461,14 @@ public final class LintResultsView {
 
   void selectSeverityIndex(int index) {
     severityCombo.setSelectedIndex(index);
+  }
+
+  void clickCloseButton() {
+    closeButton.doClick();
+  }
+
+  int getSplitOrientation() {
+    return splitPane.getOrientation();
   }
 
   void dispatchTableMouseClick(int row) {

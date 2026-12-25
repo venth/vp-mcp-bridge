@@ -17,7 +17,7 @@
                 id="io.github.venth.vpmcp.toolbar.linter"
                 orientation="north"
                 index="last"
-                label="VP MCP Linter"/>
+                label="MCP Linter"/>
             <action
                 id="io.github.venth.vpmcp.actions.lintActiveDiagram"
                 actionType="generalAction"
@@ -31,12 +31,21 @@
         </actionSet>
         <contextSensitiveActionSet id="io.github.venth.vpmcp.contextActionSet.linter">
             <contextTypes all="false">
-                <include type="Diagram"/>
+                <include type="BusinessProcessDiagram"/>
+                <include type="ActivityDiagram"/>
+                <include type="StateDiagram"/>
+                <include type="ClassDiagram"/>
+                <include type="InteractionDiagram"/>
+                <include type="UseCaseDiagram"/>
+                <include type="ComponentDiagram"/>
+                <include type="DeploymentDiagram"/>
+                <include type="RequirementDiagram"/>
             </contextTypes>
             <action
                 id="io.github.venth.vpmcp.actions.lintDiagramContext"
                 label="Lint Diagram"
-                tooltip="Validate this diagram against deterministic UML/BPMN rules">
+                tooltip="Validate this diagram against deterministic UML/BPMN rules"
+                menuPath="OpenSpecification">
                 <actionController class="io.github.venth.vpmcp.adapter.ui.LintDiagramContextAction"/>
             </action>
         </contextSensitiveActionSet>

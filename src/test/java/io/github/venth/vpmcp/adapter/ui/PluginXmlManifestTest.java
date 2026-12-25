@@ -78,6 +78,31 @@ class PluginXmlManifestTest {
         .containsExactlyInAnyOrder(
             "io.github.venth.vpmcp.adapter.ui.LintActiveDiagramAction",
             "io.github.venth.vpmcp.adapter.ui.LintDiagramContextAction");
+
+    Element toolbar = (Element) document.getElementsByTagName("toolbar").item(0);
+    assertThat(toolbar.getAttribute("label")).isEqualTo("MCP Linter");
+
+    NodeList includeNodes = document.getElementsByTagName("include");
+    List<String> contextTypes = new ArrayList<>();
+    for (int i = 0; i < includeNodes.getLength(); i++) {
+      contextTypes.add(((Element) includeNodes.item(i)).getAttribute("type"));
+    }
+    assertThat(contextTypes)
+        .containsExactlyInAnyOrder(
+            "BusinessProcessDiagram",
+            "ActivityDiagram",
+            "StateDiagram",
+            "ClassDiagram",
+            "InteractionDiagram",
+            "UseCaseDiagram",
+            "ComponentDiagram",
+            "DeploymentDiagram",
+            "RequirementDiagram");
+
+    Element contextSet =
+        (Element) document.getElementsByTagName("contextSensitiveActionSet").item(0);
+    Element contextAction = (Element) contextSet.getElementsByTagName("action").item(0);
+    assertThat(contextAction.getAttribute("menuPath")).isEqualTo("OpenSpecification");
   }
 
   @Test

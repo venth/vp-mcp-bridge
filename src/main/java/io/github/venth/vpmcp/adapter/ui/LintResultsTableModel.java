@@ -63,7 +63,7 @@ public final class LintResultsTableModel extends AbstractTableModel {
       case 1:
         return violation.getRuleId();
       case 2:
-        return violation.getElementName().orElse("(diagram)");
+        return LintUiService.formatElementLabel(violation);
       case 3:
         return violation.getElementType().orElse("Diagram");
       case 4:
