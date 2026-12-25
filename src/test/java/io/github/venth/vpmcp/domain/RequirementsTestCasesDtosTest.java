@@ -30,18 +30,20 @@ class RequirementsTestCasesDtosTest {
             "REQ-001", "Must authenticate", "Security", "Functional", "Test", "High");
     assertThat(populatedReq.hasAnyField()).isTrue();
 
-    TestCaseElementSpec emptyTc = new TestCaseElementSpec(null, null);
+    TestCaseElementSpec emptyTc = new TestCaseElementSpec(null);
     assertThat(emptyTc.hasAnyField()).isFalse();
     assertThat(emptyTc.hasSteps()).isFalse();
 
-    TestCaseElementSpec clearStepsTc = new TestCaseElementSpec(null, List.of());
+    TestCaseElementSpec clearStepsTc = new TestCaseElementSpec(List.of());
     assertThat(clearStepsTc.hasAnyField()).isTrue();
     assertThat(clearStepsTc.hasSteps()).isTrue();
     assertThat(clearStepsTc.getSteps()).isEmpty();
 
-    TestCaseElementSpec modelOnlyTc = new TestCaseElementSpec("req-1", null);
-    assertThat(modelOnlyTc.hasAnyField()).isTrue();
-    assertThat(modelOnlyTc.hasSteps()).isFalse();
+    TestCaseElementSpec populatedStepsTc =
+        new TestCaseElementSpec(List.of(new TestCaseStepSpec("S1", "P1", "E1")));
+    assertThat(populatedStepsTc.hasAnyField()).isTrue();
+    assertThat(populatedStepsTc.hasSteps()).isTrue();
+    assertThat(populatedStepsTc.getSteps()).hasSize(1);
   }
 
   @Test
@@ -203,7 +205,7 @@ class RequirementsTestCasesDtosTest {
             null,
             null,
             null,
-            new TestCaseElementSpec("", null));
+            new TestCaseElementSpec(List.of()));
     assertThat(tcUpdate.hasAnyMutation()).isTrue();
   }
 

@@ -5,16 +5,10 @@ import java.util.Objects;
 
 public final class TestCaseElementSpec {
 
-  private final String modelId;
   private final List<TestCaseStepSpec> steps;
 
-  public TestCaseElementSpec(String modelId, List<TestCaseStepSpec> steps) {
-    this.modelId = modelId;
+  public TestCaseElementSpec(List<TestCaseStepSpec> steps) {
     this.steps = steps != null ? List.copyOf(steps) : null;
-  }
-
-  public String getModelId() {
-    return modelId;
   }
 
   public List<TestCaseStepSpec> getSteps() {
@@ -26,7 +20,7 @@ public final class TestCaseElementSpec {
   }
 
   public boolean hasAnyField() {
-    return modelId != null || steps != null;
+    return steps != null;
   }
 
   @Override
@@ -38,16 +32,16 @@ public final class TestCaseElementSpec {
       return false;
     }
     TestCaseElementSpec that = (TestCaseElementSpec) o;
-    return Objects.equals(modelId, that.modelId) && Objects.equals(steps, that.steps);
+    return Objects.equals(steps, that.steps);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(modelId, steps);
+    return Objects.hash(steps);
   }
 
   @Override
   public String toString() {
-    return "TestCaseElementSpec{modelId='" + modelId + "', steps=" + steps + "}";
+    return "TestCaseElementSpec{steps=" + steps + "}";
   }
 }

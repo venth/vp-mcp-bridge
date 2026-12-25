@@ -2,12 +2,14 @@ package io.github.venth.vpmcp.adapter;
 
 import com.vp.plugin.diagram.IDiagramElement;
 import com.vp.plugin.diagram.IDiagramUIModel;
+import com.vp.plugin.model.IAbstraction;
 import com.vp.plugin.model.IActivity;
 import com.vp.plugin.model.IArtifact;
 import com.vp.plugin.model.IClass;
 import com.vp.plugin.model.IComponent;
 import com.vp.plugin.model.ICompositeValueSpecification;
 import com.vp.plugin.model.IConstraintElement;
+import com.vp.plugin.model.IDependency;
 import com.vp.plugin.model.IGuard;
 import com.vp.plugin.model.IModel;
 import com.vp.plugin.model.IModelElement;
@@ -16,12 +18,16 @@ import com.vp.plugin.model.IObjectFlow;
 import com.vp.plugin.model.IPackage;
 import com.vp.plugin.model.IPort;
 import com.vp.plugin.model.IProject;
+import com.vp.plugin.model.IRQTrace;
 import com.vp.plugin.model.IRelationship;
 import com.vp.plugin.model.IRelationshipEnd;
+import com.vp.plugin.model.ISimpleRelationship;
 import com.vp.plugin.model.IState2;
+import com.vp.plugin.model.IStereotype;
 import com.vp.plugin.model.ITestCase;
 import com.vp.plugin.model.ITransition2;
 import com.vp.plugin.model.ITrigger;
+import com.vp.plugin.model.IVerify;
 import io.github.venth.vpmcp.domain.DuplicateElementRefDto;
 import io.github.venth.vpmcp.domain.DuplicateGroupDto;
 import io.github.venth.vpmcp.domain.IdValidator;
@@ -724,12 +730,85 @@ public final class RepositoryNavigationService {
       } else if (elem instanceof IArtifact) {
         recordAttachedArray(attachedIds, ((IArtifact) elem).toDeploymentSpecificationArray());
       } else if (elem instanceof ITestCase) {
-        if (((ITestCase) elem).getModel() != null) {
+        ITestCase testCase = (ITestCase) elem;
+        if (testCase.getModel() != null || hasTestCaseLinkingRelationship(testCase)) {
           recordAttached(attachedIds, elem);
         }
       }
     }
     return attachedIds;
+  }
+
+  private boolean hasTestCaseLinkingRelationship(ITestCase testCase) {
+    if (hasTestCaseLinkIn(safeFromRelationships(testCase))) {
+      return true;
+    }
+    return hasTestCaseLinkIn(safeToRelationships(testCase));
+  }
+
+  private boolean hasTestCaseLinkIn(ISimpleRelationship[] relationships) {
+    if (relationships == null) {
+      return false;
+    }
+    for (ISimpleRelationship rel : relationships) {
+      if (rel == null || rel.getFrom() == null || rel.getTo() == null) {
+        continue;
+      }
+      if (isTestCaseLinkingRelationship(rel)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private boolean isTestCaseLinkingRelationship(ISimpleRelationship rel) {
+    if (rel instanceof IVerify || rel instanceof IRQTrace) {
+      return true;
+    }
+    String modelType = sanitizeTrim(rel.getModelType());
+    if ("Verify".equalsIgnoreCase(modelType) || "RQTrace".equalsIgnoreCase(modelType)) {
+      return true;
+    }
+    if (rel instanceof IDependency
+        || rel instanceof IAbstraction
+        || "Dependency".equalsIgnoreCase(modelType)
+        || "Abstraction".equalsIgnoreCase(modelType)) {
+      return hasTraceStereotype(rel);
+    }
+    return false;
+  }
+
+  private boolean hasTraceStereotype(IModelElement rel) {
+    IStereotype[] stereotypes = rel.toStereotypeModelArray();
+    if (stereotypes != null) {
+      for (IStereotype st : stereotypes) {
+        if (st != null && "trace".equalsIgnoreCase(sanitizeTrim(st.getName()))) {
+          return true;
+        }
+      }
+      return false;
+    }
+    try {
+      return rel.hasStereotype("trace") || rel.hasStereotype("Trace");
+    } catch (UnsupportedOperationException ignored) {
+      return false;
+    }
+  }
+
+  private static ISimpleRelationship[] safeFromRelationships(IModelElement element) {
+    try {
+      return element.toFromRelationshipArray();
+    } catch (UnsupportedOperationException ignored) {
+      return null;
+    }
+  }
+
+  private static ISimpleRelationship[] safeToRelationships(IModelElement element) {
+    try {
+      return element.toToRelationshipArray();
+    } catch (UnsupportedOperationException ignored) {
+      return null;
+    }
   }
 
   private void recordAttachedArray(Set<String> attachedIds, IModelElement[] subElements) {

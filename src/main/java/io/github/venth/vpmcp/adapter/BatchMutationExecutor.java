@@ -39,6 +39,7 @@ import com.vp.plugin.model.ITaggedValueContainer;
 import com.vp.plugin.model.ITestCase;
 import com.vp.plugin.model.ITestCaseStep;
 import com.vp.plugin.model.ITransition2;
+import com.vp.plugin.model.IUseCase;
 import io.github.venth.vpmcp.domain.ActivityDetailsDto;
 import io.github.venth.vpmcp.domain.ActivityElementSpec;
 import io.github.venth.vpmcp.domain.ActivityNodeSummaryDto;
@@ -485,17 +486,7 @@ final class BatchMutationExecutor {
         dryRun);
     VpWriteApiGateway.validateDeploymentSpecForModelType(rawDeployment, normalizedType);
     VpWriteApiGateway.validateRequirementSpecForModelType(rawRequirement, normalizedType);
-    validateTestCaseSpecWithRefs(
-        project,
-        rawTestCase,
-        normalizedType,
-        null,
-        false,
-        stepIndex,
-        op,
-        declared,
-        allDeclaredAliasSteps,
-        dryRun);
+    VpWriteApiGateway.validateTestCaseSpecForModelType(rawTestCase, normalizedType);
 
     boolean requiresUmlTypedParent =
         "Attribute".equals(normalizedType) || "Operation".equals(normalizedType);
@@ -690,17 +681,7 @@ final class BatchMutationExecutor {
         VpWriteApiGateway.validateRequirementSpecForModelType(rawRequirement, targetType);
       }
       if (rawTestCase != null) {
-        validateTestCaseSpecWithRefs(
-            project,
-            rawTestCase,
-            targetType,
-            null,
-            true,
-            stepIndex,
-            op,
-            declared,
-            allDeclaredAliasSteps,
-            dryRun);
+        VpWriteApiGateway.validateTestCaseSpecForModelType(rawTestCase, targetType);
       }
     } else {
       IModelElement element = gateway.findModelElementById(project, targetRef.literalId);
@@ -770,17 +751,7 @@ final class BatchMutationExecutor {
         gateway.validateRequirementSpecForTargetElement(rawRequirement, element);
       }
       if (rawTestCase != null) {
-        validateTestCaseSpecWithRefs(
-            project,
-            rawTestCase,
-            null,
-            element,
-            true,
-            stepIndex,
-            op,
-            declared,
-            allDeclaredAliasSteps,
-            dryRun);
+        gateway.validateTestCaseSpecForTargetElement(rawTestCase, element);
       }
     }
   }
@@ -1641,7 +1612,7 @@ final class BatchMutationExecutor {
             resolveComponentSpecRefs(readOptionalComponentSpec(params, "component"), aliases),
             readOptionalDeploymentSpec(params, "deployment"),
             readOptionalRequirementSpec(params, "requirement"),
-            resolveTestCaseSpecRefs(readOptionalTestCaseSpec(params, "test_case"), aliases));
+            readOptionalTestCaseSpec(params, "test_case"));
 
     ElementDetailsDto created = gateway.createElement(req);
     String elementId = created.getId();
@@ -1685,8 +1656,7 @@ final class BatchMutationExecutor {
         resolveComponentSpecRefs(readOptionalComponentSpec(params, "component"), aliases);
     DeploymentElementSpec deployment = readOptionalDeploymentSpec(params, "deployment");
     RequirementElementSpec requirement = readOptionalRequirementSpec(params, "requirement");
-    TestCaseElementSpec testCase =
-        resolveTestCaseSpecRefs(readOptionalTestCaseSpec(params, "test_case"), aliases);
+    TestCaseElementSpec testCase = readOptionalTestCaseSpec(params, "test_case");
 
     // Capture pre-update state for rollback.
     IModelElement existing = gateway.findModelElementById(project, elementId);
@@ -2692,6 +2662,10 @@ final class BatchMutationExecutor {
         throw new VpValidationException(
             "Port parent must be a Component, Class, Node, or Port, got: " + parentType);
       }
+    } else if ("Requirement".equals(childType) && "UseCase".equals(parentType)) {
+      throw new VpValidationException(
+          "Requirement parent cannot be a UseCase; use an RQRefine relationship"
+              + " (UseCase -> Requirement) instead");
     } else if ("ActivityPartition".equals(parentType)) {
       if (!VpWriteApiGateway.ACTIVITY_PARTITION_CONTAINABLE_TYPES.contains(childType)) {
         throw new VpValidationException("ActivityPartition cannot contain " + childType);
@@ -2741,6 +2715,10 @@ final class BatchMutationExecutor {
             "Port parent must be a Component, Class, Node, or Port, got: "
                 + gateway.sanitizePlain(parent.getModelType()));
       }
+    } else if ("Requirement".equals(childType) && parent instanceof IUseCase) {
+      throw new VpValidationException(
+          "Requirement parent cannot be a UseCase; use an RQRefine relationship"
+              + " (UseCase -> Requirement) instead");
     } else if (parent instanceof IActivityPartition) {
       if (!VpWriteApiGateway.ACTIVITY_PARTITION_CONTAINABLE_TYPES.contains(childType)) {
         throw new VpValidationException("ActivityPartition cannot contain " + childType);
@@ -2929,11 +2907,9 @@ final class BatchMutationExecutor {
               req.getRisk() != null ? req.getRisk() : "");
     }
 
-    IModelElement oldTestCaseModel = null;
     List<TestCaseStepSpec> oldTestCaseSteps = null;
     if (testCaseChanging && element instanceof ITestCase) {
       ITestCase tc = (ITestCase) element;
-      oldTestCaseModel = tc.getModel();
       oldTestCaseSteps =
           snapshotTestCaseSteps(
               tc.toStepArray(), Collections.newSetFromMap(new java.util.IdentityHashMap<>()));
@@ -2975,7 +2951,6 @@ final class BatchMutationExecutor {
         requirementChanging,
         oldRequirementSpec,
         testCaseChanging,
-        oldTestCaseModel,
         oldTestCaseSteps);
   }
 
@@ -3114,12 +3089,10 @@ final class BatchMutationExecutor {
           }
           if (snap.testCaseChanging && element instanceof ITestCase) {
             ITestCase tc = (ITestCase) element;
-            tc.setModel(snap.oldTestCaseModel);
             if (snap.oldTestCaseSteps != null) {
               VpWriteApiGateway.applyTestCaseSpec(
                   tc,
-                  new TestCaseElementSpec(null, snap.oldTestCaseSteps),
-                  null,
+                  new TestCaseElementSpec(snap.oldTestCaseSteps),
                   gateway.requireModelElementFactory());
             }
           }
@@ -3246,65 +3219,6 @@ final class BatchMutationExecutor {
       return null;
     }
     return new ActivityElementSpec(spec.getGuard(), substituteRef(spec.getRepresentsId(), aliases));
-  }
-
-  private static TestCaseElementSpec resolveTestCaseSpecRefs(
-      TestCaseElementSpec spec, Map<String, String> aliases) {
-    if (spec == null) {
-      return null;
-    }
-    return new TestCaseElementSpec(substituteRef(spec.getModelId(), aliases), spec.getSteps());
-  }
-
-  private void validateTestCaseSpecWithRefs(
-      IProject project,
-      TestCaseElementSpec rawSpec,
-      String normalizedModelType,
-      IModelElement literalElement,
-      boolean allowClearModelId,
-      int stepIndex,
-      String op,
-      Map<String, AliasMeta> declared,
-      Map<String, Integer> allDeclaredAliasSteps,
-      boolean dryRun) {
-    if (rawSpec == null) {
-      return;
-    }
-    String rawModelId = rawSpec.getModelId();
-    String probeModelId = rawModelId;
-    if (rawModelId != null && !rawModelId.isEmpty()) {
-      ResolvedRef modelRef =
-          resolveAndCheckRef(
-              rawModelId,
-              "test_case.model_id",
-              EnumSet.of(BatchAliasKind.ELEMENT),
-              stepIndex,
-              op,
-              declared,
-              allDeclaredAliasSteps,
-              dryRun);
-      if (modelRef.isAliasRef()) {
-        probeModelId = REF_PLACEHOLDER_ID;
-      } else {
-        IModelElement target = gateway.findModelElementById(project, modelRef.literalId);
-        if (target == null) {
-          throw new VpNotFoundException("Target model element not found: " + modelRef.literalId);
-        }
-        probeModelId = modelRef.literalId;
-      }
-    }
-    TestCaseElementSpec probe = new TestCaseElementSpec(probeModelId, rawSpec.getSteps());
-    if (literalElement != null) {
-      gateway.validateTestCaseSpecForTargetElement(probe, literalElement);
-    } else if (allowClearModelId) {
-      VpWriteApiGateway.validateTestCaseSpecBasic(probe, true);
-      if (!"TestCase".equals(normalizedModelType)) {
-        throw new VpValidationException(
-            "test_case payload is only valid for TestCase elements, got: " + normalizedModelType);
-      }
-    } else {
-      VpWriteApiGateway.validateTestCaseSpecForModelType(probe, normalizedModelType);
-    }
   }
 
   private static ComponentElementSpec resolveComponentSpecRefs(
@@ -3653,12 +3567,11 @@ final class BatchMutationExecutor {
     if (obj == null) {
       return null;
     }
-    String modelId = readOptionalString(obj, "model_id");
     List<TestCaseStepSpec> steps = null;
     if (obj.containsKey("steps") && obj.get("steps") != null) {
       steps = readTestCaseStepList(obj.get("steps"), "test_case.steps", 1);
     }
-    return new TestCaseElementSpec(modelId, steps);
+    return new TestCaseElementSpec(steps);
   }
 
   @SuppressWarnings("unchecked")
@@ -4251,7 +4164,6 @@ final class BatchMutationExecutor {
     final boolean requirementChanging;
     final RequirementElementSpec oldRequirementSpec;
     final boolean testCaseChanging;
-    final IModelElement oldTestCaseModel;
     final List<TestCaseStepSpec> oldTestCaseSteps;
 
     ElementSnapshot(
@@ -4290,7 +4202,6 @@ final class BatchMutationExecutor {
         boolean requirementChanging,
         RequirementElementSpec oldRequirementSpec,
         boolean testCaseChanging,
-        IModelElement oldTestCaseModel,
         List<TestCaseStepSpec> oldTestCaseSteps) {
       this.nameChanging = nameChanging;
       this.oldName = oldName;
@@ -4327,7 +4238,6 @@ final class BatchMutationExecutor {
       this.requirementChanging = requirementChanging;
       this.oldRequirementSpec = oldRequirementSpec;
       this.testCaseChanging = testCaseChanging;
-      this.oldTestCaseModel = oldTestCaseModel;
       this.oldTestCaseSteps = oldTestCaseSteps;
     }
   }

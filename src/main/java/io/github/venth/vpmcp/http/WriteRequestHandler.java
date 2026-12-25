@@ -709,12 +709,11 @@ final class WriteRequestHandler {
       throw new VpValidationException("Field '" + field + "' must be a JSON object");
     }
     JsonObject tcObj = element.getAsJsonObject();
-    String modelId = readOptionalString(tcObj, "modelId");
     List<TestCaseStepSpec> steps = null;
     if (tcObj.has("steps") && !tcObj.get("steps").isJsonNull()) {
       steps = readTestCaseStepList(tcObj.get("steps"), "testCase.steps", 1);
     }
-    return new TestCaseElementSpec(modelId, steps);
+    return new TestCaseElementSpec(steps);
   }
 
   private static List<TestCaseStepSpec> readTestCaseStepList(

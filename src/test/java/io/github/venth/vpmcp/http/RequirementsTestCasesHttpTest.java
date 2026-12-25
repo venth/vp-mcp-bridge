@@ -82,7 +82,7 @@ class RequirementsTestCasesHttpTest {
 
     handler.handleCreateElement(
         "{\"modelType\":\"TestCase\",\"name\":\"AuthTC\","
-            + "\"testCase\":{\"modelId\":\"req-1\",\"steps\":["
+            + "\"testCase\":{\"steps\":["
             + "{\"name\":\"Step 1\",\"procedure\":\"Login\",\"expectedResults\":\"Token issued\","
             + "\"steps\":[{\"name\":\"Sub 1.1\",\"procedure\":\"Verify JWT\",\"expectedResults\":\"Valid\"}]}"
             + "]}}");
@@ -90,7 +90,6 @@ class RequirementsTestCasesHttpTest {
     assertThat(captured.get().getTestCase())
         .isEqualTo(
             new TestCaseElementSpec(
-                "req-1",
                 List.of(
                     new TestCaseStepSpec(
                         "Step 1",
@@ -146,16 +145,15 @@ class RequirementsTestCasesHttpTest {
             });
 
     WriteRequestHandler handler = new WriteRequestHandler(gateway);
-    handler.handleUpdateElement("tc-1", "{\"testCase\":{\"modelId\":\"\",\"steps\":[]}}");
+    handler.handleUpdateElement("tc-1", "{\"testCase\":{\"steps\":[]}}");
 
-    assertThat(captured.get().getTestCase()).isEqualTo(new TestCaseElementSpec("", List.of()));
+    assertThat(captured.get().getTestCase()).isEqualTo(new TestCaseElementSpec(List.of()));
     assertThat(captured.get().getTestCase().hasSteps()).isTrue();
     assertThat(captured.get().getTestCase().getSteps()).isEmpty();
 
     // Omitting steps preserves null (preserve existing steps semantics)
-    handler.handleUpdateElement("tc-1", "{\"testCase\":{\"modelId\":\"req-2\"}}");
+    handler.handleUpdateElement("tc-1", "{\"name\":\"AuthTCRenamed\",\"testCase\":{}}");
     assertThat(captured.get().getTestCase().hasSteps()).isFalse();
-    assertThat(captured.get().getTestCase().getModelId()).isEqualTo("req-2");
   }
 
   @Test

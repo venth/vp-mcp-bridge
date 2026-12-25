@@ -52,7 +52,7 @@ import org.junit.jupiter.api.Test;
 class VpWriteApiGatewayRequirementsTest {
 
   @Test
-  void createsAndUpdatesRequirementWithNestingUnderRequirementAndUseCase() {
+  void createsAndUpdatesRequirementWithNestingUnderRequirementAndRejectsUseCaseParent() {
     FakeEnv env = new FakeEnv();
     VpWriteApiGateway gateway = env.gateway();
 
@@ -108,13 +108,17 @@ class VpWriteApiGatewayRequirementsTest {
         .contains(parentReq.getId());
     assertThat(env.addedRequirementsOnRequirement).contains(childReq.getId());
 
-    // Nested under UseCase via IUseCase.addRequirement
+    // Nesting under UseCase is rejected with an explicit message pointing to RQRefine
     ElementDetailsDto uc =
         gateway.createElement(new CreateElementRequest("UseCase", "Login", null, null, List.of()));
-    ElementDetailsDto ucReq =
-        gateway.createElement(
-            new CreateElementRequest("Requirement", "LoginReq", uc.getId(), null, List.of()));
-    assertThat(env.addedRequirementsOnUseCase).contains(ucReq.getId());
+    assertThatThrownBy(
+            () ->
+                gateway.createElement(
+                    new CreateElementRequest(
+                        "Requirement", "LoginReq", uc.getId(), null, List.of())))
+        .isInstanceOf(VpValidationException.class)
+        .hasMessageContaining("RQRefine");
+    assertThat(env.addedRequirementsOnUseCase).isEmpty();
 
     // Update & clear requirement properties
     ElementDetailsDto updated =
@@ -170,7 +174,6 @@ class VpWriteApiGatewayRequirementsTest {
                 null,
                 null,
                 new TestCaseElementSpec(
-                    req.getId(),
                     List.of(
                         new TestCaseStepSpec(
                             "Step 1",
@@ -179,12 +182,12 @@ class VpWriteApiGatewayRequirementsTest {
                             List.of(new TestCaseStepSpec("Sub 1.1", "Enter OTP", "Logged in")))))));
 
     assertThat(tc.getTestCase()).isPresent();
-    assertThat(tc.getTestCase().get().getModelId()).contains(req.getId());
+    assertThat(tc.getTestCase().get().getModelId()).isEmpty();
     assertThat(tc.getTestCase().get().getSteps()).hasSize(1);
     assertThat(tc.getTestCase().get().getSteps().get(0).getSteps()).hasSize(1);
     assertThat(env.liveSteps()).hasSize(2);
 
-    // Updating only name/modelId preserves existing steps when steps is omitted
+    // Updating only name preserves existing steps when steps is omitted
     ElementDetailsDto preserved =
         gateway.updateElement(
             tc.getId(),
@@ -204,9 +207,8 @@ class VpWriteApiGatewayRequirementsTest {
                 null,
                 null,
                 null,
-                new TestCaseElementSpec("", null)));
+                new TestCaseElementSpec(null)));
     assertThat(preserved.getTestCase()).isPresent();
-    assertThat(preserved.getTestCase().get().getModelId()).isEmpty();
     assertThat(preserved.getTestCase().get().getSteps()).hasSize(1);
     assertThat(env.liveSteps()).hasSize(2);
 
@@ -230,8 +232,7 @@ class VpWriteApiGatewayRequirementsTest {
                 null,
                 null,
                 null,
-                new TestCaseElementSpec(
-                    req.getId(), List.of(new TestCaseStepSpec("OnlyStep", "Run", "Pass")))));
+                new TestCaseElementSpec(List.of(new TestCaseStepSpec("OnlyStep", "Run", "Pass")))));
     assertThat(replaced.getTestCase().get().getSteps()).hasSize(1);
     assertThat(replaced.getTestCase().get().getSteps().get(0).getName()).contains("OnlyStep");
     assertThat(env.liveSteps()).hasSize(1);
@@ -256,8 +257,8 @@ class VpWriteApiGatewayRequirementsTest {
                 null,
                 null,
                 null,
-                new TestCaseElementSpec(null, List.of())));
-    assertThat(cleared.getTestCase().get().getSteps()).isEmpty();
+                new TestCaseElementSpec(List.of())));
+    assertThat(cleared.getTestCase()).isEmpty();
     assertThat(env.liveSteps()).isEmpty();
 
     // Recreate nested steps then delete TestCase -> zero leaked steps
@@ -280,7 +281,6 @@ class VpWriteApiGatewayRequirementsTest {
             null,
             null,
             new TestCaseElementSpec(
-                null,
                 List.of(
                     new TestCaseStepSpec(
                         "Outer", "P", "E", List.of(new TestCaseStepSpec("Inner", "P2", "E2")))))));
@@ -376,8 +376,6 @@ class VpWriteApiGatewayRequirementsTest {
                     "AvailTC",
                     "test_case",
                     Map.of(
-                        "model_id",
-                        "$ref:child_req",
                         "steps",
                         List.of(
                             Map.of(

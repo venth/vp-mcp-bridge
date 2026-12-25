@@ -367,10 +367,21 @@ class TraceabilityServiceTest {
 
   @Test
   void
-      orphanAuditExemptsAttachedTestCasesAndRequirementRelationshipsWhileFlaggingUnattachedTestCase() {
+      orphanAuditExemptsAttachedAndVerifyLinkedTestCasesAndRequirementRelationshipsWhileFlaggingUnattachedTestCase() {
     FakeElement req = new FakeElement("req-1", "Req", "Requirement", null);
     ITestCase attachedTc =
         fakeTestCase("tc-attached", "AttachedTC", req.proxy, List.of(), List.of());
+    List<ISimpleRelationship> verifyTcFrom = new ArrayList<>();
+    ITestCase verifyLinkedTc =
+        fakeTestCase("tc-verify", "VerifyLinkedTC", null, verifyTcFrom, List.of());
+    IVerify verifyLink =
+        fakeReqRel(IVerify.class, "r-verify-tc", "Verify", verifyLinkedTc, req.proxy);
+    verifyTcFrom.add(verifyLink);
+    List<ISimpleRelationship> traceTcFrom = new ArrayList<>();
+    ITestCase traceLinkedTc =
+        fakeTestCase("tc-trace", "TraceLinkedTC", null, traceTcFrom, List.of());
+    IRQTrace traceLink = fakeRqTrace("r-trace-tc", traceLinkedTc, req.proxy);
+    traceTcFrom.add(traceLink);
     ITestCase unattachedTc = fakeTestCase("tc-orphan", "UnattachedTC", null, List.of(), List.of());
     ITestCaseStep step = fakeTestCaseStep("step-1", "Step 1");
     IRequirementDerive derive =
@@ -382,14 +393,37 @@ class TraceabilityServiceTest {
 
     IProject project =
         fakeProjectWithRawElements(
-            req.proxy, attachedTc, unattachedTc, step, derive, refine, satisfy, verify, copy);
+            req.proxy,
+            attachedTc,
+            verifyLinkedTc,
+            traceLinkedTc,
+            unattachedTc,
+            step,
+            derive,
+            refine,
+            satisfy,
+            verify,
+            copy,
+            verifyLink,
+            traceLink);
     RepositoryNavigationService nav = new RepositoryNavigationService(new TextSanitizer());
     OrphanAuditResultDto audit = nav.findOrphanElements(project, null, List.of(), false, null);
 
     assertThat(audit.getOrphans())
         .extracting(o -> o.getId())
         .containsExactlyInAnyOrder("req-1", "tc-orphan")
-        .doesNotContain("tc-attached", "step-1", "r-1", "r-2", "r-3", "r-4", "r-5");
+        .doesNotContain(
+            "tc-attached",
+            "tc-verify",
+            "tc-trace",
+            "step-1",
+            "r-1",
+            "r-2",
+            "r-3",
+            "r-4",
+            "r-5",
+            "r-verify-tc",
+            "r-trace-tc");
   }
 
   private static <T extends ISimpleRelationship> T fakeReqRel(

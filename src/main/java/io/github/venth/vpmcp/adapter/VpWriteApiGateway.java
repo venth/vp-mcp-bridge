@@ -851,7 +851,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     validateComponentSpecBasic(request.getComponent());
     validateDeploymentSpecBasic(request.getDeployment());
     validateRequirementSpecBasic(request.getRequirement());
-    validateTestCaseSpecBasic(request.getTestCase(), true);
+    validateTestCaseSpecBasic(request.getTestCase());
 
     return edtExecutor.supply(
         () -> {
@@ -913,8 +913,6 @@ public final class VpWriteApiGateway implements VpWriteGateway {
               resolveOptionalRepresentsElement(project, request.getActivity());
           IModelElement resolvedPortType =
               resolveOptionalPortTypeElement(project, request.getComponent());
-          IModelElement resolvedTestCaseModel =
-              resolveOptionalTestCaseModelElement(project, request.getTestCase());
 
           ModelElementFactory factory =
               needsFactoryForUpdate(request) ? requireModelElementFactory() : null;
@@ -1003,8 +1001,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                   applyRequirementSpec((IRequirement) element, request.getRequirement());
                 }
                 if (request.getTestCase() != null) {
-                  applyTestCaseSpec(
-                      (ITestCase) element, request.getTestCase(), resolvedTestCaseModel, factory);
+                  applyTestCaseSpec((ITestCase) element, request.getTestCase(), factory);
                 }
                 return buildElementDetails(project, element, true);
               });
@@ -1112,6 +1109,10 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                     "Port parent must be a Component, Class, Node, or Port, got: "
                         + sanitizePlain(parent.getModelType()));
               }
+            } else if ("Requirement".equals(normalizedType) && parent instanceof IUseCase) {
+              throw new VpValidationException(
+                  "Requirement parent cannot be a UseCase; use an RQRefine relationship"
+                      + " (UseCase -> Requirement) instead");
             } else if (parent instanceof IActivityPartition) {
               if (!ACTIVITY_PARTITION_CONTAINABLE_TYPES.contains(normalizedType)) {
                 throw new VpConflictException("ActivityPartition cannot contain " + normalizedType);
@@ -1136,8 +1137,6 @@ public final class VpWriteApiGateway implements VpWriteGateway {
               resolveOptionalRepresentsElement(project, request.getActivity());
           IModelElement resolvedPortType =
               resolveOptionalPortTypeElement(project, request.getComponent());
-          IModelElement resolvedTestCaseModel =
-              resolveOptionalTestCaseModelElement(project, request.getTestCase());
 
           ModelElementFactory factory = requireModelElementFactory();
           IModelElement resolvedParent = parent;
@@ -1202,8 +1201,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                   applyRequirementSpec((IRequirement) created, request.getRequirement());
                 }
                 if (request.getTestCase() != null) {
-                  applyTestCaseSpec(
-                      (ITestCase) created, request.getTestCase(), resolvedTestCaseModel, factory);
+                  applyTestCaseSpec((ITestCase) created, request.getTestCase(), factory);
                 }
                 return buildElementDetails(project, created, false);
               });
@@ -1296,6 +1294,14 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                   shape.deleteViewOnly();
                   throw new VpValidationException(
                       "Only shape diagram elements can be placed inside a container shape");
+                }
+                if (resolvedParentShape != null
+                    && modelElement instanceof IRequirement
+                    && resolvedParentShape.getModelElement() instanceof IUseCase) {
+                  shape.deleteViewOnly();
+                  throw new VpValidationException(
+                      "Requirement parent cannot be a UseCase; use an RQRefine relationship"
+                          + " (UseCase -> Requirement) instead");
                 }
 
                 int finalX = request.getX() != null ? request.getX() : autoX;
@@ -1916,6 +1922,12 @@ public final class VpWriteApiGateway implements VpWriteGateway {
             if (wouldCreateReparentCycle(shape, diagramElementId, targetParent)) {
               throw new VpConflictException(
                   "Cannot reparent diagram element into its own descendant");
+            }
+            if (shape.getModelElement() instanceof IRequirement
+                && targetParent.getModelElement() instanceof IUseCase) {
+              throw new VpValidationException(
+                  "Requirement parent cannot be a UseCase; use an RQRefine relationship"
+                      + " (UseCase -> Requirement) instead");
             }
           }
 
@@ -2550,8 +2562,6 @@ public final class VpWriteApiGateway implements VpWriteGateway {
       IRequirement requirement = (IRequirement) child;
       if (parent instanceof IRequirement) {
         ((IRequirement) parent).addRequirement(requirement);
-      } else if (parent instanceof IUseCase) {
-        ((IUseCase) parent).addRequirement(requirement);
       } else {
         parent.addChild(child);
       }
@@ -5315,19 +5325,11 @@ public final class VpWriteApiGateway implements VpWriteGateway {
       return;
     }
     IRequirement req = (IRequirement) childModel;
-    if (oldParentModel != null && req.getParent() == oldParentModel) {
-      if (oldParentModel instanceof IRequirement) {
-        ((IRequirement) oldParentModel).removeRequirement(req);
-      } else if (oldParentModel instanceof IUseCase) {
-        ((IUseCase) oldParentModel).removeRequirement(req);
-      }
+    if (oldParentModel instanceof IRequirement && req.getParent() == oldParentModel) {
+      ((IRequirement) oldParentModel).removeRequirement(req);
     }
-    if (newParentModel != null && req.getParent() != newParentModel) {
-      if (newParentModel instanceof IRequirement) {
-        ((IRequirement) newParentModel).addRequirement(req);
-      } else if (newParentModel instanceof IUseCase) {
-        ((IUseCase) newParentModel).addRequirement(req);
-      }
+    if (newParentModel instanceof IRequirement && req.getParent() != newParentModel) {
+      ((IRequirement) newParentModel).addRequirement(req);
     }
   }
 
@@ -5409,19 +5411,9 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     }
   }
 
-  static void validateTestCaseSpecBasic(TestCaseElementSpec spec, boolean allowClearModelId) {
+  static void validateTestCaseSpecBasic(TestCaseElementSpec spec) {
     if (spec == null) {
       return;
-    }
-    String modelId = spec.getModelId();
-    if (modelId != null) {
-      if (modelId.isEmpty()) {
-        if (!allowClearModelId) {
-          throw new VpValidationException("testCase.modelId must not be empty on create");
-        }
-      } else {
-        requireValidId(modelId, "testCase.modelId");
-      }
     }
     if (spec.hasSteps()) {
       validateTestCaseStepSpecs(spec.getSteps(), 1);
@@ -5460,7 +5452,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     if (spec == null) {
       return;
     }
-    validateTestCaseSpecBasic(spec, false);
+    validateTestCaseSpecBasic(spec);
     if (!"TestCase".equals(normalizedType)) {
       throw new VpValidationException(
           "testCase payload is only valid for TestCase elements, got: " + normalizedType);
@@ -5471,7 +5463,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     if (spec == null) {
       return;
     }
-    validateTestCaseSpecBasic(spec, true);
+    validateTestCaseSpecBasic(spec);
     if (!(element instanceof ITestCase)) {
       throw new VpValidationException(
           "testCase payload is only valid for TestCase elements, got: "
@@ -5479,32 +5471,10 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     }
   }
 
-  private IModelElement resolveOptionalTestCaseModelElement(
-      IProject project, TestCaseElementSpec spec) {
-    if (spec == null || spec.getModelId() == null || spec.getModelId().isEmpty()) {
-      return null;
-    }
-    IModelElement target = findModelElementById(project, spec.getModelId());
-    if (target == null) {
-      throw new VpNotFoundException("Target model element not found: " + spec.getModelId());
-    }
-    return target;
-  }
-
   static void applyTestCaseSpec(
-      ITestCase testCase,
-      TestCaseElementSpec spec,
-      IModelElement resolvedModel,
-      ModelElementFactory factory) {
+      ITestCase testCase, TestCaseElementSpec spec, ModelElementFactory factory) {
     if (testCase == null || spec == null) {
       return;
-    }
-    if (spec.getModelId() != null) {
-      if (spec.getModelId().isEmpty()) {
-        testCase.setModel(null);
-      } else {
-        testCase.setModel(resolvedModel);
-      }
     }
     if (spec.hasSteps()) {
       clearTestCaseSteps(testCase);
