@@ -135,19 +135,29 @@ This document outlines the planned evolution of `vp-mcp-bridge` after the initia
   - [x] Integrate `vp_validate_diagram` guidance into the `vp_review_diagram` MCP prompt so AI reviews focus on business and architectural semantics.
   - [x] Unit tests for every rule plus headless E2E verification against valid and intentionally flawed diagrams.
 
-### Package 5: Built-In Linter in Visual Paradigm UI
-- **Goal & Outcome:** Make the same deterministic rule engine directly usable by human architects inside Visual Paradigm without an MCP client connected.
+### Package 5: One-Click Diagram Validation Inside Visual Paradigm
+- **Goal & Outcome:** Human architects can validate the active diagram with one click inside Visual Paradigm — no MCP client required — and see each violation with an inline explanation and click-to-highlight navigation to the offending element (powered by the same deterministic linter engine).
 - **Scope & Deliverables:**
   - [ ] Visual Paradigm menu/toolbar action on the active diagram running the shared linter engine on the Swing EDT.
   - [ ] Non-blocking results panel/dialog displaying violations, rule explanations, and direct click-to-select navigation to the offending diagram element.
   - [ ] Preserve headless stability and `ArchitectureBoundaryTest` isolation (`javax.swing.*` / `com.vp.*` strictly inside the adapter layer).
 
-### Package 6: Packaging, Distribution (Homebrew Tap + CLI) & `v0.4.0` Release Gate
-- **Goal & Outcome:** Eliminate manual JDK/Maven/Go setup for end users by shipping pre-built Go binaries and a pre-compiled VP 18.1+ plugin bundle via GitHub Releases and a Homebrew Tap, paired with self-service CLI installation and diagnostics.
+### Package 6: One-Command Installation (Homebrew) & CLI Diagnostics + `v0.4.0` Release Gate
+- **Goal & Outcome:** Users install everything with one command (`brew install`) and self-diagnose setup with `doctor` — including ready-to-paste MCP client configuration output — without manual JDK/Maven/Go setup. The release gate adds a live AI + linter ergonomics check to catch misleading tool descriptions or error messages before tagging.
 - **Scope & Deliverables:**
-  - [ ] Go CLI subcommands `vp-mcp-bridge install-plugin` (supporting `--dry-run`, `--vp-dir`, and VP 18.1+ compatibility checks against the bundled plugin archive) and `vp-mcp-bridge doctor` (local installation, plugin version, and loopback bridge health diagnostics).
+  - [ ] Go CLI subcommands `vp-mcp-bridge install-plugin` (supporting `--dry-run`, `--vp-dir`, and VP 18.1+ compatibility checks against the bundled plugin archive) and `vp-mcp-bridge doctor` (local installation, plugin version, loopback bridge health diagnostics, and ready-to-paste MCP client config output).
   - [ ] Release packaging script producing the pre-compiled plugin bundle (`plugin.xml`, compiled JAR with `provided`-scoped VP API, compatibility manifest, checksums) alongside cross-compiled Go binaries for GitHub Releases and a Homebrew Tap formula (`brew install venth/tap/vp-mcp-bridge`).
   - [ ] Release gate: bump active versions to `0.4.0`, update `CHANGELOG.md`, `README.md`, `ROADMAP.md`, and `docs/vp-18-quirks.md`, and pass all Maven, Go, Bash, and headless E2E quality gates.
+  - [ ] Live AI + `vp_validate_diagram` ergonomics check (2–3 realistic modeling-and-linting scenarios) recorded as part of the release gate.
+
+---
+
+## v0.4.1 — Adapter Modularization & Maintenance Hygiene (Planned)
+
+**Milestone Goal:** Keep the codebase easy to extend for new notations by paying down adapter size debt, with no user-visible behavior change.
+
+- [ ] Split oversized adapter classes (`VpWriteApiGateway`, `BatchMutationExecutor`) into per-notation delegates registered by thin coordinators, and lower the `ArchitectureBoundaryTest` line-count ratchet accordingly.
+- [ ] Follow-up MCP schema slimming and `vp://guides/*` resources, guided by findings from the `v0.4.0` live AI + linter ergonomics check.
 
 ---
 
