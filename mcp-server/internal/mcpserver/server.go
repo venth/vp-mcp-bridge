@@ -58,7 +58,7 @@ type Options struct {
 type AttributeInput struct {
 	Visibility   *string `json:"visibility,omitempty" jsonschema:"public, private, protected, or package."`
 	Type         *string `json:"type,omitempty" jsonschema:"Textual type name (excl. type_id); \"\" clears."`
-	TypeID       *string `json:"type_id,omitempty" jsonschema:"Classifier element ID (excl. type); \"\" clears."`
+	TypeID       *string `json:"type_id,omitempty" jsonschema:"Classifier element ID (excl. type)."`
 	Multiplicity *string `json:"multiplicity,omitempty" jsonschema:"UML multiplicity (e.g. 1, 0..*); \"\" clears."`
 	InitialValue *string `json:"initial_value,omitempty" jsonschema:"Initial value expression; \"\" clears."`
 	IsStatic     *bool   `json:"is_static,omitempty" jsonschema:"Classifier-scoped static flag."`
@@ -78,7 +78,7 @@ type ParameterInput struct {
 type OperationInput struct {
 	Visibility   *string           `json:"visibility,omitempty" jsonschema:"public, private, protected, or package."`
 	ReturnType   *string           `json:"return_type,omitempty" jsonschema:"Textual return type (excl. return_type_id); \"\" clears."`
-	ReturnTypeID *string           `json:"return_type_id,omitempty" jsonschema:"Classifier return type ID (excl. return_type); \"\" clears."`
+	ReturnTypeID *string           `json:"return_type_id,omitempty" jsonschema:"Classifier return type ID (excl. return_type)."`
 	IsStatic     *bool             `json:"is_static,omitempty" jsonschema:"Classifier-scoped static flag."`
 	IsAbstract   *bool             `json:"is_abstract,omitempty" jsonschema:"Abstract operation flag."`
 	Parameters   *[]ParameterInput `json:"parameters,omitempty" jsonschema:"Full replacement list on update; [] clears, omit to keep."`

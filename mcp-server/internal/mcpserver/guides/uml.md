@@ -8,11 +8,11 @@ For creating 3+ elements or relationships at once, prefer `vp_batch_mutate` (see
 - **Relationships:** `Association`, `Dependency`, `Generalization`, `Realization`, `Usage`.
 - **`attribute` sub-object (`Attribute`):**
   - `visibility`: `public`, `private`, `protected`, `package`
-  - `type` / `type_id` (mutually exclusive): textual type name or classifier element ID; `""` clears on update
+  - `type` / `type_id` (mutually exclusive): textual type name or classifier element ID; pass `type: ""` on update to clear (not `type_id: ""`)
   - `multiplicity` (e.g. `1`, `0..1`, `0..*`, `1..*`), `initial_value`, `is_static` (`""` clears textual fields on update)
 - **`operation` sub-object (`Operation`):**
   - `visibility`: `public`, `private`, `protected`, `package`
-  - `return_type` / `return_type_id` (mutually exclusive); `""` clears on update
+  - `return_type` / `return_type_id` (mutually exclusive); pass `return_type: ""` on update to clear (not `return_type_id: ""`)
   - `is_static`, `is_abstract`
   - `parameters`: full-list replacement on update (omit to preserve, pass `[]` to clear). Each item: `name`, `type`/`type_id` (mutually exclusive), `direction` (`in`, `out`, `inout`), `multiplicity`, `default_value`.
 
@@ -48,7 +48,7 @@ For creating 3+ elements or relationships at once, prefer `vp_batch_mutate` (see
 - **Element types:** `Component`, `Port` (`parent_id`, when provided, must reference `Component`, `Class`, `Node`, or `Port`).
 - **`component` sub-object:**
   - `Component`: `indirectly_instantiated` (boolean).
-  - `Port`: `type_id` (classifier ID, supports `$ref:<alias>` in `vp_batch_mutate`) or `type` (textual fallback), mutually exclusive; `is_service`, `is_behavior`, `is_conjugated`, `multiplicity`, `visibility` (`public`, `private`, `protected`, `package`, `unspecified`). Pass `""` on update to clear `type_id`/`type`, `multiplicity`, or `visibility`.
+  - `Port`: `type_id` (classifier ID, supports `$ref:<alias>` in `vp_batch_mutate`) or `type` (textual fallback), mutually exclusive; `is_service`, `is_behavior`, `is_conjugated`, `multiplicity`, `visibility` (`public`, `private`, `protected`, `package`; pass `""` on update to clear to unspecified). Pass `""` on update to clear `type_id`/`type`, `multiplicity`, or `visibility`.
 - **Relationships:**
   - `Realization`: provided interface
   - `Usage`: required interface

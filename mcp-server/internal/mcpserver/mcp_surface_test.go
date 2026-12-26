@@ -519,3 +519,109 @@ func TestReadOnlyModePreservesResourcesPromptsAndReadToolsOnly(t *testing.T) {
 		t.Fatalf("read-only mode exposed %d prompts, want 3", len(prompts.Prompts))
 	}
 }
+
+func TestUMLGuideAndSchemaMatchValidationRules(t *testing.T) {
+	vpClient, err := vpclient.NewClient("http://127.0.0.1:19876", nil)
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+
+	session, cleanup := connectInMemory(t, vpClient)
+	defer cleanup()
+
+	t.Run("vp://guides/uml matches Java visibility and type clearing rules", func(t *testing.T) {
+		res, err := session.ReadResource(context.Background(), &mcp.ReadResourceParams{URI: "vp://guides/uml"})
+		if err != nil {
+			t.Fatalf("ReadResource(vp://guides/uml) failed: %v", err)
+		}
+		if len(res.Contents) != 1 {
+			t.Fatalf("expected 1 content item, got %d", len(res.Contents))
+		}
+		text := res.Contents[0].Text
+
+		if strings.Contains(text, "`unspecified`") {
+			t.Errorf("vp://guides/uml must not list `unspecified` as a valid visibility enum value")
+		}
+		if !strings.Contains(text, "`type: \"\"`") {
+			t.Errorf("vp://guides/uml must explicitly document clearing Attribute type via `type: \"\"`")
+		}
+		if !strings.Contains(text, "`return_type: \"\"`") {
+			t.Errorf("vp://guides/uml must explicitly document clearing Operation return type via `return_type: \"\"`")
+		}
+		if strings.Contains(text, "`type` / `type_id` (mutually exclusive): textual type name or classifier element ID; `\"\"` clears on update") {
+			t.Errorf("vp://guides/uml must not imply `type_id: \"\"` clears Attribute type")
+		}
+		if strings.Contains(text, "`return_type` / `return_type_id` (mutually exclusive); `\"\"` clears on update") {
+			t.Errorf("vp://guides/uml must not imply `return_type_id: \"\"` clears Operation return type")
+		}
+	})
+
+	t.Run("tools/list schema descriptions do not claim type_id or return_type_id clears with empty string", func(t *testing.T) {
+		list, err := session.ListTools(context.Background(), nil)
+		if err != nil {
+			t.Fatalf("ListTools failed: %v", err)
+		}
+
+		checkedTools := map[string]bool{
+			"vp_create_element": false,
+			"vp_update_element": false,
+		}
+
+		for _, tool := range list.Tools {
+			if _, ok := checkedTools[tool.Name]; !ok {
+				continue
+			}
+			checkedTools[tool.Name] = true
+
+			raw, err := json.Marshal(tool.InputSchema)
+			if err != nil {
+				t.Fatalf("marshal InputSchema for %s: %v", tool.Name, err)
+			}
+			var schema map[string]any
+			if err := json.Unmarshal(raw, &schema); err != nil {
+				t.Fatalf("unmarshal InputSchema for %s: %v", tool.Name, err)
+			}
+
+			propDesc := func(subObj, field string) string {
+				t.Helper()
+				props, ok := schema["properties"].(map[string]any)
+				if !ok {
+					t.Fatalf("%s schema missing properties", tool.Name)
+				}
+				sub, ok := props[subObj].(map[string]any)
+				if !ok {
+					t.Fatalf("%s schema missing %q sub-object", tool.Name, subObj)
+				}
+				subProps, ok := sub["properties"].(map[string]any)
+				if !ok {
+					t.Fatalf("%s schema %q missing properties", tool.Name, subObj)
+				}
+				f, ok := subProps[field].(map[string]any)
+				if !ok {
+					t.Fatalf("%s schema %q missing field %q", tool.Name, subObj, field)
+				}
+				desc, _ := f["description"].(string)
+				return desc
+			}
+
+			if desc := propDesc("attribute", "type_id"); strings.Contains(desc, `"" clears`) {
+				t.Errorf("%s attribute.type_id description must not claim `\"\" clears`, got %q", tool.Name, desc)
+			}
+			if desc := propDesc("attribute", "type"); !strings.Contains(desc, `"" clears`) {
+				t.Errorf("%s attribute.type description should retain `\"\" clears`, got %q", tool.Name, desc)
+			}
+			if desc := propDesc("operation", "return_type_id"); strings.Contains(desc, `"" clears`) {
+				t.Errorf("%s operation.return_type_id description must not claim `\"\" clears`, got %q", tool.Name, desc)
+			}
+			if desc := propDesc("operation", "return_type"); !strings.Contains(desc, `"" clears`) {
+				t.Errorf("%s operation.return_type description should retain `\"\" clears`, got %q", tool.Name, desc)
+			}
+		}
+
+		for name, seen := range checkedTools {
+			if !seen {
+				t.Errorf("expected tool %q to be present in tools/list", name)
+			}
+		}
+	})
+}
