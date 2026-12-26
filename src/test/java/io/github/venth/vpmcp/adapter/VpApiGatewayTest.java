@@ -15,11 +15,13 @@ import com.vp.plugin.diagram.IDiagramElement;
 import com.vp.plugin.diagram.IDiagramUIModel;
 import com.vp.plugin.diagram.IShapeUIModel;
 import com.vp.plugin.model.IActionTypeCall;
+import com.vp.plugin.model.IActivation;
 import com.vp.plugin.model.IAttribute;
 import com.vp.plugin.model.ICombinedFragment;
 import com.vp.plugin.model.IEndRelationship;
 import com.vp.plugin.model.IHasChildrenBaseModelElement;
 import com.vp.plugin.model.IInteractionConstraint;
+import com.vp.plugin.model.IInteractionLifeLine;
 import com.vp.plugin.model.IInteractionOperand;
 import com.vp.plugin.model.IMessage;
 import com.vp.plugin.model.IModelElement;
@@ -576,6 +578,180 @@ class VpApiGatewayTest {
     assertThat(nodesById.get("s-op-1").getOperator()).isEmpty();
     assertThat(nodesById.get("s-op-2").getParentId()).isEqualTo("s-frag-1");
     assertThat(nodesById.get("s-op-2").getGuard()).isEmpty();
+  }
+
+  @Test
+  void shouldResolveInteractionActivationParentIdsAcrossLifelineNestedAndActorFallbacks() {
+    IModelElement hiddenFrame =
+        new ModelElementStubBuilder().id("m-frame").name("Frame").modelType("Frame").build();
+    IActivation innerAct =
+        (IActivation)
+            Proxy.newProxyInstance(
+                IActivation.class.getClassLoader(),
+                new Class<?>[] {IActivation.class},
+                (p, m, a) -> {
+                  switch (m.getName()) {
+                    case "getId":
+                      return "m-act-inner";
+                    case "getModelType":
+                      return "Activation";
+                    case "getParent":
+                      return hiddenFrame;
+                    case "toActivationArray":
+                      return null;
+                    default:
+                      return stubDefault(p, m.getName(), a, m.getReturnType());
+                  }
+                });
+    IActivation outerAct =
+        (IActivation)
+            Proxy.newProxyInstance(
+                IActivation.class.getClassLoader(),
+                new Class<?>[] {IActivation.class},
+                (p, m, a) -> {
+                  switch (m.getName()) {
+                    case "getId":
+                      return "m-act-outer";
+                    case "getModelType":
+                      return "Activation";
+                    case "getParent":
+                      return hiddenFrame;
+                    case "toActivationArray":
+                      return new IActivation[] {innerAct};
+                    default:
+                      return stubDefault(p, m.getName(), a, m.getReturnType());
+                  }
+                });
+    IActivation actorAct =
+        (IActivation)
+            Proxy.newProxyInstance(
+                IActivation.class.getClassLoader(),
+                new Class<?>[] {IActivation.class},
+                (p, m, a) -> {
+                  switch (m.getName()) {
+                    case "getId":
+                      return "m-act-actor";
+                    case "getModelType":
+                      return "Activation";
+                    case "toActivationArray":
+                      return null;
+                    default:
+                      return stubDefault(p, m.getName(), a, m.getReturnType());
+                  }
+                });
+    IInteractionLifeLine lifeline =
+        (IInteractionLifeLine)
+            Proxy.newProxyInstance(
+                IInteractionLifeLine.class.getClassLoader(),
+                new Class<?>[] {IInteractionLifeLine.class},
+                (p, m, a) -> {
+                  switch (m.getName()) {
+                    case "getId":
+                      return "m-ll-svc";
+                    case "getName":
+                      return "service";
+                    case "getModelType":
+                      return "InteractionLifeLine";
+                    case "toActivationArray":
+                      return new IActivation[] {outerAct, innerAct};
+                    default:
+                      return stubDefault(p, m.getName(), a, m.getReturnType());
+                  }
+                });
+    IModelElement actor =
+        new ModelElementStubBuilder()
+            .id("m-actor")
+            .name("Customer")
+            .modelType("InteractionActor")
+            .build();
+    IMessage msg =
+        (IMessage)
+            Proxy.newProxyInstance(
+                IMessage.class.getClassLoader(),
+                new Class<?>[] {IMessage.class},
+                (p, m, a) -> {
+                  switch (m.getName()) {
+                    case "getId":
+                      return "m-msg-1";
+                    case "getName":
+                      return "placeOrder";
+                    case "getModelType":
+                      return "Message";
+                    case "getFrom":
+                      return actor;
+                    case "getTo":
+                      return lifeline;
+                    case "getFromActivation":
+                      return actorAct;
+                    case "getToActivation":
+                      return outerAct;
+                    default:
+                      return stubDefault(p, m.getName(), a, m.getReturnType());
+                  }
+                });
+
+    IShapeUIModel actorShape =
+        new ShapeStubBuilder()
+            .id("s-actor")
+            .shapeType("InteractionActor")
+            .modelElement(actor)
+            .build();
+    IShapeUIModel llShape =
+        new ShapeStubBuilder()
+            .id("s-ll-svc")
+            .shapeType("InteractionLifeLine")
+            .modelElement(lifeline)
+            .build();
+    IShapeUIModel actorActShape =
+        new ShapeStubBuilder()
+            .id("s-act-actor")
+            .shapeType("Activation")
+            .modelElement(actorAct)
+            .build();
+    IShapeUIModel outerActShape =
+        new ShapeStubBuilder()
+            .id("s-act-outer")
+            .shapeType("Activation")
+            .modelElement(outerAct)
+            .build();
+    IShapeUIModel innerActShape =
+        new ShapeStubBuilder()
+            .id("s-act-inner")
+            .shapeType("Activation")
+            .modelElement(innerAct)
+            .build();
+    IConnectorUIModel msgConnector =
+        new ConnectorStubBuilder()
+            .id("c-msg-1")
+            .shapeType("Message")
+            .modelElement(msg)
+            .fromShape(actorActShape)
+            .toShape(outerActShape)
+            .build();
+    IDiagramUIModel diagram =
+        new DiagramStubBuilder()
+            .id("d-seq-act")
+            .name("Activation Flow")
+            .type("InteractionDiagram")
+            .shapes(actorShape, llShape, actorActShape, outerActShape, innerActShape)
+            .connectors(msgConnector)
+            .build();
+    IProject project =
+        new ProjectStubBuilder()
+            .onGetDiagram(id -> "d-seq-act".equals(id) ? diagram : null)
+            .build();
+
+    VpApiGateway gateway =
+        new VpApiGateway(new EdtExecutor(), () -> stubProjectManager(project), new TextSanitizer());
+    DiagramGraph graph = gateway.getDiagram("d-seq-act", false, false).orElseThrow();
+
+    Map<String, NodeDto> byId = new HashMap<>();
+    for (NodeDto n : graph.getNodes()) {
+      byId.put(n.getId(), n);
+    }
+    assertThat(byId.get("s-act-outer").getParentId()).isEqualTo("s-ll-svc");
+    assertThat(byId.get("s-act-inner").getParentId()).isEqualTo("s-act-outer");
+    assertThat(byId.get("s-act-actor").getParentId()).isEqualTo("s-actor");
   }
 
   @Test
@@ -2078,6 +2254,22 @@ class VpApiGatewayTest {
               }
               return handleObjectMethods(proxy, method.getName(), args);
             });
+  }
+
+  private static Object stubDefault(
+      Object proxy, String methodName, Object[] args, Class<?> returnType) {
+    if ("equals".equals(methodName)
+        || "hashCode".equals(methodName)
+        || "toString".equals(methodName)) {
+      return handleObjectMethods(proxy, methodName, args);
+    }
+    if (returnType == boolean.class) {
+      return false;
+    }
+    if (returnType == int.class) {
+      return 0;
+    }
+    return null;
   }
 
   private static Object handleObjectMethods(Object proxy, String methodName, Object[] args) {
