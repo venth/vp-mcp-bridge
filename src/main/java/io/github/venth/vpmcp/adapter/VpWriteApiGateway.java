@@ -3,13 +3,11 @@ package io.github.venth.vpmcp.adapter;
 import com.vp.plugin.ApplicationManager;
 import com.vp.plugin.DiagramManager;
 import com.vp.plugin.ProjectManager;
-import com.vp.plugin.diagram.IClassDiagramUIModel;
 import com.vp.plugin.diagram.IConnectorUIModel;
 import com.vp.plugin.diagram.IDiagramElement;
 import com.vp.plugin.diagram.IDiagramTypeConstants;
 import com.vp.plugin.diagram.IDiagramUIModel;
 import com.vp.plugin.diagram.IInteractionDiagramUIModel;
-import com.vp.plugin.diagram.IShapeTypeConstants;
 import com.vp.plugin.diagram.IShapeUIModel;
 import com.vp.plugin.diagram.LayoutOption$DirectedTree;
 import com.vp.plugin.diagram.LayoutOption$Hierarchical;
@@ -22,160 +20,95 @@ import com.vp.plugin.model.IActionTypeDestroy;
 import com.vp.plugin.model.IActionTypeReturn;
 import com.vp.plugin.model.IActionTypeSend;
 import com.vp.plugin.model.IActivity;
-import com.vp.plugin.model.IActivityAction;
-import com.vp.plugin.model.IActivityFinalNode;
 import com.vp.plugin.model.IActivityObjectFlow;
 import com.vp.plugin.model.IActivityPartition;
 import com.vp.plugin.model.IActor;
 import com.vp.plugin.model.IArtifact;
-import com.vp.plugin.model.IAssociation;
 import com.vp.plugin.model.IAttribute;
 import com.vp.plugin.model.IBPAdHocSubProcess;
-import com.vp.plugin.model.IBPBusinessRuleTask;
 import com.vp.plugin.model.IBPCallActivity;
-import com.vp.plugin.model.IBPCancelResult;
 import com.vp.plugin.model.IBPCancelTrigger;
-import com.vp.plugin.model.IBPCompensationResult;
 import com.vp.plugin.model.IBPCompensationTrigger;
-import com.vp.plugin.model.IBPEmbeddedSubProcess;
 import com.vp.plugin.model.IBPEndEvent;
-import com.vp.plugin.model.IBPErrorResult;
 import com.vp.plugin.model.IBPErrorTrigger;
-import com.vp.plugin.model.IBPEscalationResult;
 import com.vp.plugin.model.IBPEscalationTrigger;
 import com.vp.plugin.model.IBPGateway;
-import com.vp.plugin.model.IBPGatewayAND;
-import com.vp.plugin.model.IBPGatewayComplex;
-import com.vp.plugin.model.IBPGatewayDataBasedXOR;
-import com.vp.plugin.model.IBPGatewayEventBasedXOR;
-import com.vp.plugin.model.IBPGatewayOR;
-import com.vp.plugin.model.IBPIndependentSubProcess;
 import com.vp.plugin.model.IBPIntermediateEvent;
 import com.vp.plugin.model.IBPLane;
-import com.vp.plugin.model.IBPLinkResult;
 import com.vp.plugin.model.IBPLinkTrigger;
 import com.vp.plugin.model.IBPLoopMultiInstance;
-import com.vp.plugin.model.IBPLoopStandard;
-import com.vp.plugin.model.IBPMIOrderingParallel;
-import com.vp.plugin.model.IBPMIOrderingSequential;
-import com.vp.plugin.model.IBPManualTask;
 import com.vp.plugin.model.IBPMessage;
 import com.vp.plugin.model.IBPMessageFlow;
-import com.vp.plugin.model.IBPMessageResult;
 import com.vp.plugin.model.IBPMessageTrigger;
-import com.vp.plugin.model.IBPMultipleResult;
 import com.vp.plugin.model.IBPMultipleTrigger;
 import com.vp.plugin.model.IBPParallelMultipleTrigger;
 import com.vp.plugin.model.IBPPool;
-import com.vp.plugin.model.IBPReceiveTask;
-import com.vp.plugin.model.IBPReferenceSubProcess;
 import com.vp.plugin.model.IBPRuleTrigger;
-import com.vp.plugin.model.IBPScriptTask;
-import com.vp.plugin.model.IBPSendTask;
 import com.vp.plugin.model.IBPSequenceFlow;
-import com.vp.plugin.model.IBPServiceTask;
-import com.vp.plugin.model.IBPSignalResult;
 import com.vp.plugin.model.IBPSignalTrigger;
 import com.vp.plugin.model.IBPStartEvent;
 import com.vp.plugin.model.IBPSubProcess;
 import com.vp.plugin.model.IBPTask;
-import com.vp.plugin.model.IBPTerminateResult;
 import com.vp.plugin.model.IBPTimerTrigger;
 import com.vp.plugin.model.IBPTransaction;
-import com.vp.plugin.model.IBPUserTask;
-import com.vp.plugin.model.IChoice;
 import com.vp.plugin.model.IClass;
 import com.vp.plugin.model.ICombinedFragment;
 import com.vp.plugin.model.IComponent;
 import com.vp.plugin.model.ICompositeValueSpecification;
-import com.vp.plugin.model.IConnector;
 import com.vp.plugin.model.IConstraintElement;
 import com.vp.plugin.model.IControlFlow;
 import com.vp.plugin.model.IDataType;
-import com.vp.plugin.model.IDecisionNode;
-import com.vp.plugin.model.IDeepHistory;
 import com.vp.plugin.model.IDependency;
-import com.vp.plugin.model.IDeployment;
 import com.vp.plugin.model.IDeploymentSpecification;
-import com.vp.plugin.model.IEndRelationship;
-import com.vp.plugin.model.IFinalState2;
-import com.vp.plugin.model.IFlowFinalNode;
-import com.vp.plugin.model.IFork;
-import com.vp.plugin.model.IForkNode;
 import com.vp.plugin.model.IFrame;
-import com.vp.plugin.model.IGeneralization;
 import com.vp.plugin.model.IGuard;
 import com.vp.plugin.model.IHasChildrenBaseModelElement;
-import com.vp.plugin.model.IInitialNode;
-import com.vp.plugin.model.IInitialPseudoState;
 import com.vp.plugin.model.IInteractionActor;
 import com.vp.plugin.model.IInteractionConstraint;
 import com.vp.plugin.model.IInteractionLifeLine;
 import com.vp.plugin.model.IInteractionOperand;
 import com.vp.plugin.model.IInterface;
-import com.vp.plugin.model.IJoin;
-import com.vp.plugin.model.IJoinNode;
-import com.vp.plugin.model.IJunction;
-import com.vp.plugin.model.IMergeNode;
 import com.vp.plugin.model.IMessage;
 import com.vp.plugin.model.IModelElement;
-import com.vp.plugin.model.INOTE;
 import com.vp.plugin.model.INoChildrenBaseModelElement;
 import com.vp.plugin.model.INoChildrenNoRelationshipBaseModelElement;
 import com.vp.plugin.model.INode;
 import com.vp.plugin.model.IObjectFlow;
-import com.vp.plugin.model.IObjectNode;
 import com.vp.plugin.model.IOperation;
 import com.vp.plugin.model.IPackage;
 import com.vp.plugin.model.IParameter;
 import com.vp.plugin.model.IPort;
 import com.vp.plugin.model.IProject;
-import com.vp.plugin.model.IProjectTransaction;
-import com.vp.plugin.model.IRQRefine;
-import com.vp.plugin.model.IRQTrace;
-import com.vp.plugin.model.IRealization;
-import com.vp.plugin.model.IRegion;
 import com.vp.plugin.model.IRelationship;
-import com.vp.plugin.model.IRelationshipEnd;
 import com.vp.plugin.model.IRequirement;
-import com.vp.plugin.model.IRequirementDerive;
-import com.vp.plugin.model.ISatisfy;
-import com.vp.plugin.model.IShallowHistory;
 import com.vp.plugin.model.ISimpleRelationship;
 import com.vp.plugin.model.IState2;
-import com.vp.plugin.model.IStereotype;
-import com.vp.plugin.model.ISysMLCopy;
 import com.vp.plugin.model.ITaggedValue;
 import com.vp.plugin.model.ITaggedValueContainer;
-import com.vp.plugin.model.ITerminate;
 import com.vp.plugin.model.ITestCase;
 import com.vp.plugin.model.ITestCaseStep;
 import com.vp.plugin.model.ITransition2;
 import com.vp.plugin.model.ITrigger;
-import com.vp.plugin.model.IUsage;
 import com.vp.plugin.model.IUseCase;
-import com.vp.plugin.model.IVerify;
 import com.vp.plugin.model.factory.IModelElementFactory;
 import com.vp.plugin.model.property.IModelProperty;
 import com.vp.plugin.model.property.ITransitProperty;
-import io.github.venth.vpmcp.domain.ActivityDetailsDto;
+import io.github.venth.vpmcp.adapter.write.VpElementInstantiator;
+import io.github.venth.vpmcp.adapter.write.VpModelElementFactory;
+import io.github.venth.vpmcp.adapter.write.VpModelElementFactoryBridge;
+import io.github.venth.vpmcp.adapter.write.VpParentAttachmentSupport;
+import io.github.venth.vpmcp.adapter.write.VpWriteDtoAssembler;
+import io.github.venth.vpmcp.adapter.write.VpWriteSupport;
+import io.github.venth.vpmcp.adapter.write.VpWriteSupport.DiagramViewImpact;
 import io.github.venth.vpmcp.domain.ActivityElementSpec;
-import io.github.venth.vpmcp.domain.ActivityNodeSummaryDto;
 import io.github.venth.vpmcp.domain.AddDiagramNodeRequest;
-import io.github.venth.vpmcp.domain.AttributeDetailsDto;
 import io.github.venth.vpmcp.domain.AttributeSpec;
 import io.github.venth.vpmcp.domain.BatchMutateRequest;
 import io.github.venth.vpmcp.domain.BatchMutateResultDto;
-import io.github.venth.vpmcp.domain.BoundsDto;
-import io.github.venth.vpmcp.domain.BpmnDetailsDto;
 import io.github.venth.vpmcp.domain.BpmnElementSpec;
-import io.github.venth.vpmcp.domain.BpmnNodeSummaryDto;
-import io.github.venth.vpmcp.domain.CombinedFragmentDetailsDto;
 import io.github.venth.vpmcp.domain.CombinedFragmentOperandDto;
 import io.github.venth.vpmcp.domain.CombinedFragmentOperandSpec;
-import io.github.venth.vpmcp.domain.ComponentDetailsDto;
 import io.github.venth.vpmcp.domain.ComponentElementSpec;
-import io.github.venth.vpmcp.domain.ComponentNodeSummaryDto;
 import io.github.venth.vpmcp.domain.CreateCombinedFragmentRequest;
 import io.github.venth.vpmcp.domain.CreateDiagramRequest;
 import io.github.venth.vpmcp.domain.CreateElementRequest;
@@ -186,34 +119,22 @@ import io.github.venth.vpmcp.domain.CreatedCombinedFragmentDto;
 import io.github.venth.vpmcp.domain.CreatedRelationshipDto;
 import io.github.venth.vpmcp.domain.DeleteTraceabilityLinkRequest;
 import io.github.venth.vpmcp.domain.DeleteTraceabilityLinkResultDto;
-import io.github.venth.vpmcp.domain.DeploymentDetailsDto;
 import io.github.venth.vpmcp.domain.DeploymentElementSpec;
-import io.github.venth.vpmcp.domain.DeploymentNodeSummaryDto;
 import io.github.venth.vpmcp.domain.DiagramElementRemovalDto;
 import io.github.venth.vpmcp.domain.DiagramLayoutResultDto;
 import io.github.venth.vpmcp.domain.DiagramSummary;
 import io.github.venth.vpmcp.domain.ElementDeletionDto;
 import io.github.venth.vpmcp.domain.ElementDetailsDto;
-import io.github.venth.vpmcp.domain.IdValidator;
 import io.github.venth.vpmcp.domain.LayoutDiagramRequest;
 import io.github.venth.vpmcp.domain.LinkSubdiagramRequest;
-import io.github.venth.vpmcp.domain.MessageDetailsDto;
 import io.github.venth.vpmcp.domain.NodeDto;
-import io.github.venth.vpmcp.domain.OperationDetailsDto;
 import io.github.venth.vpmcp.domain.OperationSpec;
 import io.github.venth.vpmcp.domain.ParameterSpec;
 import io.github.venth.vpmcp.domain.ProjectSaveResultDto;
-import io.github.venth.vpmcp.domain.RequirementDetailsDto;
 import io.github.venth.vpmcp.domain.RequirementElementSpec;
-import io.github.venth.vpmcp.domain.RequirementNodeSummaryDto;
-import io.github.venth.vpmcp.domain.StateMachineDetailsDto;
 import io.github.venth.vpmcp.domain.StateMachineElementSpec;
-import io.github.venth.vpmcp.domain.StateMachineNodeSummaryDto;
 import io.github.venth.vpmcp.domain.SubdiagramLinkDto;
-import io.github.venth.vpmcp.domain.TaggedValueDto;
-import io.github.venth.vpmcp.domain.TestCaseDetailsDto;
 import io.github.venth.vpmcp.domain.TestCaseElementSpec;
-import io.github.venth.vpmcp.domain.TestCaseNodeSummaryDto;
 import io.github.venth.vpmcp.domain.TestCaseStepSpec;
 import io.github.venth.vpmcp.domain.UpdateDiagramElementRequest;
 import io.github.venth.vpmcp.domain.UpdateElementRequest;
@@ -227,9 +148,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Deque;
-import java.util.HashSet;
 import java.util.IdentityHashMap;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -240,8 +159,8 @@ import java.util.function.Supplier;
 
 public final class VpWriteApiGateway implements VpWriteGateway {
 
-  static final int MAX_NAME_LENGTH = 255;
-  static final int MAX_DOCUMENTATION_LENGTH = 65_536;
+  static final int MAX_NAME_LENGTH = VpWriteSupport.MAX_NAME_LENGTH;
+  static final int MAX_DOCUMENTATION_LENGTH = VpWriteSupport.MAX_DOCUMENTATION_LENGTH;
   private static final int AUTO_PLACE_PADDING = 40;
   private static final int DEFAULT_NODE_WIDTH = 140;
   private static final int DEFAULT_NODE_HEIGHT = 60;
@@ -250,88 +169,11 @@ public final class VpWriteApiGateway implements VpWriteGateway {
   private static final int COMBINED_FRAGMENT_HEADER_HEIGHT = 28;
   private static final int DEFAULT_OPERAND_HEIGHT = 70;
 
-  private static final Set<String> ALLOWED_ELEMENT_TYPES =
-      Set.of(
-          "Package",
-          "Class",
-          "Interface",
-          "Actor",
-          "UseCase",
-          "Component",
-          "Port",
-          "Node",
-          "Artifact",
-          "DeploymentSpecification",
-          "Attribute",
-          "Operation",
-          "InteractionLifeLine",
-          "NOTE",
-          "BPPool",
-          "BPLane",
-          "BPTask",
-          "BPSubProcess",
-          "BPStartEvent",
-          "BPIntermediateEvent",
-          "BPEndEvent",
-          "BPGateway",
-          "ActivityAction",
-          "InitialNode",
-          "ActivityFinalNode",
-          "FlowFinalNode",
-          "DecisionNode",
-          "MergeNode",
-          "ForkNode",
-          "JoinNode",
-          "ActivityPartition",
-          "ObjectNode",
-          "State2",
-          "Region",
-          "InitialPseudoState",
-          "FinalState2",
-          "Choice",
-          "Junction",
-          "ShallowHistory",
-          "DeepHistory",
-          "Terminate",
-          "Fork",
-          "Join",
-          "Requirement",
-          "TestCase");
-
   static final Set<String> ACTIVITY_PARTITION_CONTAINABLE_TYPES =
-      Set.of(
-          "ActivityAction",
-          "InitialNode",
-          "ActivityFinalNode",
-          "FlowFinalNode",
-          "DecisionNode",
-          "MergeNode",
-          "ForkNode",
-          "JoinNode",
-          "ObjectNode");
+      VpElementInstantiator.ACTIVITY_PARTITION_CONTAINABLE_TYPES;
 
   static final Set<String> ALLOWED_RELATIONSHIP_TYPES =
-      Set.of(
-          "Association",
-          "Dependency",
-          "Generalization",
-          "Realization",
-          "Usage",
-          "Connector",
-          "Deployment",
-          "Manifestation",
-          "Message",
-          "BPSequenceFlow",
-          "BPMessageFlow",
-          "ControlFlow",
-          "ObjectFlow",
-          "Transition2",
-          "RequirementDerive",
-          "RQTrace",
-          "RQRefine",
-          "Satisfy",
-          "Verify",
-          "SysMLCopy");
+      VpElementInstantiator.ALLOWED_RELATIONSHIP_TYPES;
 
   private static final Map<String, String> DIAGRAM_TYPE_MAP =
       Map.ofEntries(
@@ -358,7 +200,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
   private final EdtExecutor edtExecutor;
   private final Supplier<ProjectManager> projectManagerSupplier;
   private final Supplier<DiagramManager> diagramManagerSupplier;
-  private final Supplier<ModelElementFactory> modelElementFactorySupplier;
+  private final Supplier<? extends VpModelElementFactory> modelElementFactorySupplier;
   private final TextSanitizer textSanitizer;
   private final ModelLabelResolver modelLabelResolver;
   private final SemanticDetailExtractor semanticDetailExtractor;
@@ -369,6 +211,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
   private final DeploymentDetailExtractor deploymentDetailExtractor;
   private final RequirementDetailExtractor requirementDetailExtractor;
   private final TraceabilityService traceabilityService;
+  private final VpWriteSupport support;
+  private final VpWriteDtoAssembler dtoAssembler;
   private final BatchMutationExecutor batchMutationExecutor;
 
   public VpWriteApiGateway() {
@@ -382,7 +226,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
           ApplicationManager appManager = ApplicationManager.instance();
           return appManager != null ? appManager.getDiagramManager() : null;
         },
-        () -> wrapVpFactory(IModelElementFactory.instance()),
+        () -> VpModelElementFactoryBridge.wrap(IModelElementFactory.instance()),
         new TextSanitizer());
   }
 
@@ -390,7 +234,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
       EdtExecutor edtExecutor,
       Supplier<ProjectManager> projectManagerSupplier,
       Supplier<DiagramManager> diagramManagerSupplier,
-      Supplier<ModelElementFactory> modelElementFactorySupplier,
+      Supplier<? extends VpModelElementFactory> modelElementFactorySupplier,
       TextSanitizer textSanitizer) {
     this.edtExecutor = Objects.requireNonNull(edtExecutor, "edtExecutor must not be null");
     this.projectManagerSupplier =
@@ -410,6 +254,18 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     this.deploymentDetailExtractor = new DeploymentDetailExtractor(this.textSanitizer);
     this.requirementDetailExtractor = new RequirementDetailExtractor(this.textSanitizer);
     this.traceabilityService = new TraceabilityService(this.textSanitizer, this.modelLabelResolver);
+    this.support = new VpWriteSupport(this.textSanitizer);
+    this.dtoAssembler =
+        new VpWriteDtoAssembler(
+            this.support,
+            this.modelLabelResolver,
+            this.semanticDetailExtractor,
+            this.bpmnDetailExtractor,
+            this.activityDetailExtractor,
+            this.stateMachineDetailExtractor,
+            this.componentDetailExtractor,
+            this.deploymentDetailExtractor,
+            this.requirementDetailExtractor);
     this.batchMutationExecutor = new BatchMutationExecutor(this);
   }
 
@@ -451,8 +307,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     if (request == null) {
       throw new VpValidationException("Create traceability link request must not be null");
     }
-    requireValidId(request.getSourceId(), "source_id");
-    requireValidId(request.getTargetId(), "target_id");
+    VpWriteSupport.requireValidId(request.getSourceId(), "source_id");
+    VpWriteSupport.requireValidId(request.getTargetId(), "target_id");
     String sourceId = request.getSourceId().trim();
     String targetId = request.getTargetId().trim();
     if (sourceId.equals(targetId)) {
@@ -521,12 +377,13 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                 false, true, kind, sourceId, targetId, sanitizePlain(existing.getId()));
           }
 
-          ModelElementFactory factory = requireModelElementFactory();
+          VpModelElementFactory factory = requireModelElementFactory();
           return inTransaction(
               project,
               () -> {
                 IDependency dep = factory.createDependency();
-                attachRelationshipEndpoints(dep, "Dependency", source, target, sourceId, targetId);
+                support.attachRelationshipEndpoints(
+                    dep, "Dependency", source, target, sourceId, targetId);
                 if (!dep.hasStereotype(TraceabilityService.TRACE_STEREOTYPE)) {
                   dep.addStereotype(TraceabilityService.TRACE_STEREOTYPE);
                 }
@@ -549,8 +406,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     if (request == null) {
       throw new VpValidationException("Delete traceability link request must not be null");
     }
-    requireValidId(request.getSourceId(), "source_id");
-    requireValidId(request.getTargetId(), "target_id");
+    VpWriteSupport.requireValidId(request.getSourceId(), "source_id");
+    VpWriteSupport.requireValidId(request.getTargetId(), "target_id");
     String sourceId = request.getSourceId().trim();
     String targetId = request.getTargetId().trim();
     String kind = TraceabilityService.normalizeLinkKind(request.getKind());
@@ -563,7 +420,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
       throw new VpValidationException("relationship_id is not supported for 'transit' links");
     }
     if (relationshipId != null) {
-      requireValidId(relationshipId, "relationship_id");
+      VpWriteSupport.requireValidId(relationshipId, "relationship_id");
     }
 
     return edtExecutor.supply(
@@ -833,7 +690,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
 
   @Override
   public ElementDetailsDto updateElement(String elementId, UpdateElementRequest request) {
-    requireValidId(elementId, "elementId");
+    VpWriteSupport.requireValidId(elementId, "elementId");
     if (request == null || !request.hasAnyMutation()) {
       throw new VpValidationException("At least one field must be provided for update");
     }
@@ -914,7 +771,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
           IModelElement resolvedPortType =
               resolveOptionalPortTypeElement(project, request.getComponent());
 
-          ModelElementFactory factory =
+          VpModelElementFactory factory =
               needsFactoryForUpdate(request) ? requireModelElementFactory() : null;
 
           return inTransaction(
@@ -1003,7 +860,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                 if (request.getTestCase() != null) {
                   applyTestCaseSpec((ITestCase) element, request.getTestCase(), factory);
                 }
-                return buildElementDetails(project, element, true);
+                return dtoAssembler.buildElementDetails(project, element, true);
               });
         });
   }
@@ -1051,7 +908,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
             || "BPIntermediateEvent".equals(normalizedType)
             || "BPEndEvent".equals(normalizedType)
             || "BPGateway".equals(normalizedType);
-    String parentId = normalizeOptionalId(request.getParentId(), "parentId");
+    String parentId = VpWriteSupport.normalizeOptionalId(request.getParentId(), "parentId");
     String attachedToId = request.getBpmn() != null ? request.getBpmn().getAttachedToId() : null;
     if ("BPIntermediateEvent".equals(normalizedType)
         && parentId != null
@@ -1075,53 +932,13 @@ public final class VpWriteApiGateway implements VpWriteGateway {
             if (parent == null) {
               throw new VpNotFoundException("Parent element not found: " + parentId);
             }
-            if (requiresUmlTypedParent) {
-              if (!(parent instanceof IClass)
-                  && !(parent instanceof IComponent)
-                  && !(parent instanceof IActor)) {
-                throw new VpConflictException(
-                    normalizedType
-                        + " parent must be a Class, Component, or Actor, got: "
-                        + sanitizePlain(parent.getModelType()));
-              }
-            } else if (isBpmnLane) {
-              if (!(parent instanceof IBPPool) && !(parent instanceof IBPLane)) {
-                throw new VpValidationException(
-                    "BPLane parent must be a BPPool or BPLane, got: "
-                        + sanitizePlain(parent.getModelType()));
-              }
-            } else if (isBpmnFlowNode) {
-              if (!(parent instanceof IBPPool)
-                  && !(parent instanceof IBPLane)
-                  && !(parent instanceof IBPSubProcess)
-                  && !(parent instanceof IPackage)) {
-                throw new VpValidationException(
-                    normalizedType
-                        + " parent must be a BPPool, BPLane, BPSubProcess, or Package, got: "
-                        + sanitizePlain(parent.getModelType()));
-              }
-            } else if ("Port".equals(normalizedType)) {
-              if (!(parent instanceof IComponent)
-                  && !(parent instanceof IClass)
-                  && !(parent instanceof INode)
-                  && !(parent instanceof IPort)) {
-                throw new VpValidationException(
-                    "Port parent must be a Component, Class, Node, or Port, got: "
-                        + sanitizePlain(parent.getModelType()));
-              }
-            } else if ("Requirement".equals(normalizedType) && parent instanceof IUseCase) {
-              throw new VpValidationException(
-                  "Requirement parent cannot be a UseCase; use an RQRefine relationship"
-                      + " (UseCase -> Requirement) instead");
-            } else if (parent instanceof IActivityPartition) {
-              if (!ACTIVITY_PARTITION_CONTAINABLE_TYPES.contains(normalizedType)) {
-                throw new VpConflictException("ActivityPartition cannot contain " + normalizedType);
-              }
-            } else if (parent instanceof INoChildrenBaseModelElement) {
-              throw new VpConflictException(
-                  "Parent element cannot contain children: "
-                      + sanitizePlain(parent.getModelType()));
-            }
+            VpParentAttachmentSupport.validateParentForCreate(
+                parent,
+                normalizedType,
+                requiresUmlTypedParent,
+                isBpmnLane,
+                isBpmnFlowNode,
+                support);
           }
 
           IModelElement resolvedAttrType =
@@ -1138,12 +955,13 @@ public final class VpWriteApiGateway implements VpWriteGateway {
           IModelElement resolvedPortType =
               resolveOptionalPortTypeElement(project, request.getComponent());
 
-          ModelElementFactory factory = requireModelElementFactory();
+          VpModelElementFactory factory = requireModelElementFactory();
           IModelElement resolvedParent = parent;
           return inTransaction(
               project,
               () -> {
-                IModelElement created = instantiateElement(factory, normalizedType);
+                IModelElement created =
+                    VpElementInstantiator.instantiateElement(factory, normalizedType);
                 if (request.getName() != null) {
                   created.setName(request.getName());
                 }
@@ -1162,7 +980,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                 if (resolvedAttachedHost != null && created instanceof IBPIntermediateEvent) {
                   attachBoundaryEventToHost((IBPIntermediateEvent) created, resolvedAttachedHost);
                 } else if (resolvedParent != null) {
-                  attachToParent(resolvedParent, created, normalizedType);
+                  VpParentAttachmentSupport.attachToParent(resolvedParent, created, normalizedType);
                 }
                 if (request.getAttribute() != null) {
                   applyAttributeSpec(
@@ -1203,18 +1021,18 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                 if (request.getTestCase() != null) {
                   applyTestCaseSpec((ITestCase) created, request.getTestCase(), factory);
                 }
-                return buildElementDetails(project, created, false);
+                return dtoAssembler.buildElementDetails(project, created, false);
               });
         });
   }
 
   @Override
   public NodeDto addDiagramNode(String diagramId, AddDiagramNodeRequest request) {
-    requireValidId(diagramId, "diagramId");
+    VpWriteSupport.requireValidId(diagramId, "diagramId");
     if (request == null) {
       throw new VpValidationException("Add diagram node request must not be null");
     }
-    requireValidId(request.getModelElementId(), "modelElementId");
+    VpWriteSupport.requireValidId(request.getModelElementId(), "modelElementId");
     if (request.getWidth() != null && request.getWidth() <= 0) {
       throw new VpValidationException("width must be positive");
     }
@@ -1222,7 +1040,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
       throw new VpValidationException("height must be positive");
     }
     String parentDiagramElementId =
-        normalizeOptionalId(request.getParentDiagramElementId(), "parentDiagramElementId");
+        VpWriteSupport.normalizeOptionalId(
+            request.getParentDiagramElementId(), "parentDiagramElementId");
 
     return edtExecutor.supply(
         () -> {
@@ -1270,7 +1089,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
               project,
               () -> {
                 IDiagramElement shape =
-                    createShapeForModelElement(diagramManager, diagram, modelElement);
+                    VpElementInstantiator.createShapeForModelElement(
+                        diagramManager, diagram, modelElement);
                 if (shape == null) {
                   throw new VpConflictException(
                       "Unable to place element "
@@ -1336,7 +1156,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
 
                 String expectedParentId =
                     resolvedParentShape != null ? sanitizePlain(resolvedParentShape.getId()) : null;
-                return buildNodeDto(
+                return dtoAssembler.buildNodeDto(
                     diagram, shape, modelElement, finalX, finalY, finalW, finalH, expectedParentId);
               });
         });
@@ -1353,15 +1173,16 @@ public final class VpWriteApiGateway implements VpWriteGateway {
       throw new VpValidationException(
           "Unsupported relationshipType: " + request.getRelationshipType());
     }
-    requireValidId(request.getFromId(), "fromId");
-    requireValidId(request.getToId(), "toId");
+    VpWriteSupport.requireValidId(request.getFromId(), "fromId");
+    VpWriteSupport.requireValidId(request.getToId(), "toId");
     validateOptionalName(request.getName());
     validateOptionalDocumentation(request.getDocumentation());
     validateNonBlankList(request.getStereotypes(), "stereotypes");
 
-    String diagramId = normalizeOptionalId(request.getDiagramId(), "diagramId");
-    String fromShapeId = normalizeOptionalId(request.getFromShapeId(), "fromShapeId");
-    String toShapeId = normalizeOptionalId(request.getToShapeId(), "toShapeId");
+    String diagramId = VpWriteSupport.normalizeOptionalId(request.getDiagramId(), "diagramId");
+    String fromShapeId =
+        VpWriteSupport.normalizeOptionalId(request.getFromShapeId(), "fromShapeId");
+    String toShapeId = VpWriteSupport.normalizeOptionalId(request.getToShapeId(), "toShapeId");
     if ((fromShapeId != null || toShapeId != null) && diagramId == null) {
       throw new VpValidationException("fromShapeId and toShapeId require diagramId");
     }
@@ -1390,7 +1211,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     }
     String effectiveMessageKind = messageKind != null ? messageKind : "synch";
     if (operationId != null) {
-      requireValidId(operationId, "operationId");
+      VpWriteSupport.requireValidId(operationId, "operationId");
       if (!"synch".equals(effectiveMessageKind) && !"asynch".equals(effectiveMessageKind)) {
         throw new VpValidationException(
             "operationId is only supported for 'synch' and 'asynch' messageKind, got: "
@@ -1477,11 +1298,12 @@ public final class VpWriteApiGateway implements VpWriteGateway {
             if (diagram == null) {
               throw new VpNotFoundException("Diagram not found: " + diagramId);
             }
-            fromShape = resolveEndpointShape(diagram, request.getFromId(), fromShapeId, "from");
-            toShape = resolveEndpointShape(diagram, request.getToId(), toShapeId, "to");
+            fromShape =
+                support.resolveEndpointShape(diagram, request.getFromId(), fromShapeId, "from");
+            toShape = support.resolveEndpointShape(diagram, request.getToId(), toShapeId, "to");
           }
 
-          ModelElementFactory factory = requireModelElementFactory();
+          VpModelElementFactory factory = requireModelElementFactory();
           IDiagramUIModel resolvedDiagram = diagram;
           IDiagramElement resolvedFromShape = fromShape;
           IDiagramElement resolvedToShape = toShape;
@@ -1491,8 +1313,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
           return inTransaction(
               project,
               () -> {
-                IRelationship rel = instantiateRelationship(factory, relType);
-                attachRelationshipEndpoints(
+                IRelationship rel = VpElementInstantiator.instantiateRelationship(factory, relType);
+                support.attachRelationshipEndpoints(
                     rel, relType, fromElement, toElement, request.getFromId(), request.getToId());
                 if (request.getName() != null) {
                   rel.setName(request.getName());
@@ -1546,52 +1368,16 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                   connectorId = sanitizePlain(connector.getId());
                 }
 
-                Optional<MessageDetailsDto> messageDetails =
-                    "Message".equals(relType)
-                        ? semanticDetailExtractor.extractMessageDetails(rel)
-                        : Optional.empty();
-                Optional<BpmnDetailsDto> bpmnDetails =
-                    ("BPSequenceFlow".equals(relType) || "BPMessageFlow".equals(relType))
-                        ? bpmnDetailExtractor.extractDetails(rel)
-                        : Optional.empty();
-                Optional<ActivityDetailsDto> activityDetails =
-                    ("ControlFlow".equals(relType) || "ObjectFlow".equals(relType))
-                        ? activityDetailExtractor.extractDetails(rel, project)
-                        : Optional.empty();
-                Optional<StateMachineDetailsDto> stateMachineDetails =
-                    "Transition2".equals(relType)
-                        ? stateMachineDetailExtractor.extractDetails(rel)
-                        : Optional.empty();
-                Optional<DeploymentDetailsDto> deploymentDetails =
-                    ("Manifestation".equals(relType)
-                            || ("Dependency".equals(relType)
-                                && deploymentDetailExtractor.isManifestation(rel)))
-                        ? deploymentDetailExtractor.extractDetails(rel)
-                        : Optional.empty();
-
-                return new CreatedRelationshipDto(
-                    sanitizePlain(rel.getId()),
-                    sanitizePlain(rel.getModelType()),
-                    sanitizePlain(rel.getName()),
-                    sanitizePlain(fromElement.getId()),
-                    sanitizePlain(toElement.getId()),
-                    extractStereotypes(rel),
-                    extractElementDocumentation(rel),
-                    diagramId,
-                    connectorId,
-                    messageDetails,
-                    bpmnDetails,
-                    activityDetails,
-                    stateMachineDetails,
-                    deploymentDetails);
+                return dtoAssembler.buildCreatedRelationshipDto(
+                    project, rel, relType, fromElement, toElement, diagramId, connectorId);
               });
         });
   }
 
   @Override
   public DiagramElementRemovalDto removeDiagramElement(String diagramId, String diagramElementId) {
-    requireValidId(diagramId, "diagramId");
-    requireValidId(diagramElementId, "diagramElementId");
+    VpWriteSupport.requireValidId(diagramId, "diagramId");
+    VpWriteSupport.requireValidId(diagramElementId, "diagramElementId");
 
     return edtExecutor.supply(
         () -> {
@@ -1722,7 +1508,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
 
   @Override
   public ElementDeletionDto deleteElement(String elementId, boolean confirm) {
-    requireValidId(elementId, "elementId");
+    VpWriteSupport.requireValidId(elementId, "elementId");
 
     return edtExecutor.supply(
         () -> {
@@ -1736,8 +1522,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
           String name = sanitizePlain(modelLabelResolver.resolve(element).name());
           String modelType = sanitizePlain(element.getModelType());
 
-          int childCount = countDescendants(element);
-          DiagramViewImpact viewImpact = countDiagramViews(element);
+          int childCount = VpWriteSupport.countDescendants(element);
+          DiagramViewImpact viewImpact = support.countDiagramViews(element);
 
           if (!confirm) {
             throw new VpValidationException(
@@ -1748,9 +1534,9 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                     + ") has "
                     + childCount
                     + " child element(s) and appears on "
-                    + viewImpact.diagramCount
+                    + viewImpact.diagramCount()
                     + " diagram(s) ("
-                    + viewImpact.viewCount
+                    + viewImpact.viewCount()
                     + " view(s)).");
           }
 
@@ -1765,8 +1551,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                     modelType,
                     true,
                     childCount,
-                    viewImpact.diagramCount,
-                    viewImpact.viewCount);
+                    viewImpact.diagramCount(),
+                    viewImpact.viewCount());
               });
         });
   }
@@ -1817,11 +1603,11 @@ public final class VpWriteApiGateway implements VpWriteGateway {
 
   @Override
   public SubdiagramLinkDto linkSubdiagram(String elementId, LinkSubdiagramRequest request) {
-    requireValidId(elementId, "elementId");
+    VpWriteSupport.requireValidId(elementId, "elementId");
     if (request == null) {
       throw new VpValidationException("Link subdiagram request must not be null");
     }
-    requireValidId(request.getDiagramId(), "diagramId");
+    VpWriteSupport.requireValidId(request.getDiagramId(), "diagramId");
 
     return edtExecutor.supply(
         () -> {
@@ -1834,7 +1620,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
           if (diagram == null) {
             throw new VpNotFoundException("Diagram not found: " + request.getDiagramId());
           }
-          if (isSubdiagramLinked(element, diagram, request.getDiagramId())) {
+          if (support.isSubdiagramLinked(element, diagram, request.getDiagramId())) {
             return new SubdiagramLinkDto(
                 sanitizePlain(element.getId()),
                 sanitizePlain(diagram.getId()),
@@ -1859,8 +1645,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
   @Override
   public NodeDto updateDiagramElement(
       String diagramId, String diagramElementId, UpdateDiagramElementRequest request) {
-    requireValidId(diagramId, "diagramId");
-    requireValidId(diagramElementId, "diagramElementId");
+    VpWriteSupport.requireValidId(diagramId, "diagramId");
+    VpWriteSupport.requireValidId(diagramElementId, "diagramElementId");
     if (request == null || !request.hasAnyMutation()) {
       throw new VpValidationException(
           "At least one field must be provided for diagram element update");
@@ -1872,7 +1658,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
       throw new VpValidationException("height must be positive");
     }
     if (request.isParentChangeRequested() && !request.isDetachToRoot()) {
-      requireValidId(request.getParentDiagramElementId(), "parentDiagramElementId");
+      VpWriteSupport.requireValidId(request.getParentDiagramElementId(), "parentDiagramElementId");
     }
 
     return edtExecutor.supply(
@@ -1994,7 +1780,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                   expectedParentId =
                       request.isDetachToRoot() ? "" : sanitizePlain(resolvedTargetParent.getId());
                 }
-                return buildUpdatedNodeDto(
+                return dtoAssembler.buildUpdatedNodeDto(
                     diagram, shape, finalX, finalY, finalW, finalH, expectedParentId);
               });
         });
@@ -2002,7 +1788,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
 
   @Override
   public DiagramLayoutResultDto layoutDiagram(String diagramId, LayoutDiagramRequest request) {
-    requireValidId(diagramId, "diagramId");
+    VpWriteSupport.requireValidId(diagramId, "diagramId");
     LayoutDiagramRequest effective =
         request != null ? request : new LayoutDiagramRequest(null, null);
     String layoutType = effective.getLayoutType();
@@ -2069,7 +1855,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     if (request == null) {
       throw new VpValidationException("Create combined fragment request must not be null");
     }
-    requireValidId(request.getDiagramId(), "diagramId");
+    VpWriteSupport.requireValidId(request.getDiagramId(), "diagramId");
     validateOptionalName(request.getName());
     validateOptionalDocumentation(request.getDocumentation());
     if (!CreateCombinedFragmentRequest.isSupportedOperator(request.getOperator())) {
@@ -2095,7 +1881,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
       throw new VpValidationException("height must be positive");
     }
     for (String lifelineId : request.getCoveredLifelineIds()) {
-      requireValidId(lifelineId, "coveredLifelineIds");
+      VpWriteSupport.requireValidId(lifelineId, "coveredLifelineIds");
     }
 
     return edtExecutor.supply(
@@ -2129,7 +1915,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
             coveredLifelines.add(lifeline);
           }
 
-          ModelElementFactory factory = requireModelElementFactory();
+          VpModelElementFactory factory = requireModelElementFactory();
           int finalX = request.getX() != null ? request.getX() : AUTO_PLACE_PADDING;
           int finalY = request.getY() != null ? request.getY() : DEFAULT_COMBINED_FRAGMENT_Y;
           int finalW =
@@ -2218,7 +2004,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                   IInteractionConstraint guardConstraint = operand.getGuard();
                   Optional<String> guard =
                       guardConstraint != null
-                          ? sanitizeOptionalPlain(guardConstraint.getConstraint())
+                          ? support.sanitizeOptionalPlain(guardConstraint.getConstraint())
                           : Optional.empty();
                   operandDtos.add(
                       new CombinedFragmentOperandDto(
@@ -2254,8 +2040,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     return dm;
   }
 
-  ModelElementFactory requireModelElementFactory() {
-    ModelElementFactory factory = modelElementFactorySupplier.get();
+  VpModelElementFactory requireModelElementFactory() {
+    VpModelElementFactory factory = modelElementFactorySupplier.get();
     if (factory == null) {
       throw new VpConflictException("Visual Paradigm IModelElementFactory is unavailable");
     }
@@ -2263,579 +2049,11 @@ public final class VpWriteApiGateway implements VpWriteGateway {
   }
 
   static <T> T inTransaction(IProject project, Supplier<T> action) {
-    IProjectTransaction tx = project.startProjectTransaction();
-    try {
-      return action.get();
-    } finally {
-      if (tx != null) {
-        tx.endTransaction();
-      }
-    }
+    return VpWriteSupport.inTransaction(project, action);
   }
 
   static String normalizeElementType(String rawType) {
-    if (rawType == null || rawType.isBlank()) {
-      throw new VpValidationException("modelType is required");
-    }
-    String normalized = CreateElementRequest.normalizeModelType(rawType);
-    if (!ALLOWED_ELEMENT_TYPES.contains(normalized)) {
-      throw new VpValidationException("Unsupported modelType: " + rawType);
-    }
-    return normalized;
-  }
-
-  private static IModelElement instantiateElement(
-      ModelElementFactory factory, String normalizedType) {
-    switch (normalizedType) {
-      case "Package":
-        return factory.createPackage();
-      case "Class":
-        return factory.createClass();
-      case "Interface":
-        return factory.createClass();
-      case "Actor":
-        return factory.createActor();
-      case "UseCase":
-        return factory.createUseCase();
-      case "Component":
-        return factory.createComponent();
-      case "Port":
-        return factory.createPort();
-      case "Node":
-        return factory.createNode();
-      case "Artifact":
-        return factory.createArtifact();
-      case "DeploymentSpecification":
-        return factory.createDeploymentSpecification();
-      case "Attribute":
-        return factory.createAttribute();
-      case "Operation":
-        return factory.createOperation();
-      case "InteractionLifeLine":
-        return factory.createInteractionLifeLine();
-      case "NOTE":
-        return factory.createNOTE();
-      case "BPPool":
-        return factory.createBPPool();
-      case "BPLane":
-        return factory.createBPLane();
-      case "BPTask":
-        return factory.createBPTask();
-      case "BPSubProcess":
-        return factory.createBPSubProcess();
-      case "BPStartEvent":
-        return factory.createBPStartEvent();
-      case "BPIntermediateEvent":
-        return factory.createBPIntermediateEvent();
-      case "BPEndEvent":
-        return factory.createBPEndEvent();
-      case "BPGateway":
-        return factory.createBPGateway();
-      case "ActivityAction":
-        return factory.createActivityAction();
-      case "InitialNode":
-        return factory.createInitialNode();
-      case "ActivityFinalNode":
-        return factory.createActivityFinalNode();
-      case "FlowFinalNode":
-        return factory.createFlowFinalNode();
-      case "DecisionNode":
-        return factory.createDecisionNode();
-      case "MergeNode":
-        return factory.createMergeNode();
-      case "ForkNode":
-        return factory.createForkNode();
-      case "JoinNode":
-        return factory.createJoinNode();
-      case "ActivityPartition":
-        return factory.createActivityPartition();
-      case "ObjectNode":
-        return factory.createObjectNode();
-      case "State2":
-        return factory.createState2();
-      case "Region":
-        return factory.createRegion();
-      case "InitialPseudoState":
-        return factory.createInitialPseudoState();
-      case "FinalState2":
-        return factory.createFinalState2();
-      case "Choice":
-        return factory.createChoice();
-      case "Junction":
-        return factory.createJunction();
-      case "ShallowHistory":
-        return factory.createShallowHistory();
-      case "DeepHistory":
-        return factory.createDeepHistory();
-      case "Terminate":
-        return factory.createTerminate();
-      case "Fork":
-        return factory.createFork();
-      case "Join":
-        return factory.createJoin();
-      case "Requirement":
-        return factory.createRequirement();
-      case "TestCase":
-        return factory.createTestCase();
-      default:
-        throw new VpValidationException("Unsupported modelType: " + normalizedType);
-    }
-  }
-
-  private static void attachToParent(
-      IModelElement parent, IModelElement child, String normalizedType) {
-    if ("Attribute".equals(normalizedType)) {
-      IAttribute attr = (IAttribute) child;
-      if (parent instanceof IClass) {
-        ((IClass) parent).addAttribute(attr);
-      } else if (parent instanceof IComponent) {
-        ((IComponent) parent).addAttribute(attr);
-      } else if (parent instanceof IActor) {
-        ((IActor) parent).addAttribute(attr);
-      } else {
-        throw new VpConflictException("Incompatible parent for Attribute");
-      }
-      return;
-    }
-    if ("Operation".equals(normalizedType)) {
-      IOperation op = (IOperation) child;
-      if (parent instanceof IClass) {
-        ((IClass) parent).addOperation(op);
-      } else if (parent instanceof IComponent) {
-        ((IComponent) parent).addOperation(op);
-      } else if (parent instanceof IActor) {
-        ((IActor) parent).addOperation(op);
-      } else {
-        throw new VpConflictException("Incompatible parent for Operation");
-      }
-      return;
-    }
-    if ("BPLane".equals(normalizedType)) {
-      IBPLane lane = (IBPLane) child;
-      if (parent instanceof IBPPool) {
-        ((IBPPool) parent).addBPLane(lane);
-      } else if (parent instanceof IBPLane) {
-        ((IBPLane) parent).addBPLane(lane);
-      } else {
-        throw new VpValidationException("BPLane parent must be a BPPool or BPLane");
-      }
-      return;
-    }
-    if ("BPTask".equals(normalizedType)) {
-      IBPTask task = (IBPTask) child;
-      if (parent instanceof IBPPool) {
-        ((IBPPool) parent).addBPTask(task);
-      } else if (parent instanceof IBPLane) {
-        ((IBPLane) parent).addBPTask(task);
-      } else if (parent instanceof IBPSubProcess) {
-        ((IBPSubProcess) parent).addBPTask(task);
-      } else {
-        parent.addChild(child);
-      }
-      return;
-    }
-    if ("BPSubProcess".equals(normalizedType)) {
-      IBPSubProcess subProcess = (IBPSubProcess) child;
-      if (parent instanceof IBPPool) {
-        ((IBPPool) parent).addBPSubProcess(subProcess);
-      } else if (parent instanceof IBPLane) {
-        ((IBPLane) parent).addBPSubProcess(subProcess);
-      } else if (parent instanceof IBPSubProcess) {
-        ((IBPSubProcess) parent).addBPSubProcess(subProcess);
-      } else {
-        parent.addChild(child);
-      }
-      return;
-    }
-    if ("BPStartEvent".equals(normalizedType)) {
-      IBPStartEvent startEvent = (IBPStartEvent) child;
-      if (parent instanceof IBPPool) {
-        ((IBPPool) parent).addBPStartEvent(startEvent);
-      } else if (parent instanceof IBPLane) {
-        ((IBPLane) parent).addBPStartEvent(startEvent);
-      } else if (parent instanceof IBPSubProcess) {
-        ((IBPSubProcess) parent).addBPStartEvent(startEvent);
-      } else {
-        parent.addChild(child);
-      }
-      return;
-    }
-    if ("BPIntermediateEvent".equals(normalizedType)) {
-      IBPIntermediateEvent intermediateEvent = (IBPIntermediateEvent) child;
-      if (parent instanceof IBPPool) {
-        ((IBPPool) parent).addBPIntermediateEvent(intermediateEvent);
-      } else if (parent instanceof IBPLane) {
-        ((IBPLane) parent).addBPIntermediateEvent(intermediateEvent);
-      } else if (parent instanceof IBPSubProcess) {
-        ((IBPSubProcess) parent).addBPIntermediateEvent(intermediateEvent);
-      } else {
-        parent.addChild(child);
-      }
-      return;
-    }
-    if ("BPEndEvent".equals(normalizedType)) {
-      IBPEndEvent endEvent = (IBPEndEvent) child;
-      if (parent instanceof IBPPool) {
-        ((IBPPool) parent).addBPEndEvent(endEvent);
-      } else if (parent instanceof IBPLane) {
-        ((IBPLane) parent).addBPEndEvent(endEvent);
-      } else if (parent instanceof IBPSubProcess) {
-        ((IBPSubProcess) parent).addBPEndEvent(endEvent);
-      } else {
-        parent.addChild(child);
-      }
-      return;
-    }
-    if ("BPGateway".equals(normalizedType)) {
-      IBPGateway gateway = (IBPGateway) child;
-      if (parent instanceof IBPPool) {
-        ((IBPPool) parent).addBPGateway(gateway);
-      } else if (parent instanceof IBPLane) {
-        ((IBPLane) parent).addBPGateway(gateway);
-      } else if (parent instanceof IBPSubProcess) {
-        ((IBPSubProcess) parent).addBPGateway(gateway);
-      } else {
-        parent.addChild(child);
-      }
-      return;
-    }
-    if ("Port".equals(normalizedType)) {
-      IPort port = (IPort) child;
-      if (parent instanceof IComponent) {
-        ((IComponent) parent).addPort(port);
-      } else if (parent instanceof IClass) {
-        ((IClass) parent).addPort(port);
-      } else if (parent instanceof INode) {
-        ((INode) parent).addPort(port);
-      } else if (parent instanceof IPort) {
-        ((IPort) parent).addPort(port);
-      } else {
-        throw new VpValidationException("Port parent must be a Component, Class, Node, or Port");
-      }
-      return;
-    }
-    if ("DeploymentSpecification".equals(normalizedType)) {
-      IDeploymentSpecification spec = (IDeploymentSpecification) child;
-      if (parent instanceof IArtifact) {
-        ((IArtifact) parent).addDeploymentSpecification(spec);
-      } else if (parent instanceof INode) {
-        ((INode) parent).addDeploymentSpecification(spec);
-      } else {
-        parent.addChild(child);
-      }
-      return;
-    }
-    if ("Node".equals(normalizedType)) {
-      INode node = (INode) child;
-      if (parent instanceof INode) {
-        ((INode) parent).addNode(node);
-      } else {
-        parent.addChild(child);
-      }
-      return;
-    }
-    if ("Artifact".equals(normalizedType)) {
-      IArtifact artifact = (IArtifact) child;
-      if (parent instanceof INode) {
-        ((INode) parent).addArtifact(artifact);
-      } else if (parent instanceof IArtifact) {
-        ((IArtifact) parent).addArtifact(artifact);
-      } else if (parent instanceof IDeploymentSpecification) {
-        ((IDeploymentSpecification) parent).addArtifact(artifact);
-      } else {
-        parent.addChild(child);
-      }
-      return;
-    }
-    if ("Component".equals(normalizedType)) {
-      IComponent component = (IComponent) child;
-      if (parent instanceof INode) {
-        ((INode) parent).addComponent(component);
-      } else if (parent instanceof IComponent) {
-        ((IComponent) parent).addComponent(component);
-      } else {
-        parent.addChild(child);
-      }
-      return;
-    }
-    if ("Requirement".equals(normalizedType)) {
-      IRequirement requirement = (IRequirement) child;
-      if (parent instanceof IRequirement) {
-        ((IRequirement) parent).addRequirement(requirement);
-      } else {
-        parent.addChild(child);
-      }
-      return;
-    }
-    if ("InteractionLifeLine".equals(normalizedType) && parent instanceof IFrame) {
-      ((IFrame) parent).addInteractionLifeLine((IInteractionLifeLine) child);
-      return;
-    }
-    if (parent instanceof IActivityPartition
-        && ACTIVITY_PARTITION_CONTAINABLE_TYPES.contains(normalizedType)) {
-      ((IActivityPartition) parent).addContainedElement(child);
-      return;
-    }
-    if ("Region".equals(normalizedType) && parent instanceof IState2) {
-      ((IState2) parent).addRegion((IRegion) child);
-      return;
-    }
-    if (parent instanceof IRegion) {
-      IRegion region = (IRegion) parent;
-      if (child instanceof IState2) {
-        region.addState2((IState2) child);
-        return;
-      }
-      if (child instanceof IInitialPseudoState) {
-        region.addInitialPseudoState((IInitialPseudoState) child);
-        return;
-      }
-      if (child instanceof IFinalState2) {
-        region.addFinalState2((IFinalState2) child);
-        return;
-      }
-      if (child instanceof IChoice) {
-        region.addChoice((IChoice) child);
-        return;
-      }
-      if (child instanceof IJunction) {
-        region.addJunction((IJunction) child);
-        return;
-      }
-      if (child instanceof IShallowHistory) {
-        region.addShallowHistory((IShallowHistory) child);
-        return;
-      }
-      if (child instanceof IDeepHistory) {
-        region.addDeepHistory((IDeepHistory) child);
-        return;
-      }
-      if (child instanceof ITerminate) {
-        region.addTerminate((ITerminate) child);
-        return;
-      }
-      if (child instanceof IFork) {
-        region.addFork((IFork) child);
-        return;
-      }
-      if (child instanceof IJoin) {
-        region.addJoin((IJoin) child);
-        return;
-      }
-    }
-    parent.addChild(child);
-  }
-
-  private static IDiagramElement createShapeForModelElement(
-      DiagramManager diagramManager, IDiagramUIModel diagram, IModelElement modelElement) {
-    if (modelElement instanceof IInterface) {
-      String shapeType =
-          IDiagramTypeConstants.DIAGRAM_TYPE_CLASS_DIAGRAM.equals(diagram.getType())
-              ? IClassDiagramUIModel.SHAPETYPE_INTERFACE_CLASS
-              : IShapeTypeConstants.SHAPE_TYPE_COMPONENT_INTERFACE;
-      IDiagramElement shape = diagramManager.createDiagramElement(diagram, shapeType);
-      if (shape != null) {
-        IModelElement autoModel = shape.getModelElement();
-        shape.setModelElement(modelElement);
-        if (autoModel != null && autoModel != modelElement) {
-          autoModel.delete();
-        }
-      }
-      return shape;
-    }
-    return diagramManager.createDiagramElement(diagram, modelElement);
-  }
-
-  private static IRelationship instantiateRelationship(
-      ModelElementFactory factory, String relationshipType) {
-    switch (relationshipType) {
-      case "Association":
-        return factory.createAssociation();
-      case "Dependency":
-        return factory.createDependency();
-      case "Generalization":
-        return factory.createGeneralization();
-      case "Realization":
-        return factory.createRealization();
-      case "Usage":
-        return factory.createUsage();
-      case "Connector":
-        return factory.createConnector();
-      case "Deployment":
-        return factory.createDeployment();
-      case "Manifestation":
-        return factory.createDependency();
-      case "Message":
-        return factory.createMessage();
-      case "BPSequenceFlow":
-        return factory.createBPSequenceFlow();
-      case "BPMessageFlow":
-        return factory.createBPMessageFlow();
-      case "ControlFlow":
-        return factory.createControlFlow();
-      case "ObjectFlow":
-        return factory.createActivityObjectFlow();
-      case "Transition2":
-        return factory.createTransition2();
-      case "RequirementDerive":
-        return factory.createRequirementDerive();
-      case "RQTrace":
-        return factory.createRQTrace();
-      case "RQRefine":
-        return factory.createRQRefine();
-      case "Satisfy":
-        return factory.createSatisfy();
-      case "Verify":
-        return factory.createVerify();
-      case "SysMLCopy":
-        return factory.createSysMLCopy();
-      default:
-        throw new VpValidationException("Unsupported relationshipType: " + relationshipType);
-    }
-  }
-
-  private void attachRelationshipEndpoints(
-      IRelationship rel,
-      String relType,
-      IModelElement fromElement,
-      IModelElement toElement,
-      String fromId,
-      String toId) {
-    try {
-      rel.setFrom(fromElement);
-      rel.setTo(toElement);
-      if (rel instanceof IEndRelationship) {
-        IEndRelationship endRel = (IEndRelationship) rel;
-        IRelationshipEnd fromEnd = endRel.getFromEnd();
-        if (fromEnd != null && fromEnd.getModelElement() == null) {
-          fromEnd.setModelElement(fromElement);
-        }
-        IRelationshipEnd toEnd = endRel.getToEnd();
-        if (toEnd != null && toEnd.getModelElement() == null) {
-          toEnd.setModelElement(toElement);
-        }
-      }
-    } catch (IllegalArgumentException | ClassCastException e) {
-      String detail =
-          e.getMessage() != null && !e.getMessage().isBlank()
-              ? " (" + e.getClass().getSimpleName() + ": " + sanitizePlain(e.getMessage()) + ")"
-              : " (" + e.getClass().getSimpleName() + ")";
-      VpConflictException conflict =
-          new VpConflictException(
-              "Cannot create "
-                  + relType
-                  + " between "
-                  + sanitizePlain(fromElement.getModelType())
-                  + " ("
-                  + fromId
-                  + ") and "
-                  + sanitizePlain(toElement.getModelType())
-                  + " ("
-                  + toId
-                  + ")"
-                  + detail);
-      deleteOrphanRelationship(rel, conflict);
-      throw conflict;
-    }
-
-    if (rel.getFrom() == null || rel.getTo() == null) {
-      VpConflictException conflict =
-          new VpConflictException(
-              "Relationship "
-                  + relType
-                  + " rejected endpoints "
-                  + sanitizePlain(fromElement.getModelType())
-                  + " ("
-                  + fromId
-                  + ") -> "
-                  + sanitizePlain(toElement.getModelType())
-                  + " ("
-                  + toId
-                  + ")");
-      deleteOrphanRelationship(rel, conflict);
-      throw conflict;
-    }
-  }
-
-  private static void deleteOrphanRelationship(IRelationship rel, VpConflictException conflict) {
-    try {
-      rel.delete();
-    } catch (RuntimeException suppressed) {
-      conflict.addSuppressed(suppressed);
-    }
-  }
-
-  private IDiagramElement resolveEndpointShape(
-      IDiagramUIModel diagram, String expectedModelId, String explicitShapeId, String role) {
-    if (explicitShapeId != null) {
-      IDiagramElement shape = findDiagramElementById(diagram, explicitShapeId);
-      if (shape == null) {
-        throw new VpNotFoundException(role + "ShapeId not found on diagram: " + explicitShapeId);
-      }
-      IModelElement model = shape.getModelElement();
-      if (model == null || !expectedModelId.equals(model.getId())) {
-        throw new VpConflictException(
-            role + "ShapeId " + explicitShapeId + " does not represent element " + expectedModelId);
-      }
-      return shape;
-    }
-
-    List<IShapeUIModel> matches = new ArrayList<>();
-    Set<IShapeUIModel> visited = Collections.newSetFromMap(new IdentityHashMap<>());
-    Set<String> matchedShapeIds = new HashSet<>();
-    IShapeUIModel[] topShapes = diagram.toShapeUIModelArray();
-    if (topShapes != null) {
-      for (IShapeUIModel shape : topShapes) {
-        collectMatchingShapes(shape, expectedModelId, matches, visited, matchedShapeIds);
-      }
-    }
-
-    if (matches.isEmpty()) {
-      throw new VpConflictException(
-          "No shape on diagram "
-              + sanitizePlain(diagram.getId())
-              + " matches "
-              + role
-              + "Id "
-              + expectedModelId);
-    }
-    if (matches.size() > 1) {
-      throw new VpConflictException(
-          "Ambiguous "
-              + role
-              + " shape on diagram "
-              + sanitizePlain(diagram.getId())
-              + " for element "
-              + expectedModelId
-              + "; specify "
-              + role
-              + "ShapeId");
-    }
-    return matches.get(0);
-  }
-
-  private void collectMatchingShapes(
-      IShapeUIModel shape,
-      String expectedModelId,
-      List<IShapeUIModel> matches,
-      Set<IShapeUIModel> visited,
-      Set<String> matchedShapeIds) {
-    if (shape == null || !visited.add(shape)) {
-      return;
-    }
-    IModelElement model = shape.getModelElement();
-    if (model != null && expectedModelId.equals(model.getId())) {
-      String shapeId = sanitizePlain(shape.getId());
-      if (shapeId.isEmpty() || matchedShapeIds.add(shapeId)) {
-        matches.add(shape);
-      }
-    }
-    IShapeUIModel[] children = shape.toChildArray();
-    if (children != null) {
-      for (IShapeUIModel child : children) {
-        collectMatchingShapes(child, expectedModelId, matches, visited, matchedShapeIds);
-      }
-    }
+    return VpElementInstantiator.normalizeElementType(rawType);
   }
 
   private static int computeAutoPlaceX(IDiagramUIModel diagram) {
@@ -2858,433 +2076,17 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     return foundAny ? maxRight + AUTO_PLACE_PADDING : AUTO_PLACE_PADDING;
   }
 
-  private static int countDescendants(IModelElement root) {
-    Set<IModelElement> visited = Collections.newSetFromMap(new IdentityHashMap<>());
-    visited.add(root);
-    return countDescendantsRecursive(root, visited);
-  }
-
-  private static int countDescendantsRecursive(IModelElement current, Set<IModelElement> visited) {
-    IModelElement[] children = current.toChildArray();
-    if (children == null || children.length == 0) {
-      return 0;
-    }
-    int count = 0;
-    for (IModelElement child : children) {
-      if (child == null || !visited.add(child)) {
-        continue;
-      }
-      count++;
-      count += countDescendantsRecursive(child, visited);
-    }
-    return count;
-  }
-
-  private DiagramViewImpact countDiagramViews(IModelElement element) {
-    IDiagramElement[] views = element.getDiagramElements();
-    if (views == null || views.length == 0) {
-      return new DiagramViewImpact(0, 0);
-    }
-    int viewCount = 0;
-    Set<String> diagramIds = new HashSet<>();
-    for (IDiagramElement view : views) {
-      if (view == null) {
-        continue;
-      }
-      viewCount++;
-      IDiagramUIModel diagram = view.getDiagramUIModel();
-      if (diagram != null) {
-        String diagId = sanitizePlain(diagram.getId());
-        if (!diagId.isEmpty()) {
-          diagramIds.add(diagId);
-        }
-      }
-    }
-    return new DiagramViewImpact(diagramIds.size(), viewCount);
-  }
-
-  private ElementDetailsDto buildElementDetails(
-      IProject project, IModelElement element, boolean includeTaggedValues) {
-    String id = sanitizePlain(element.getId());
-    ModelLabelResolver.ResolvedLabel resolved = modelLabelResolver.resolve(element);
-    String name = sanitizePlain(resolved.name());
-    Optional<String> classifierId = sanitizeOptionalPlain(resolved.classifierId());
-    String modelType = sanitizePlain(element.getModelType());
-    IModelElement parent = element.getParent();
-    String parentId = parent != null ? sanitizePlain(parent.getId()) : "";
-    List<String> childIds = extractChildIds(element.toChildArray());
-    List<String> stereotypes = extractStereotypes(element);
-    String documentation = extractElementDocumentation(element);
-
-    Optional<List<TaggedValueDto>> taggedValuesOpt = Optional.empty();
-    boolean taggedValuesTruncated = false;
-    if (includeTaggedValues) {
-      SemanticDetailExtractor.TaggedValuesResult tvResult =
-          semanticDetailExtractor.extractTaggedValues(element);
-      taggedValuesOpt = Optional.of(tvResult.items());
-      taggedValuesTruncated = tvResult.truncated();
-    }
-
-    Optional<OperationDetailsDto> operationOpt =
-        semanticDetailExtractor.extractOperationDetails(element);
-    Optional<AttributeDetailsDto> attributeOpt =
-        semanticDetailExtractor.extractAttributeDetails(element);
-    Optional<MessageDetailsDto> messageOpt = semanticDetailExtractor.extractMessageDetails(element);
-    Optional<CombinedFragmentDetailsDto> combinedFragmentOpt =
-        semanticDetailExtractor.extractCombinedFragmentDetails(element);
-    Optional<BpmnDetailsDto> bpmnOpt = bpmnDetailExtractor.extractDetails(element);
-    Optional<ActivityDetailsDto> activityOpt =
-        activityDetailExtractor.extractDetails(element, project);
-    Optional<StateMachineDetailsDto> stateMachineOpt =
-        stateMachineDetailExtractor.extractDetails(element);
-    Optional<ComponentDetailsDto> componentOpt = componentDetailExtractor.extractDetails(element);
-    Optional<DeploymentDetailsDto> deploymentOpt =
-        deploymentDetailExtractor.extractDetails(element);
-    Optional<RequirementDetailsDto> requirementOpt =
-        requirementDetailExtractor.extractRequirementDetails(element);
-    Optional<TestCaseDetailsDto> testCaseOpt =
-        requirementDetailExtractor.extractTestCaseDetails(element);
-
-    return new ElementDetailsDto(
-        id,
-        name,
-        modelType,
-        parentId,
-        childIds,
-        stereotypes,
-        documentation,
-        Optional.empty(),
-        false,
-        classifierId,
-        Optional.empty(),
-        false,
-        Optional.empty(),
-        false,
-        Optional.empty(),
-        false,
-        taggedValuesOpt,
-        taggedValuesTruncated,
-        operationOpt,
-        attributeOpt,
-        messageOpt,
-        Optional.empty(),
-        combinedFragmentOpt,
-        bpmnOpt,
-        Optional.empty(),
-        activityOpt,
-        stateMachineOpt,
-        componentOpt,
-        deploymentOpt,
-        requirementOpt,
-        testCaseOpt);
-  }
-
-  private NodeDto buildNodeDto(
-      IDiagramUIModel diagram,
-      IDiagramElement shape,
-      IModelElement modelElement,
-      int fallbackX,
-      int fallbackY,
-      int fallbackW,
-      int fallbackH,
-      String expectedParentId) {
-    String id = sanitizePlain(shape.getId());
-    String shapeType = sanitizePlain(shape.getShapeType());
-    String modelElementId = sanitizePlain(modelElement.getId());
-    String modelType = sanitizePlain(modelElement.getModelType());
-    IShapeUIModel shapeUi = shape instanceof IShapeUIModel ? (IShapeUIModel) shape : null;
-    ModelLabelResolver.ResolvedLabel resolved =
-        shapeUi != null
-            ? modelLabelResolver.resolve(modelElement, shapeUi)
-            : modelLabelResolver.resolve(modelElement);
-    String name = sanitizePlain(resolved.name());
-    Optional<String> classifierId = sanitizeOptionalPlain(resolved.classifierId());
-
-    String parentId = "";
-    if (shapeUi != null) {
-      IDiagramElement parent = shapeUi.getParent();
-      if (parent == null) {
-        parent = shapeUi.getGroupParent();
-      }
-      if (parent != null) {
-        parentId = sanitizePlain(parent.getId());
-      } else if (expectedParentId != null) {
-        parentId = expectedParentId;
-      }
-    } else if (expectedParentId != null) {
-      parentId = expectedParentId;
-    }
-
-    int x = shape.getWidth() > 0 ? shape.getX() : fallbackX;
-    int y = shape.getHeight() > 0 ? shape.getY() : fallbackY;
-    int width = shape.getWidth() > 0 ? shape.getWidth() : fallbackW;
-    int height = shape.getHeight() > 0 ? shape.getHeight() : fallbackH;
-    Optional<BpmnNodeSummaryDto> bpmnSummary =
-        bpmnDetailExtractor.extractNodeSummary(modelElement, shapeUi);
-    String diagramType = diagram != null ? diagram.getType() : null;
-    Optional<ActivityNodeSummaryDto> activitySummary =
-        IDiagramTypeConstants.DIAGRAM_TYPE_ACTIVITY_DIAGRAM.equals(diagramType)
-            ? activityDetailExtractor.extractNodeSummary(modelElement, shapeUi)
-            : Optional.empty();
-    Optional<StateMachineNodeSummaryDto> stateMachineSummary =
-        IDiagramTypeConstants.DIAGRAM_TYPE_STATE_DIAGRAM.equals(diagramType)
-            ? stateMachineDetailExtractor.extractNodeSummary(modelElement, shapeUi)
-            : Optional.empty();
-    Optional<ComponentNodeSummaryDto> componentSummary =
-        IDiagramTypeConstants.DIAGRAM_TYPE_COMPONENT_DIAGRAM.equals(diagramType)
-            ? componentDetailExtractor.extractNodeSummary(modelElement, shapeUi)
-            : Optional.empty();
-    Optional<DeploymentNodeSummaryDto> deploymentSummary =
-        IDiagramTypeConstants.DIAGRAM_TYPE_DEPLOYMENT_DIAGRAM.equals(diagramType)
-            ? deploymentDetailExtractor.extractNodeSummary(modelElement, shapeUi)
-            : Optional.empty();
-    Optional<RequirementNodeSummaryDto> requirementSummary =
-        IDiagramTypeConstants.DIAGRAM_TYPE_REQUIREMENT_DIAGRAM.equals(diagramType)
-            ? requirementDetailExtractor.extractRequirementNodeSummary(modelElement, shapeUi)
-            : Optional.empty();
-    Optional<TestCaseNodeSummaryDto> testCaseSummary =
-        IDiagramTypeConstants.DIAGRAM_TYPE_REQUIREMENT_DIAGRAM.equals(diagramType)
-            ? requirementDetailExtractor.extractTestCaseNodeSummary(modelElement)
-            : Optional.empty();
-
-    return new NodeDto(
-        id,
-        modelElementId,
-        name,
-        shapeType,
-        modelType,
-        parentId,
-        extractStereotypes(modelElement),
-        Optional.empty(),
-        Optional.of(new BoundsDto(x, y, width, height)),
-        Optional.empty(),
-        Optional.empty(),
-        classifierId,
-        List.of(),
-        bpmnSummary,
-        activitySummary,
-        stateMachineSummary,
-        componentSummary,
-        deploymentSummary,
-        requirementSummary,
-        testCaseSummary);
-  }
-
-  private NodeDto buildUpdatedNodeDto(
-      IDiagramUIModel diagram,
-      IShapeUIModel shape,
-      int finalX,
-      int finalY,
-      int finalW,
-      int finalH,
-      String expectedParentId) {
-    String id = sanitizePlain(shape.getId());
-    String shapeType = sanitizePlain(shape.getShapeType());
-    IModelElement modelElement = shape.getModelElement();
-    String modelElementId = modelElement != null ? sanitizePlain(modelElement.getId()) : "";
-    String modelType = modelElement != null ? sanitizePlain(modelElement.getModelType()) : "";
-    ModelLabelResolver.ResolvedLabel resolved = modelLabelResolver.resolve(modelElement, shape);
-    String name = sanitizePlain(resolved.name());
-    Optional<String> classifierId = sanitizeOptionalPlain(resolved.classifierId());
-
-    String parentId;
-    IDiagramElement actualParent = shape.getParent();
-    if (actualParent != null) {
-      parentId = sanitizePlain(actualParent.getId());
-    } else if (expectedParentId != null) {
-      parentId = expectedParentId;
-    } else {
-      IDiagramElement groupParent = shape.getGroupParent();
-      parentId = groupParent != null ? sanitizePlain(groupParent.getId()) : "";
-    }
-    Optional<BpmnNodeSummaryDto> bpmnSummary =
-        bpmnDetailExtractor.extractNodeSummary(modelElement, shape);
-    String diagramType = diagram != null ? diagram.getType() : null;
-    Optional<ActivityNodeSummaryDto> activitySummary =
-        IDiagramTypeConstants.DIAGRAM_TYPE_ACTIVITY_DIAGRAM.equals(diagramType)
-            ? activityDetailExtractor.extractNodeSummary(modelElement, shape)
-            : Optional.empty();
-    Optional<StateMachineNodeSummaryDto> stateMachineSummary =
-        IDiagramTypeConstants.DIAGRAM_TYPE_STATE_DIAGRAM.equals(diagramType)
-            ? stateMachineDetailExtractor.extractNodeSummary(modelElement, shape)
-            : Optional.empty();
-    Optional<ComponentNodeSummaryDto> componentSummary =
-        IDiagramTypeConstants.DIAGRAM_TYPE_COMPONENT_DIAGRAM.equals(diagramType)
-            ? componentDetailExtractor.extractNodeSummary(modelElement, shape)
-            : Optional.empty();
-    Optional<DeploymentNodeSummaryDto> deploymentSummary =
-        IDiagramTypeConstants.DIAGRAM_TYPE_DEPLOYMENT_DIAGRAM.equals(diagramType)
-            ? deploymentDetailExtractor.extractNodeSummary(modelElement, shape)
-            : Optional.empty();
-    Optional<RequirementNodeSummaryDto> requirementSummary =
-        IDiagramTypeConstants.DIAGRAM_TYPE_REQUIREMENT_DIAGRAM.equals(diagramType)
-            ? requirementDetailExtractor.extractRequirementNodeSummary(modelElement, shape)
-            : Optional.empty();
-    Optional<TestCaseNodeSummaryDto> testCaseSummary =
-        IDiagramTypeConstants.DIAGRAM_TYPE_REQUIREMENT_DIAGRAM.equals(diagramType)
-            ? requirementDetailExtractor.extractTestCaseNodeSummary(modelElement)
-            : Optional.empty();
-
-    return new NodeDto(
-        id,
-        modelElementId,
-        name,
-        shapeType,
-        modelType,
-        parentId,
-        extractStereotypes(modelElement),
-        Optional.empty(),
-        Optional.of(new BoundsDto(finalX, finalY, finalW, finalH)),
-        Optional.empty(),
-        Optional.empty(),
-        classifierId,
-        List.of(),
-        bpmnSummary,
-        activitySummary,
-        stateMachineSummary,
-        componentSummary,
-        deploymentSummary,
-        requirementSummary,
-        testCaseSummary);
-  }
-
   IModelElement findModelElementById(IProject project, String elementId) {
-    IModelElement direct = project.getModelElementById(elementId);
-    if (direct != null) {
-      return direct;
-    }
-    Iterator<?> iterator = project.allLevelModelElementIterator();
-    if (iterator == null) {
-      return null;
-    }
-    Set<IModelElement> visited = Collections.newSetFromMap(new IdentityHashMap<>());
-    while (iterator.hasNext()) {
-      Object candidate = iterator.next();
-      if (candidate instanceof IModelElement) {
-        IModelElement found = findInSubtree((IModelElement) candidate, elementId, visited);
-        if (found != null) {
-          return found;
-        }
-      }
-    }
-    return null;
-  }
-
-  private IModelElement findInSubtree(
-      IModelElement current, String targetId, Set<IModelElement> visited) {
-    if (current == null || !visited.add(current)) {
-      return null;
-    }
-    if (targetId.equals(sanitizePlain(current.getId()))) {
-      return current;
-    }
-    IModelElement[] children = current.toChildArray();
-    if (children != null) {
-      for (IModelElement child : children) {
-        IModelElement found = findInSubtree(child, targetId, visited);
-        if (found != null) {
-          return found;
-        }
-      }
-    }
-    return null;
-  }
-
-  private boolean isSubdiagramLinked(
-      IModelElement element, IDiagramUIModel diagram, String diagramId) {
-    if (element.indexOfSubDiagram(diagram) >= 0) {
-      return true;
-    }
-    IDiagramUIModel[] existing = element.toSubDiagramArray();
-    if (existing != null) {
-      for (IDiagramUIModel sub : existing) {
-        if (sub != null && diagramId.equals(sanitizePlain(sub.getId()))) {
-          return true;
-        }
-      }
-    }
-    return false;
+    return support.findModelElementById(project, elementId);
   }
 
   IDiagramElement findDiagramElementById(IDiagramUIModel diagram, String targetId) {
-    IDiagramElement direct = diagram.getDiagramElementById(targetId);
-    if (direct != null) {
-      return direct;
-    }
-    IShapeUIModel[] topShapes = diagram.toShapeUIModelArray();
-    if (topShapes != null) {
-      Set<IShapeUIModel> visited = Collections.newSetFromMap(new IdentityHashMap<>());
-      for (IShapeUIModel shape : topShapes) {
-        IShapeUIModel found = findShapeInSubtree(shape, targetId, visited);
-        if (found != null) {
-          return found;
-        }
-      }
-    }
-    return null;
-  }
-
-  private IShapeUIModel findShapeInSubtree(
-      IShapeUIModel current, String targetId, Set<IShapeUIModel> visited) {
-    if (current == null || !visited.add(current)) {
-      return null;
-    }
-    if (targetId.equals(sanitizePlain(current.getId()))) {
-      return current;
-    }
-    IShapeUIModel[] children = current.toChildArray();
-    if (children != null) {
-      for (IShapeUIModel child : children) {
-        IShapeUIModel found = findShapeInSubtree(child, targetId, visited);
-        if (found != null) {
-          return found;
-        }
-      }
-    }
-    return null;
+    return support.findDiagramElementById(diagram, targetId);
   }
 
   boolean wouldCreateReparentCycle(
       IShapeUIModel shape, String shapeId, IShapeUIModel targetParent) {
-    Set<IDiagramElement> visitedAncestors = Collections.newSetFromMap(new IdentityHashMap<>());
-    IDiagramElement cursor = targetParent.getParent();
-    while (cursor != null && visitedAncestors.add(cursor)) {
-      if (cursor == shape || shapeId.equals(sanitizePlain(cursor.getId()))) {
-        return true;
-      }
-      if (cursor instanceof IShapeUIModel) {
-        cursor = ((IShapeUIModel) cursor).getParent();
-      } else {
-        break;
-      }
-    }
-    String targetParentId = sanitizePlain(targetParent.getId());
-    Set<IShapeUIModel> visitedDescendants = Collections.newSetFromMap(new IdentityHashMap<>());
-    return isDescendantShape(shape, targetParent, targetParentId, visitedDescendants);
-  }
-
-  private boolean isDescendantShape(
-      IShapeUIModel current, IShapeUIModel target, String targetId, Set<IShapeUIModel> visited) {
-    if (current == null || !visited.add(current)) {
-      return false;
-    }
-    IShapeUIModel[] children = current.toChildArray();
-    if (children == null) {
-      return false;
-    }
-    for (IShapeUIModel child : children) {
-      if (child == null) {
-        continue;
-      }
-      if (child == target
-          || (!targetId.isEmpty() && targetId.equals(sanitizePlain(child.getId())))) {
-        return true;
-      }
-      if (isDescendantShape(child, target, targetId, visited)) {
-        return true;
-      }
-    }
-    return false;
+    return support.wouldCreateReparentCycle(shape, shapeId, targetParent);
   }
 
   private static LayoutOption$Orientation mapLayoutOrientation(String orientation) {
@@ -3331,123 +2133,24 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     }
   }
 
-  private List<String> extractChildIds(IModelElement[] children) {
-    if (children == null || children.length == 0) {
-      return List.of();
-    }
-    List<String> ids = new ArrayList<>(children.length);
-    for (IModelElement child : children) {
-      if (child == null) {
-        continue;
-      }
-      String childId = sanitizePlain(child.getId());
-      if (!childId.isEmpty()) {
-        ids.add(childId);
-      }
-    }
-    return List.copyOf(ids);
-  }
-
-  private List<String> extractStereotypes(IModelElement element) {
-    if (element == null) {
-      return List.of();
-    }
-    IStereotype[] stereotypes = element.toStereotypeModelArray();
-    if (stereotypes == null || stereotypes.length == 0) {
-      return List.of();
-    }
-    List<String> names = new ArrayList<>(stereotypes.length);
-    for (IStereotype stereotype : stereotypes) {
-      if (stereotype == null) {
-        continue;
-      }
-      String name = sanitizePlain(stereotype.getName());
-      if (!name.isEmpty()) {
-        names.add(name);
-      }
-    }
-    return List.copyOf(names);
-  }
-
-  private String extractElementDocumentation(IModelElement element) {
-    String raw = element.getDocumentation();
-    if (raw == null || raw.isBlank()) {
-      raw = element.getHTMLDocumentation();
-    }
-    return textSanitizer.sanitize(raw, true);
-  }
-
   String sanitizePlain(String input) {
-    return textSanitizer.sanitize(input, false);
-  }
-
-  private Optional<String> sanitizeOptionalPlain(String input) {
-    if (input == null) {
-      return Optional.empty();
-    }
-    String sanitized = sanitizePlain(input);
-    return sanitized.isEmpty() ? Optional.empty() : Optional.of(sanitized);
-  }
-
-  private static void requireValidId(String id, String fieldName) {
-    if (!IdValidator.isValid(id)) {
-      throw new VpValidationException("Invalid " + fieldName);
-    }
-  }
-
-  private static String normalizeOptionalId(String id, String fieldName) {
-    if (id == null || id.isBlank()) {
-      return null;
-    }
-    if (!IdValidator.isValid(id)) {
-      throw new VpValidationException("Invalid " + fieldName);
-    }
-    return id;
+    return support.sanitizePlain(input);
   }
 
   static void validateOptionalName(String name) {
-    if (name == null) {
-      return;
-    }
-    if (name.isBlank()) {
-      throw new VpValidationException("name must not be blank");
-    }
-    if (name.length() > MAX_NAME_LENGTH) {
-      throw new VpValidationException("name must not exceed " + MAX_NAME_LENGTH + " characters");
-    }
+    VpWriteSupport.validateOptionalName(name);
   }
 
   static void validateOptionalDocumentation(String documentation) {
-    if (documentation != null && documentation.length() > MAX_DOCUMENTATION_LENGTH) {
-      throw new VpValidationException(
-          "documentation must not exceed " + MAX_DOCUMENTATION_LENGTH + " characters");
-    }
+    VpWriteSupport.validateOptionalDocumentation(documentation);
   }
 
   static void validateNonBlankList(List<String> values, String fieldName) {
-    if (values == null) {
-      return;
-    }
-    for (String value : values) {
-      if (value == null || value.isBlank()) {
-        throw new VpValidationException(fieldName + " must not contain blank values");
-      }
-    }
+    VpWriteSupport.validateNonBlankList(values, fieldName);
   }
 
   static void validateTaggedValues(Map<String, String> taggedValues) {
-    if (taggedValues == null) {
-      return;
-    }
-    for (Map.Entry<String, String> entry : taggedValues.entrySet()) {
-      if (entry.getKey() == null || entry.getKey().isBlank()) {
-        throw new VpValidationException("setTaggedValues keys must not be blank");
-      }
-      if (entry.getValue() == null) {
-        throw new VpValidationException(
-            "setTaggedValues value for key '" + entry.getKey() + "' must not be null");
-      }
-    }
+    VpWriteSupport.validateTaggedValues(taggedValues);
   }
 
   static void validateAttributeSpec(AttributeSpec spec) {
@@ -3462,7 +2165,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
       throw new VpValidationException("attribute.type and attribute.typeId are mutually exclusive");
     }
     if (spec.getTypeId() != null) {
-      requireValidId(spec.getTypeId(), "attribute.typeId");
+      VpWriteSupport.requireValidId(spec.getTypeId(), "attribute.typeId");
     }
   }
 
@@ -3479,7 +2182,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
           "operation.returnType and operation.returnTypeId are mutually exclusive");
     }
     if (spec.getReturnTypeId() != null) {
-      requireValidId(spec.getReturnTypeId(), "operation.returnTypeId");
+      VpWriteSupport.requireValidId(spec.getReturnTypeId(), "operation.returnTypeId");
     }
     if (spec.hasParameters()) {
       for (ParameterSpec param : spec.getParameters()) {
@@ -3495,7 +2198,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
               "operation.parameters[].type and typeId are mutually exclusive");
         }
         if (param.getTypeId() != null) {
-          requireValidId(param.getTypeId(), "operation.parameters[].typeId");
+          VpWriteSupport.requireValidId(param.getTypeId(), "operation.parameters[].typeId");
         }
         if (param.getDirection() != null
             && !ParameterSpec.isSupportedDirection(param.getDirection())) {
@@ -3516,7 +2219,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
       }
       return;
     }
-    requireValidId(baseClassifierId, "baseClassifierId");
+    VpWriteSupport.requireValidId(baseClassifierId, "baseClassifierId");
   }
 
   static void validateBpmnSpecEnums(BpmnElementSpec spec) {
@@ -3815,7 +2518,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
           throw new VpValidationException("bpmn.attachedToId must not be empty on create");
         }
       } else {
-        requireValidId(spec.getAttachedToId(), "bpmn.attachedToId");
+        VpWriteSupport.requireValidId(spec.getAttachedToId(), "bpmn.attachedToId");
       }
     }
     String effectiveTrigger =
@@ -3951,7 +2654,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
   private static void applyBpmnSpec(
       IModelElement element,
       BpmnElementSpec spec,
-      ModelElementFactory factory,
+      VpModelElementFactory factory,
       IModelElement resolvedAttachedHost) {
     if (element instanceof IBPTask) {
       applyBpmnTaskSpec((IBPTask) element, spec, factory);
@@ -4010,7 +2713,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
   }
 
   private static void applyBpmnMessageFlowSpec(
-      IBPMessageFlow flow, BpmnElementSpec spec, ModelElementFactory factory) {
+      IBPMessageFlow flow, BpmnElementSpec spec, VpModelElementFactory factory) {
     String messageName = spec.getMessageName();
     if (messageName == null) {
       return;
@@ -4034,7 +2737,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
   }
 
   private static void applyBpmnStartEventSpec(
-      IBPStartEvent event, BpmnElementSpec spec, ModelElementFactory factory) {
+      IBPStartEvent event, BpmnElementSpec spec, VpModelElementFactory factory) {
     if (spec.getEventTrigger() != null) {
       IModelElement oldTrigger = event.getTrigger();
       event.setTrigger(null);
@@ -4054,7 +2757,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
   private static void applyBpmnIntermediateEventSpec(
       IBPIntermediateEvent event,
       BpmnElementSpec spec,
-      ModelElementFactory factory,
+      VpModelElementFactory factory,
       IModelElement resolvedAttachedHost) {
     if (spec.getAttachedToId() != null) {
       if (spec.getAttachedToId().isEmpty()) {
@@ -4090,7 +2793,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
   }
 
   private static void applyBpmnEndEventSpec(
-      IBPEndEvent event, BpmnElementSpec spec, ModelElementFactory factory) {
+      IBPEndEvent event, BpmnElementSpec spec, VpModelElementFactory factory) {
     if (spec.getEventTrigger() != null) {
       IModelElement oldResult = event.getResult();
       event.setResult(null);
@@ -4105,7 +2808,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
   }
 
   private static void applyBpmnGatewaySpec(
-      IBPGateway gateway, BpmnElementSpec spec, ModelElementFactory factory) {
+      IBPGateway gateway, BpmnElementSpec spec, VpModelElementFactory factory) {
     if (spec.getGatewayType() != null) {
       IModelElement oldGatewayType = gateway.getGatewayType();
       gateway.setGatewayType(null);
@@ -4163,7 +2866,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
   }
 
   private static IModelElement instantiateEventTrigger(
-      ModelElementFactory factory, String eventTrigger) {
+      VpModelElementFactory factory, String eventTrigger) {
     switch (eventTrigger) {
       case "none":
         return null;
@@ -4195,7 +2898,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
   }
 
   private static IModelElement instantiateEventResult(
-      ModelElementFactory factory, String eventTrigger) {
+      VpModelElementFactory factory, String eventTrigger) {
     switch (eventTrigger) {
       case "none":
         return null;
@@ -4329,7 +3032,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
   }
 
   private static IModelElement instantiateGatewayType(
-      ModelElementFactory factory, String gatewayType) {
+      VpModelElementFactory factory, String gatewayType) {
     switch (gatewayType) {
       case "none":
         return null;
@@ -4364,7 +3067,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
   }
 
   private static void applyBpmnTaskSpec(
-      IBPTask task, BpmnElementSpec spec, ModelElementFactory factory) {
+      IBPTask task, BpmnElementSpec spec, VpModelElementFactory factory) {
     if (spec.getTaskType() != null) {
       IModelElement oldTaskType = task.getTaskType();
       task.setTaskType(null);
@@ -4385,7 +3088,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
   }
 
   private static void applyBpmnSubProcessSpec(
-      IBPSubProcess subProcess, BpmnElementSpec spec, ModelElementFactory factory) {
+      IBPSubProcess subProcess, BpmnElementSpec spec, VpModelElementFactory factory) {
     if (spec.getSubProcessType() != null) {
       IModelElement oldSpType = subProcess.getSubProcessType();
       subProcess.setSubProcessType(null);
@@ -4434,7 +3137,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
       IModelElement oldLoop,
       Consumer<IModelElement> loopSetter,
       String loopType,
-      ModelElementFactory factory) {
+      VpModelElementFactory factory) {
     loopSetter.accept(null);
     if (oldLoop != null) {
       if (oldLoop instanceof IBPLoopMultiInstance) {
@@ -4473,7 +3176,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
   }
 
   private static IModelElement instantiateBpmnTaskType(
-      ModelElementFactory factory, String taskType) {
+      VpModelElementFactory factory, String taskType) {
     switch (taskType) {
       case "none":
         return null;
@@ -4497,7 +3200,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
   }
 
   private static IModelElement instantiateBpmnSubProcessType(
-      ModelElementFactory factory, String subProcessType) {
+      VpModelElementFactory factory, String subProcessType) {
     switch (subProcessType) {
       case "none":
         return null;
@@ -4535,7 +3238,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
         if (spec.getRepresentsId().isEmpty()) {
           throw new VpValidationException("activity.representsId must not be empty on create");
         }
-        requireValidId(spec.getRepresentsId(), "activity.representsId");
+        VpWriteSupport.requireValidId(spec.getRepresentsId(), "activity.representsId");
       }
       return;
     }
@@ -4571,7 +3274,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
             throw new VpValidationException("activity.representsId must not be empty");
           }
         } else {
-          requireValidId(spec.getRepresentsId(), "activity.representsId");
+          VpWriteSupport.requireValidId(spec.getRepresentsId(), "activity.representsId");
         }
       }
       return;
@@ -4838,7 +3541,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
       throw new VpValidationException("component.type and component.typeId are mutually exclusive");
     }
     if (spec.getTypeId() != null && !spec.getTypeId().isEmpty()) {
-      requireValidId(spec.getTypeId(), "component.typeId");
+      VpWriteSupport.requireValidId(spec.getTypeId(), "component.typeId");
     }
   }
 
@@ -5094,7 +3797,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
       IModelElement element,
       ActivityElementSpec spec,
       IModelElement resolvedRepresents,
-      ModelElementFactory factory) {
+      VpModelElementFactory factory) {
     if (element instanceof IActivityPartition && spec.getRepresentsId() != null) {
       IActivityPartition partition = (IActivityPartition) element;
       partition.setRepresents(spec.getRepresentsId().isEmpty() ? null : resolvedRepresents);
@@ -5105,7 +3808,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
   }
 
   static void applyActivityFlowGuard(
-      IModelElement flow, String guardValue, ModelElementFactory factory) {
+      IModelElement flow, String guardValue, VpModelElementFactory factory) {
     if (guardValue == null) {
       return;
     }
@@ -5133,7 +3836,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
   }
 
   static void applyStateMachineSpec(
-      IModelElement element, StateMachineElementSpec spec, ModelElementFactory factory) {
+      IModelElement element, StateMachineElementSpec spec, VpModelElementFactory factory) {
     if (element instanceof IState2) {
       applyStateMachineStateSpec((IState2) element, spec, factory);
     } else if (element instanceof ITransition2) {
@@ -5142,7 +3845,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
   }
 
   static void applyStateMachineStateSpec(
-      IState2 state, StateMachineElementSpec spec, ModelElementFactory factory) {
+      IState2 state, StateMachineElementSpec spec, VpModelElementFactory factory) {
     if (spec.getEntry() != null) {
       replaceStateActivity(state::getEntry, state::setEntry, spec.getEntry(), factory);
     }
@@ -5159,7 +3862,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
       Supplier<IActivity> getter,
       Consumer<IActivity> setter,
       String value,
-      ModelElementFactory factory) {
+      VpModelElementFactory factory) {
     IActivity old = getter.get();
     if (old != null) {
       setter.accept(null);
@@ -5173,7 +3876,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
   }
 
   static void applyStateMachineTransitionSpec(
-      ITransition2 transition, StateMachineElementSpec spec, ModelElementFactory factory) {
+      ITransition2 transition, StateMachineElementSpec spec, VpModelElementFactory factory) {
     if (spec.getTrigger() != null) {
       clearTransitionTriggers(transition);
       if (!spec.getTrigger().isEmpty()) {
@@ -5472,7 +4175,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
   }
 
   static void applyTestCaseSpec(
-      ITestCase testCase, TestCaseElementSpec spec, ModelElementFactory factory) {
+      ITestCase testCase, TestCaseElementSpec spec, VpModelElementFactory factory) {
     if (testCase == null || spec == null) {
       return;
     }
@@ -5521,7 +4224,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
   }
 
   private static ITestCaseStep buildTestCaseStepTree(
-      TestCaseStepSpec spec, ModelElementFactory factory) {
+      TestCaseStepSpec spec, VpModelElementFactory factory) {
     ITestCaseStep step = factory.createTestCaseStep();
     if (spec.getName() != null) {
       step.setName(spec.getName());
@@ -5647,7 +4350,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
       OperationSpec spec,
       IModelElement resolvedReturnType,
       List<IModelElement> resolvedParamTypes,
-      ModelElementFactory factory) {
+      VpModelElementFactory factory) {
     if (spec.getVisibility() != null) {
       op.setVisibility(mapOperationVisibility(spec.getVisibility()));
     }
@@ -5725,7 +4428,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
       String messageKind,
       IOperation operation,
       String guard,
-      ModelElementFactory factory) {
+      VpModelElementFactory factory) {
     switch (messageKind) {
       case "synch":
         {
@@ -5918,1068 +4621,5 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     }
   }
 
-  private static ModelElementFactory wrapVpFactory(IModelElementFactory delegate) {
-    if (delegate == null) {
-      return null;
-    }
-    return new ModelElementFactory() {
-      @Override
-      public IPackage createPackage() {
-        return delegate.createPackage();
-      }
-
-      @Override
-      public IClass createClass() {
-        return delegate.createClass();
-      }
-
-      @Override
-      public IInterface createInterface() {
-        return delegate.createInterface();
-      }
-
-      @Override
-      public IActor createActor() {
-        return delegate.createActor();
-      }
-
-      @Override
-      public IUseCase createUseCase() {
-        return delegate.createUseCase();
-      }
-
-      @Override
-      public IComponent createComponent() {
-        return delegate.createComponent();
-      }
-
-      @Override
-      public IAttribute createAttribute() {
-        return delegate.createAttribute();
-      }
-
-      @Override
-      public IOperation createOperation() {
-        return delegate.createOperation();
-      }
-
-      @Override
-      public IInteractionLifeLine createInteractionLifeLine() {
-        return delegate.createInteractionLifeLine();
-      }
-
-      @Override
-      public INOTE createNOTE() {
-        return delegate.createNOTE();
-      }
-
-      @Override
-      public IAssociation createAssociation() {
-        return delegate.createAssociation();
-      }
-
-      @Override
-      public IDependency createDependency() {
-        return delegate.createDependency();
-      }
-
-      @Override
-      public IGeneralization createGeneralization() {
-        return delegate.createGeneralization();
-      }
-
-      @Override
-      public IRealization createRealization() {
-        return delegate.createRealization();
-      }
-
-      @Override
-      public IUsage createUsage() {
-        return delegate.createUsage();
-      }
-
-      @Override
-      public IMessage createMessage() {
-        return delegate.createMessage();
-      }
-
-      @Override
-      public ITaggedValueContainer createTaggedValueContainer() {
-        return delegate.createTaggedValueContainer();
-      }
-
-      @Override
-      public IParameter createParameter() {
-        return delegate.createParameter();
-      }
-
-      @Override
-      public ICombinedFragment createCombinedFragment() {
-        return delegate.createCombinedFragment();
-      }
-
-      @Override
-      public IInteractionOperand createInteractionOperand() {
-        return delegate.createInteractionOperand();
-      }
-
-      @Override
-      public IInteractionConstraint createInteractionConstraint() {
-        return delegate.createInteractionConstraint();
-      }
-
-      @Override
-      public IActionTypeCall createActionTypeCall() {
-        return delegate.createActionTypeCall();
-      }
-
-      @Override
-      public IActionTypeReturn createActionTypeReturn() {
-        return delegate.createActionTypeReturn();
-      }
-
-      @Override
-      public IActionTypeCreate createActionTypeCreate() {
-        return delegate.createActionTypeCreate();
-      }
-
-      @Override
-      public IActionTypeDestroy createActionTypeDestroy() {
-        return delegate.createActionTypeDestroy();
-      }
-
-      @Override
-      public IActionTypeSend createActionTypeSend() {
-        return delegate.createActionTypeSend();
-      }
-
-      @Override
-      public IBPPool createBPPool() {
-        return delegate.createBPPool();
-      }
-
-      @Override
-      public IBPLane createBPLane() {
-        return delegate.createBPLane();
-      }
-
-      @Override
-      public IBPTask createBPTask() {
-        return delegate.createBPTask();
-      }
-
-      @Override
-      public IBPSubProcess createBPSubProcess() {
-        return delegate.createBPSubProcess();
-      }
-
-      @Override
-      public IBPServiceTask createBPServiceTask() {
-        return delegate.createBPServiceTask();
-      }
-
-      @Override
-      public IBPUserTask createBPUserTask() {
-        return delegate.createBPUserTask();
-      }
-
-      @Override
-      public IBPScriptTask createBPScriptTask() {
-        return delegate.createBPScriptTask();
-      }
-
-      @Override
-      public IBPManualTask createBPManualTask() {
-        return delegate.createBPManualTask();
-      }
-
-      @Override
-      public IBPSendTask createBPSendTask() {
-        return delegate.createBPSendTask();
-      }
-
-      @Override
-      public IBPReceiveTask createBPReceiveTask() {
-        return delegate.createBPReceiveTask();
-      }
-
-      @Override
-      public IBPBusinessRuleTask createBPBusinessRuleTask() {
-        return delegate.createBPBusinessRuleTask();
-      }
-
-      @Override
-      public IBPLoopStandard createBPLoopStandard() {
-        return delegate.createBPLoopStandard();
-      }
-
-      @Override
-      public IBPLoopMultiInstance createBPLoopMultiInstance() {
-        return delegate.createBPLoopMultiInstance();
-      }
-
-      @Override
-      public IBPMIOrderingParallel createBPMIOrderingParallel() {
-        return delegate.createBPMIOrderingParallel();
-      }
-
-      @Override
-      public IBPMIOrderingSequential createBPMIOrderingSequential() {
-        return delegate.createBPMIOrderingSequential();
-      }
-
-      @Override
-      public IBPEmbeddedSubProcess createBPEmbeddedSubProcess() {
-        return delegate.createBPEmbeddedSubProcess();
-      }
-
-      @Override
-      public IBPIndependentSubProcess createBPIndependentSubProcess() {
-        return delegate.createBPIndependentSubProcess();
-      }
-
-      @Override
-      public IBPReferenceSubProcess createBPReferenceSubProcess() {
-        return delegate.createBPReferenceSubProcess();
-      }
-
-      @Override
-      public IBPAdHocSubProcess createBPAdHocSubProcess() {
-        return delegate.createBPAdHocSubProcess();
-      }
-
-      @Override
-      public IBPStartEvent createBPStartEvent() {
-        return delegate.createBPStartEvent();
-      }
-
-      @Override
-      public IBPIntermediateEvent createBPIntermediateEvent() {
-        return delegate.createBPIntermediateEvent();
-      }
-
-      @Override
-      public IBPEndEvent createBPEndEvent() {
-        return delegate.createBPEndEvent();
-      }
-
-      @Override
-      public IBPGateway createBPGateway() {
-        return delegate.createBPGateway();
-      }
-
-      @Override
-      public IBPMessageTrigger createBPMessageTrigger() {
-        return delegate.createBPMessageTrigger();
-      }
-
-      @Override
-      public IBPTimerTrigger createBPTimerTrigger() {
-        return delegate.createBPTimerTrigger();
-      }
-
-      @Override
-      public IBPErrorTrigger createBPErrorTrigger() {
-        return delegate.createBPErrorTrigger();
-      }
-
-      @Override
-      public IBPEscalationTrigger createBPEscalationTrigger() {
-        return delegate.createBPEscalationTrigger();
-      }
-
-      @Override
-      public IBPCancelTrigger createBPCancelTrigger() {
-        return delegate.createBPCancelTrigger();
-      }
-
-      @Override
-      public IBPCompensationTrigger createBPCompensationTrigger() {
-        return delegate.createBPCompensationTrigger();
-      }
-
-      @Override
-      public IBPRuleTrigger createBPRuleTrigger() {
-        return delegate.createBPRuleTrigger();
-      }
-
-      @Override
-      public IBPLinkTrigger createBPLinkTrigger() {
-        return delegate.createBPLinkTrigger();
-      }
-
-      @Override
-      public IBPSignalTrigger createBPSignalTrigger() {
-        return delegate.createBPSignalTrigger();
-      }
-
-      @Override
-      public IBPMultipleTrigger createBPMultipleTrigger() {
-        return delegate.createBPMultipleTrigger();
-      }
-
-      @Override
-      public IBPParallelMultipleTrigger createBPParallelMultipleTrigger() {
-        return delegate.createBPParallelMultipleTrigger();
-      }
-
-      @Override
-      public IBPMessageResult createBPMessageResult() {
-        return delegate.createBPMessageResult();
-      }
-
-      @Override
-      public IBPErrorResult createBPErrorResult() {
-        return delegate.createBPErrorResult();
-      }
-
-      @Override
-      public IBPEscalationResult createBPEscalationResult() {
-        return delegate.createBPEscalationResult();
-      }
-
-      @Override
-      public IBPCancelResult createBPCancelResult() {
-        return delegate.createBPCancelResult();
-      }
-
-      @Override
-      public IBPCompensationResult createBPCompensationResult() {
-        return delegate.createBPCompensationResult();
-      }
-
-      @Override
-      public IBPLinkResult createBPLinkResult() {
-        return delegate.createBPLinkResult();
-      }
-
-      @Override
-      public IBPSignalResult createBPSignalResult() {
-        return delegate.createBPSignalResult();
-      }
-
-      @Override
-      public IBPMultipleResult createBPMultipleResult() {
-        return delegate.createBPMultipleResult();
-      }
-
-      @Override
-      public IBPTerminateResult createBPTerminateResult() {
-        return delegate.createBPTerminateResult();
-      }
-
-      @Override
-      public IBPGatewayDataBasedXOR createBPGatewayDataBasedXOR() {
-        return delegate.createBPGatewayDataBasedXOR();
-      }
-
-      @Override
-      public IBPGatewayAND createBPGatewayAND() {
-        return delegate.createBPGatewayAND();
-      }
-
-      @Override
-      public IBPGatewayOR createBPGatewayOR() {
-        return delegate.createBPGatewayOR();
-      }
-
-      @Override
-      public IBPGatewayEventBasedXOR createBPGatewayEventBasedXOR() {
-        return delegate.createBPGatewayEventBasedXOR();
-      }
-
-      @Override
-      public IBPGatewayComplex createBPGatewayComplex() {
-        return delegate.createBPGatewayComplex();
-      }
-
-      @Override
-      public IBPSequenceFlow createBPSequenceFlow() {
-        return delegate.createBPSequenceFlow();
-      }
-
-      @Override
-      public IBPMessageFlow createBPMessageFlow() {
-        return delegate.createBPMessageFlow();
-      }
-
-      @Override
-      public IBPMessage createBPMessage() {
-        return delegate.createBPMessage();
-      }
-
-      @Override
-      public IActivityAction createActivityAction() {
-        return delegate.createActivityAction();
-      }
-
-      @Override
-      public IInitialNode createInitialNode() {
-        return delegate.createInitialNode();
-      }
-
-      @Override
-      public IActivityFinalNode createActivityFinalNode() {
-        return delegate.createActivityFinalNode();
-      }
-
-      @Override
-      public IFlowFinalNode createFlowFinalNode() {
-        return delegate.createFlowFinalNode();
-      }
-
-      @Override
-      public IDecisionNode createDecisionNode() {
-        return delegate.createDecisionNode();
-      }
-
-      @Override
-      public IMergeNode createMergeNode() {
-        return delegate.createMergeNode();
-      }
-
-      @Override
-      public IForkNode createForkNode() {
-        return delegate.createForkNode();
-      }
-
-      @Override
-      public IJoinNode createJoinNode() {
-        return delegate.createJoinNode();
-      }
-
-      @Override
-      public IActivityPartition createActivityPartition() {
-        return delegate.createActivityPartition();
-      }
-
-      @Override
-      public IObjectNode createObjectNode() {
-        return delegate.createObjectNode();
-      }
-
-      @Override
-      public IControlFlow createControlFlow() {
-        return delegate.createControlFlow();
-      }
-
-      @Override
-      public IObjectFlow createObjectFlow() {
-        return delegate.createObjectFlow();
-      }
-
-      @Override
-      public IActivityObjectFlow createActivityObjectFlow() {
-        return delegate.createActivityObjectFlow();
-      }
-
-      @Override
-      public IGuard createGuard() {
-        return delegate.createGuard();
-      }
-
-      @Override
-      public IState2 createState2() {
-        return delegate.createState2();
-      }
-
-      @Override
-      public IRegion createRegion() {
-        return delegate.createRegion();
-      }
-
-      @Override
-      public IInitialPseudoState createInitialPseudoState() {
-        return delegate.createInitialPseudoState();
-      }
-
-      @Override
-      public IFinalState2 createFinalState2() {
-        return delegate.createFinalState2();
-      }
-
-      @Override
-      public IChoice createChoice() {
-        return delegate.createChoice();
-      }
-
-      @Override
-      public IJunction createJunction() {
-        return delegate.createJunction();
-      }
-
-      @Override
-      public IShallowHistory createShallowHistory() {
-        return delegate.createShallowHistory();
-      }
-
-      @Override
-      public IDeepHistory createDeepHistory() {
-        return delegate.createDeepHistory();
-      }
-
-      @Override
-      public ITerminate createTerminate() {
-        return delegate.createTerminate();
-      }
-
-      @Override
-      public IFork createFork() {
-        return delegate.createFork();
-      }
-
-      @Override
-      public IJoin createJoin() {
-        return delegate.createJoin();
-      }
-
-      @Override
-      public ITransition2 createTransition2() {
-        return delegate.createTransition2();
-      }
-
-      @Override
-      public ITrigger createTrigger() {
-        return delegate.createTrigger();
-      }
-
-      @Override
-      public IConstraintElement createConstraintElement() {
-        return delegate.createConstraintElement();
-      }
-
-      @Override
-      public ICompositeValueSpecification createCompositeValueSpecification() {
-        return delegate.createCompositeValueSpecification();
-      }
-
-      @Override
-      public IActivity createActivity() {
-        return delegate.createActivity();
-      }
-
-      @Override
-      public IPort createPort() {
-        return delegate.createPort();
-      }
-
-      @Override
-      public INode createNode() {
-        return delegate.createNode();
-      }
-
-      @Override
-      public IArtifact createArtifact() {
-        return delegate.createArtifact();
-      }
-
-      @Override
-      public IDeploymentSpecification createDeploymentSpecification() {
-        return delegate.createDeploymentSpecification();
-      }
-
-      @Override
-      public IConnector createConnector() {
-        return delegate.createConnector();
-      }
-
-      @Override
-      public IDeployment createDeployment() {
-        return delegate.createDeployment();
-      }
-
-      @Override
-      public IRequirement createRequirement() {
-        return delegate.createRequirement();
-      }
-
-      @Override
-      public ITestCase createTestCase() {
-        return delegate.createTestCase();
-      }
-
-      @Override
-      public ITestCaseStep createTestCaseStep() {
-        return delegate.createTestCaseStep();
-      }
-
-      @Override
-      public IRequirementDerive createRequirementDerive() {
-        return delegate.createRequirementDerive();
-      }
-
-      @Override
-      public IRQTrace createRQTrace() {
-        return delegate.createRQTrace();
-      }
-
-      @Override
-      public IRQRefine createRQRefine() {
-        return delegate.createRQRefine();
-      }
-
-      @Override
-      public ISatisfy createSatisfy() {
-        return delegate.createSatisfy();
-      }
-
-      @Override
-      public IVerify createVerify() {
-        return delegate.createVerify();
-      }
-
-      @Override
-      public ISysMLCopy createSysMLCopy() {
-        return delegate.createSysMLCopy();
-      }
-    };
-  }
-
-  interface ModelElementFactory {
-    IPackage createPackage();
-
-    IClass createClass();
-
-    IInterface createInterface();
-
-    IActor createActor();
-
-    IUseCase createUseCase();
-
-    IComponent createComponent();
-
-    IAttribute createAttribute();
-
-    IOperation createOperation();
-
-    IInteractionLifeLine createInteractionLifeLine();
-
-    INOTE createNOTE();
-
-    IAssociation createAssociation();
-
-    IDependency createDependency();
-
-    IGeneralization createGeneralization();
-
-    IRealization createRealization();
-
-    IUsage createUsage();
-
-    IMessage createMessage();
-
-    ITaggedValueContainer createTaggedValueContainer();
-
-    IParameter createParameter();
-
-    ICombinedFragment createCombinedFragment();
-
-    IInteractionOperand createInteractionOperand();
-
-    IInteractionConstraint createInteractionConstraint();
-
-    IActionTypeCall createActionTypeCall();
-
-    IActionTypeReturn createActionTypeReturn();
-
-    IActionTypeCreate createActionTypeCreate();
-
-    IActionTypeDestroy createActionTypeDestroy();
-
-    IActionTypeSend createActionTypeSend();
-
-    default IBPPool createBPPool() {
-      throw new UnsupportedOperationException("createBPPool");
-    }
-
-    default IBPLane createBPLane() {
-      throw new UnsupportedOperationException("createBPLane");
-    }
-
-    default IBPTask createBPTask() {
-      throw new UnsupportedOperationException("createBPTask");
-    }
-
-    default IBPSubProcess createBPSubProcess() {
-      throw new UnsupportedOperationException("createBPSubProcess");
-    }
-
-    default IBPServiceTask createBPServiceTask() {
-      throw new UnsupportedOperationException("createBPServiceTask");
-    }
-
-    default IBPUserTask createBPUserTask() {
-      throw new UnsupportedOperationException("createBPUserTask");
-    }
-
-    default IBPScriptTask createBPScriptTask() {
-      throw new UnsupportedOperationException("createBPScriptTask");
-    }
-
-    default IBPManualTask createBPManualTask() {
-      throw new UnsupportedOperationException("createBPManualTask");
-    }
-
-    default IBPSendTask createBPSendTask() {
-      throw new UnsupportedOperationException("createBPSendTask");
-    }
-
-    default IBPReceiveTask createBPReceiveTask() {
-      throw new UnsupportedOperationException("createBPReceiveTask");
-    }
-
-    default IBPBusinessRuleTask createBPBusinessRuleTask() {
-      throw new UnsupportedOperationException("createBPBusinessRuleTask");
-    }
-
-    default IBPLoopStandard createBPLoopStandard() {
-      throw new UnsupportedOperationException("createBPLoopStandard");
-    }
-
-    default IBPLoopMultiInstance createBPLoopMultiInstance() {
-      throw new UnsupportedOperationException("createBPLoopMultiInstance");
-    }
-
-    default IBPMIOrderingParallel createBPMIOrderingParallel() {
-      throw new UnsupportedOperationException("createBPMIOrderingParallel");
-    }
-
-    default IBPMIOrderingSequential createBPMIOrderingSequential() {
-      throw new UnsupportedOperationException("createBPMIOrderingSequential");
-    }
-
-    default IBPEmbeddedSubProcess createBPEmbeddedSubProcess() {
-      throw new UnsupportedOperationException("createBPEmbeddedSubProcess");
-    }
-
-    default IBPIndependentSubProcess createBPIndependentSubProcess() {
-      throw new UnsupportedOperationException("createBPIndependentSubProcess");
-    }
-
-    default IBPReferenceSubProcess createBPReferenceSubProcess() {
-      throw new UnsupportedOperationException("createBPReferenceSubProcess");
-    }
-
-    default IBPAdHocSubProcess createBPAdHocSubProcess() {
-      throw new UnsupportedOperationException("createBPAdHocSubProcess");
-    }
-
-    default IBPStartEvent createBPStartEvent() {
-      throw new UnsupportedOperationException("createBPStartEvent");
-    }
-
-    default IBPIntermediateEvent createBPIntermediateEvent() {
-      throw new UnsupportedOperationException("createBPIntermediateEvent");
-    }
-
-    default IBPEndEvent createBPEndEvent() {
-      throw new UnsupportedOperationException("createBPEndEvent");
-    }
-
-    default IBPGateway createBPGateway() {
-      throw new UnsupportedOperationException("createBPGateway");
-    }
-
-    default IBPMessageTrigger createBPMessageTrigger() {
-      throw new UnsupportedOperationException("createBPMessageTrigger");
-    }
-
-    default IBPTimerTrigger createBPTimerTrigger() {
-      throw new UnsupportedOperationException("createBPTimerTrigger");
-    }
-
-    default IBPErrorTrigger createBPErrorTrigger() {
-      throw new UnsupportedOperationException("createBPErrorTrigger");
-    }
-
-    default IBPEscalationTrigger createBPEscalationTrigger() {
-      throw new UnsupportedOperationException("createBPEscalationTrigger");
-    }
-
-    default IBPCancelTrigger createBPCancelTrigger() {
-      throw new UnsupportedOperationException("createBPCancelTrigger");
-    }
-
-    default IBPCompensationTrigger createBPCompensationTrigger() {
-      throw new UnsupportedOperationException("createBPCompensationTrigger");
-    }
-
-    default IBPRuleTrigger createBPRuleTrigger() {
-      throw new UnsupportedOperationException("createBPRuleTrigger");
-    }
-
-    default IBPLinkTrigger createBPLinkTrigger() {
-      throw new UnsupportedOperationException("createBPLinkTrigger");
-    }
-
-    default IBPSignalTrigger createBPSignalTrigger() {
-      throw new UnsupportedOperationException("createBPSignalTrigger");
-    }
-
-    default IBPMultipleTrigger createBPMultipleTrigger() {
-      throw new UnsupportedOperationException("createBPMultipleTrigger");
-    }
-
-    default IBPParallelMultipleTrigger createBPParallelMultipleTrigger() {
-      throw new UnsupportedOperationException("createBPParallelMultipleTrigger");
-    }
-
-    default IBPMessageResult createBPMessageResult() {
-      throw new UnsupportedOperationException("createBPMessageResult");
-    }
-
-    default IBPErrorResult createBPErrorResult() {
-      throw new UnsupportedOperationException("createBPErrorResult");
-    }
-
-    default IBPEscalationResult createBPEscalationResult() {
-      throw new UnsupportedOperationException("createBPEscalationResult");
-    }
-
-    default IBPCancelResult createBPCancelResult() {
-      throw new UnsupportedOperationException("createBPCancelResult");
-    }
-
-    default IBPCompensationResult createBPCompensationResult() {
-      throw new UnsupportedOperationException("createBPCompensationResult");
-    }
-
-    default IBPLinkResult createBPLinkResult() {
-      throw new UnsupportedOperationException("createBPLinkResult");
-    }
-
-    default IBPSignalResult createBPSignalResult() {
-      throw new UnsupportedOperationException("createBPSignalResult");
-    }
-
-    default IBPMultipleResult createBPMultipleResult() {
-      throw new UnsupportedOperationException("createBPMultipleResult");
-    }
-
-    default IBPTerminateResult createBPTerminateResult() {
-      throw new UnsupportedOperationException("createBPTerminateResult");
-    }
-
-    default IBPGatewayDataBasedXOR createBPGatewayDataBasedXOR() {
-      throw new UnsupportedOperationException("createBPGatewayDataBasedXOR");
-    }
-
-    default IBPGatewayAND createBPGatewayAND() {
-      throw new UnsupportedOperationException("createBPGatewayAND");
-    }
-
-    default IBPGatewayOR createBPGatewayOR() {
-      throw new UnsupportedOperationException("createBPGatewayOR");
-    }
-
-    default IBPGatewayEventBasedXOR createBPGatewayEventBasedXOR() {
-      throw new UnsupportedOperationException("createBPGatewayEventBasedXOR");
-    }
-
-    default IBPGatewayComplex createBPGatewayComplex() {
-      throw new UnsupportedOperationException("createBPGatewayComplex");
-    }
-
-    default IBPSequenceFlow createBPSequenceFlow() {
-      throw new UnsupportedOperationException("createBPSequenceFlow");
-    }
-
-    default IBPMessageFlow createBPMessageFlow() {
-      throw new UnsupportedOperationException("createBPMessageFlow");
-    }
-
-    default IBPMessage createBPMessage() {
-      throw new UnsupportedOperationException("createBPMessage");
-    }
-
-    default IActivityAction createActivityAction() {
-      throw new UnsupportedOperationException("createActivityAction");
-    }
-
-    default IInitialNode createInitialNode() {
-      throw new UnsupportedOperationException("createInitialNode");
-    }
-
-    default IActivityFinalNode createActivityFinalNode() {
-      throw new UnsupportedOperationException("createActivityFinalNode");
-    }
-
-    default IFlowFinalNode createFlowFinalNode() {
-      throw new UnsupportedOperationException("createFlowFinalNode");
-    }
-
-    default IDecisionNode createDecisionNode() {
-      throw new UnsupportedOperationException("createDecisionNode");
-    }
-
-    default IMergeNode createMergeNode() {
-      throw new UnsupportedOperationException("createMergeNode");
-    }
-
-    default IForkNode createForkNode() {
-      throw new UnsupportedOperationException("createForkNode");
-    }
-
-    default IJoinNode createJoinNode() {
-      throw new UnsupportedOperationException("createJoinNode");
-    }
-
-    default IActivityPartition createActivityPartition() {
-      throw new UnsupportedOperationException("createActivityPartition");
-    }
-
-    default IObjectNode createObjectNode() {
-      throw new UnsupportedOperationException("createObjectNode");
-    }
-
-    default IControlFlow createControlFlow() {
-      throw new UnsupportedOperationException("createControlFlow");
-    }
-
-    default IObjectFlow createObjectFlow() {
-      throw new UnsupportedOperationException("createObjectFlow");
-    }
-
-    default IActivityObjectFlow createActivityObjectFlow() {
-      throw new UnsupportedOperationException("createActivityObjectFlow");
-    }
-
-    default IGuard createGuard() {
-      throw new UnsupportedOperationException("createGuard");
-    }
-
-    default IState2 createState2() {
-      throw new UnsupportedOperationException("createState2");
-    }
-
-    default IRegion createRegion() {
-      throw new UnsupportedOperationException("createRegion");
-    }
-
-    default IInitialPseudoState createInitialPseudoState() {
-      throw new UnsupportedOperationException("createInitialPseudoState");
-    }
-
-    default IFinalState2 createFinalState2() {
-      throw new UnsupportedOperationException("createFinalState2");
-    }
-
-    default IChoice createChoice() {
-      throw new UnsupportedOperationException("createChoice");
-    }
-
-    default IJunction createJunction() {
-      throw new UnsupportedOperationException("createJunction");
-    }
-
-    default IShallowHistory createShallowHistory() {
-      throw new UnsupportedOperationException("createShallowHistory");
-    }
-
-    default IDeepHistory createDeepHistory() {
-      throw new UnsupportedOperationException("createDeepHistory");
-    }
-
-    default ITerminate createTerminate() {
-      throw new UnsupportedOperationException("createTerminate");
-    }
-
-    default IFork createFork() {
-      throw new UnsupportedOperationException("createFork");
-    }
-
-    default IJoin createJoin() {
-      throw new UnsupportedOperationException("createJoin");
-    }
-
-    default ITransition2 createTransition2() {
-      throw new UnsupportedOperationException("createTransition2");
-    }
-
-    default ITrigger createTrigger() {
-      throw new UnsupportedOperationException("createTrigger");
-    }
-
-    default IConstraintElement createConstraintElement() {
-      throw new UnsupportedOperationException("createConstraintElement");
-    }
-
-    default ICompositeValueSpecification createCompositeValueSpecification() {
-      throw new UnsupportedOperationException("createCompositeValueSpecification");
-    }
-
-    default IActivity createActivity() {
-      throw new UnsupportedOperationException("createActivity");
-    }
-
-    default IPort createPort() {
-      throw new UnsupportedOperationException("createPort");
-    }
-
-    default INode createNode() {
-      throw new UnsupportedOperationException("createNode");
-    }
-
-    default IArtifact createArtifact() {
-      throw new UnsupportedOperationException("createArtifact");
-    }
-
-    default IDeploymentSpecification createDeploymentSpecification() {
-      throw new UnsupportedOperationException("createDeploymentSpecification");
-    }
-
-    default IConnector createConnector() {
-      throw new UnsupportedOperationException("createConnector");
-    }
-
-    default IDeployment createDeployment() {
-      throw new UnsupportedOperationException("createDeployment");
-    }
-
-    default IRequirement createRequirement() {
-      throw new UnsupportedOperationException("createRequirement");
-    }
-
-    default ITestCase createTestCase() {
-      throw new UnsupportedOperationException("createTestCase");
-    }
-
-    default ITestCaseStep createTestCaseStep() {
-      throw new UnsupportedOperationException("createTestCaseStep");
-    }
-
-    default IRequirementDerive createRequirementDerive() {
-      throw new UnsupportedOperationException("createRequirementDerive");
-    }
-
-    default IRQTrace createRQTrace() {
-      throw new UnsupportedOperationException("createRQTrace");
-    }
-
-    default IRQRefine createRQRefine() {
-      throw new UnsupportedOperationException("createRQRefine");
-    }
-
-    default ISatisfy createSatisfy() {
-      throw new UnsupportedOperationException("createSatisfy");
-    }
-
-    default IVerify createVerify() {
-      throw new UnsupportedOperationException("createVerify");
-    }
-
-    default ISysMLCopy createSysMLCopy() {
-      throw new UnsupportedOperationException("createSysMLCopy");
-    }
-  }
-
-  private static final class DiagramViewImpact {
-    final int diagramCount;
-    final int viewCount;
-
-    DiagramViewImpact(int diagramCount, int viewCount) {
-      this.diagramCount = diagramCount;
-      this.viewCount = viewCount;
-    }
-  }
+  public interface ModelElementFactory extends VpModelElementFactory {}
 }
