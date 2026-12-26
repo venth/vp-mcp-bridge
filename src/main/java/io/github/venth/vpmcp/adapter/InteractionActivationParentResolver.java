@@ -97,17 +97,9 @@ final class InteractionActivationParentResolver {
           continue;
         }
         IMessage msg = (IMessage) connector.getModelElement();
-        IModelElement fromEndpoint =
-            msg.getFrom() != null
-                ? msg.getFrom()
-                : (msg.getFromEnd() != null ? msg.getFromEnd().getModelElement() : null);
-        IModelElement toEndpoint =
-            msg.getTo() != null
-                ? msg.getTo()
-                : (msg.getToEnd() != null ? msg.getToEnd().getModelElement() : null);
         registerMessageEndpoint(
             msg.getFromActivation(),
-            fromEndpoint,
+            resolveFromEndpoint(msg),
             exportedShapeIds,
             modelElementIdToShapeId,
             byActivationModelId,
@@ -115,22 +107,30 @@ final class InteractionActivationParentResolver {
             sanitizer);
         registerMessageEndpoint(
             msg.getToActivation(),
-            toEndpoint,
+            resolveToEndpoint(msg),
             exportedShapeIds,
             modelElementIdToShapeId,
             byActivationModelId,
             byActivationShapeId,
             sanitizer);
+      }
+
+      // 4. Model-less Activation shape fallback via connector endpoints (strictly after step 3)
+      for (IConnectorUIModel connector : connectors) {
+        if (connector == null || !(connector.getModelElement() instanceof IMessage)) {
+          continue;
+        }
+        IMessage msg = (IMessage) connector.getModelElement();
         registerMessageEndpointShape(
             connector.getFromShape(),
-            fromEndpoint,
+            resolveFromEndpoint(msg),
             exportedShapeIds,
             modelElementIdToShapeId,
             byActivationShapeId,
             sanitizer);
         registerMessageEndpointShape(
             connector.getToShape(),
-            toEndpoint,
+            resolveToEndpoint(msg),
             exportedShapeIds,
             modelElementIdToShapeId,
             byActivationShapeId,
@@ -206,7 +206,7 @@ final class InteractionActivationParentResolver {
       Map<String, String> byActivationModelId,
       Map<String, String> byActivationShapeId,
       UnaryOperator<String> sanitizer) {
-    if (activation == null || resolvedEndpoint == null) {
+    if (activation == null || !isValidMessageEndpointOwner(resolvedEndpoint)) {
       return;
     }
     String endpointId = sanitize(sanitizer, resolvedEndpoint.getId());
@@ -231,7 +231,7 @@ final class InteractionActivationParentResolver {
       Map<String, String> modelElementIdToShapeId,
       Map<String, String> byActivationShapeId,
       UnaryOperator<String> sanitizer) {
-    if (endpointShape == null || resolvedEndpoint == null) {
+    if (endpointShape == null || !isValidMessageEndpointOwner(resolvedEndpoint)) {
       return;
     }
     boolean isActivation =
@@ -298,6 +298,22 @@ final class InteractionActivationParentResolver {
       current = parentByShapeId.get(current);
     }
     return false;
+  }
+
+  private static IModelElement resolveFromEndpoint(IMessage msg) {
+    return msg.getFrom() != null
+        ? msg.getFrom()
+        : (msg.getFromEnd() != null ? msg.getFromEnd().getModelElement() : null);
+  }
+
+  private static IModelElement resolveToEndpoint(IMessage msg) {
+    return msg.getTo() != null
+        ? msg.getTo()
+        : (msg.getToEnd() != null ? msg.getToEnd().getModelElement() : null);
+  }
+
+  private static boolean isValidMessageEndpointOwner(IModelElement endpoint) {
+    return endpoint != null && !(endpoint instanceof IActivation);
   }
 
   private static String sanitize(UnaryOperator<String> sanitizer, String value) {
