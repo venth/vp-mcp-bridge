@@ -19,49 +19,19 @@ import com.vp.plugin.model.IActionTypeCreate;
 import com.vp.plugin.model.IActionTypeDestroy;
 import com.vp.plugin.model.IActionTypeReturn;
 import com.vp.plugin.model.IActionTypeSend;
-import com.vp.plugin.model.IActivity;
-import com.vp.plugin.model.IActivityObjectFlow;
-import com.vp.plugin.model.IActivityPartition;
 import com.vp.plugin.model.IActor;
-import com.vp.plugin.model.IArtifact;
 import com.vp.plugin.model.IAttribute;
-import com.vp.plugin.model.IBPAdHocSubProcess;
-import com.vp.plugin.model.IBPCallActivity;
-import com.vp.plugin.model.IBPCancelTrigger;
-import com.vp.plugin.model.IBPCompensationTrigger;
-import com.vp.plugin.model.IBPEndEvent;
-import com.vp.plugin.model.IBPErrorTrigger;
-import com.vp.plugin.model.IBPEscalationTrigger;
-import com.vp.plugin.model.IBPGateway;
 import com.vp.plugin.model.IBPIntermediateEvent;
-import com.vp.plugin.model.IBPLane;
-import com.vp.plugin.model.IBPLinkTrigger;
-import com.vp.plugin.model.IBPLoopMultiInstance;
-import com.vp.plugin.model.IBPMessage;
 import com.vp.plugin.model.IBPMessageFlow;
-import com.vp.plugin.model.IBPMessageTrigger;
-import com.vp.plugin.model.IBPMultipleTrigger;
-import com.vp.plugin.model.IBPParallelMultipleTrigger;
 import com.vp.plugin.model.IBPPool;
-import com.vp.plugin.model.IBPRuleTrigger;
 import com.vp.plugin.model.IBPSequenceFlow;
-import com.vp.plugin.model.IBPSignalTrigger;
-import com.vp.plugin.model.IBPStartEvent;
 import com.vp.plugin.model.IBPSubProcess;
-import com.vp.plugin.model.IBPTask;
-import com.vp.plugin.model.IBPTimerTrigger;
-import com.vp.plugin.model.IBPTransaction;
 import com.vp.plugin.model.IClass;
 import com.vp.plugin.model.ICombinedFragment;
 import com.vp.plugin.model.IComponent;
-import com.vp.plugin.model.ICompositeValueSpecification;
-import com.vp.plugin.model.IConstraintElement;
-import com.vp.plugin.model.IControlFlow;
 import com.vp.plugin.model.IDataType;
 import com.vp.plugin.model.IDependency;
-import com.vp.plugin.model.IDeploymentSpecification;
 import com.vp.plugin.model.IFrame;
-import com.vp.plugin.model.IGuard;
 import com.vp.plugin.model.IHasChildrenBaseModelElement;
 import com.vp.plugin.model.IInteractionActor;
 import com.vp.plugin.model.IInteractionConstraint;
@@ -72,27 +42,25 @@ import com.vp.plugin.model.IMessage;
 import com.vp.plugin.model.IModelElement;
 import com.vp.plugin.model.INoChildrenBaseModelElement;
 import com.vp.plugin.model.INoChildrenNoRelationshipBaseModelElement;
-import com.vp.plugin.model.INode;
-import com.vp.plugin.model.IObjectFlow;
 import com.vp.plugin.model.IOperation;
-import com.vp.plugin.model.IPackage;
 import com.vp.plugin.model.IParameter;
-import com.vp.plugin.model.IPort;
 import com.vp.plugin.model.IProject;
 import com.vp.plugin.model.IRelationship;
 import com.vp.plugin.model.IRequirement;
 import com.vp.plugin.model.ISimpleRelationship;
-import com.vp.plugin.model.IState2;
 import com.vp.plugin.model.ITaggedValue;
 import com.vp.plugin.model.ITaggedValueContainer;
 import com.vp.plugin.model.ITestCase;
-import com.vp.plugin.model.ITestCaseStep;
 import com.vp.plugin.model.ITransition2;
-import com.vp.plugin.model.ITrigger;
 import com.vp.plugin.model.IUseCase;
 import com.vp.plugin.model.factory.IModelElementFactory;
 import com.vp.plugin.model.property.IModelProperty;
 import com.vp.plugin.model.property.ITransitProperty;
+import io.github.venth.vpmcp.adapter.write.ActivityStateWriteDelegate;
+import io.github.venth.vpmcp.adapter.write.BpmnWriteApplier;
+import io.github.venth.vpmcp.adapter.write.BpmnWriteValidator;
+import io.github.venth.vpmcp.adapter.write.ComponentDeploymentWriteDelegate;
+import io.github.venth.vpmcp.adapter.write.RequirementWriteDelegate;
 import io.github.venth.vpmcp.adapter.write.VpElementInstantiator;
 import io.github.venth.vpmcp.adapter.write.VpModelElementFactory;
 import io.github.venth.vpmcp.adapter.write.VpModelElementFactoryBridge;
@@ -135,7 +103,6 @@ import io.github.venth.vpmcp.domain.RequirementElementSpec;
 import io.github.venth.vpmcp.domain.StateMachineElementSpec;
 import io.github.venth.vpmcp.domain.SubdiagramLinkDto;
 import io.github.venth.vpmcp.domain.TestCaseElementSpec;
-import io.github.venth.vpmcp.domain.TestCaseStepSpec;
 import io.github.venth.vpmcp.domain.UpdateDiagramElementRequest;
 import io.github.venth.vpmcp.domain.UpdateElementRequest;
 import io.github.venth.vpmcp.ports.VpConflictException;
@@ -154,7 +121,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 public final class VpWriteApiGateway implements VpWriteGateway {
@@ -213,6 +179,10 @@ public final class VpWriteApiGateway implements VpWriteGateway {
   private final TraceabilityService traceabilityService;
   private final VpWriteSupport support;
   private final VpWriteDtoAssembler dtoAssembler;
+  private final BpmnWriteValidator bpmnWriteValidator;
+  private final ActivityStateWriteDelegate activityStateWriteDelegate;
+  private final ComponentDeploymentWriteDelegate componentDeploymentWriteDelegate;
+  private final RequirementWriteDelegate requirementWriteDelegate;
   private final BatchMutationExecutor batchMutationExecutor;
 
   public VpWriteApiGateway() {
@@ -266,6 +236,10 @@ public final class VpWriteApiGateway implements VpWriteGateway {
             this.componentDetailExtractor,
             this.deploymentDetailExtractor,
             this.requirementDetailExtractor);
+    this.bpmnWriteValidator = new BpmnWriteValidator(this.support);
+    this.activityStateWriteDelegate = new ActivityStateWriteDelegate(this.support);
+    this.componentDeploymentWriteDelegate = new ComponentDeploymentWriteDelegate(this.support);
+    this.requirementWriteDelegate = new RequirementWriteDelegate(this.support);
     this.batchMutationExecutor = new BatchMutationExecutor(this);
   }
 
@@ -703,12 +677,12 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     validateAttributeSpec(request.getAttribute());
     validateOperationSpec(request.getOperation());
     validateBaseClassifierId(request.getBaseClassifierId(), true);
-    validateBpmnSpecEnums(request.getBpmn());
-    validateStateMachineSpecEnums(request.getStateMachine());
-    validateComponentSpecBasic(request.getComponent());
-    validateDeploymentSpecBasic(request.getDeployment());
-    validateRequirementSpecBasic(request.getRequirement());
-    validateTestCaseSpecBasic(request.getTestCase());
+    BpmnWriteValidator.validateBpmnSpecEnums(request.getBpmn());
+    ActivityStateWriteDelegate.validateStateMachineSpecEnums(request.getStateMachine());
+    ComponentDeploymentWriteDelegate.validateComponentSpecBasic(request.getComponent());
+    ComponentDeploymentWriteDelegate.validateDeploymentSpecBasic(request.getDeployment());
+    RequirementWriteDelegate.validateRequirementSpecBasic(request.getRequirement());
+    RequirementWriteDelegate.validateTestCaseSpecBasic(request.getTestCase());
 
     return edtExecutor.supply(
         () -> {
@@ -765,9 +739,10 @@ public final class VpWriteApiGateway implements VpWriteGateway {
           IModelElement resolvedBaseClassifier =
               resolveOptionalBaseClassifier(project, request.getBaseClassifierId());
           IModelElement resolvedAttachedHost =
-              resolveOptionalAttachedHost(project, request.getBpmn());
+              bpmnWriteValidator.resolveOptionalAttachedHost(project, request.getBpmn());
           IModelElement resolvedRepresents =
-              resolveOptionalRepresentsElement(project, request.getActivity());
+              activityStateWriteDelegate.resolveOptionalRepresentsElement(
+                  project, request.getActivity());
           IModelElement resolvedPortType =
               resolveOptionalPortTypeElement(project, request.getComponent());
 
@@ -840,25 +815,32 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                       resolvedBaseClassifier);
                 }
                 if (request.getBpmn() != null) {
-                  applyBpmnSpec(element, request.getBpmn(), factory, resolvedAttachedHost);
+                  BpmnWriteApplier.applyBpmnSpec(
+                      element, request.getBpmn(), factory, resolvedAttachedHost);
                 }
                 if (request.getActivity() != null) {
-                  applyActivitySpec(element, request.getActivity(), resolvedRepresents, factory);
+                  ActivityStateWriteDelegate.applyActivitySpec(
+                      element, request.getActivity(), resolvedRepresents, factory);
                 }
                 if (request.getStateMachine() != null) {
-                  applyStateMachineSpec(element, request.getStateMachine(), factory);
+                  ActivityStateWriteDelegate.applyStateMachineSpec(
+                      element, request.getStateMachine(), factory);
                 }
                 if (request.getComponent() != null) {
-                  applyComponentSpec(element, request.getComponent(), resolvedPortType);
+                  ComponentDeploymentWriteDelegate.applyComponentSpec(
+                      element, request.getComponent(), resolvedPortType);
                 }
                 if (request.getDeployment() != null) {
-                  applyDeploymentSpec(element, request.getDeployment());
+                  ComponentDeploymentWriteDelegate.applyDeploymentSpec(
+                      element, request.getDeployment());
                 }
                 if (request.getRequirement() != null) {
-                  applyRequirementSpec((IRequirement) element, request.getRequirement());
+                  RequirementWriteDelegate.applyRequirementSpec(
+                      (IRequirement) element, request.getRequirement());
                 }
                 if (request.getTestCase() != null) {
-                  applyTestCaseSpec((ITestCase) element, request.getTestCase(), factory);
+                  RequirementWriteDelegate.applyTestCaseSpec(
+                      (ITestCase) element, request.getTestCase(), factory);
                 }
                 return dtoAssembler.buildElementDetails(project, element, true);
               });
@@ -877,13 +859,19 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     validateAttributeSpec(request.getAttribute());
     validateOperationSpec(request.getOperation());
     validateBaseClassifierId(request.getBaseClassifierId(), false);
-    validateBpmnSpecForModelType(request.getBpmn(), normalizedType);
-    validateActivitySpecForModelType(request.getActivity(), normalizedType);
-    validateStateMachineSpecForModelType(request.getStateMachine(), normalizedType);
-    validateComponentSpecForModelType(request.getComponent(), normalizedType);
-    validateDeploymentSpecForModelType(request.getDeployment(), normalizedType);
-    validateRequirementSpecForModelType(request.getRequirement(), normalizedType);
-    validateTestCaseSpecForModelType(request.getTestCase(), normalizedType);
+    BpmnWriteValidator.validateBpmnSpecForModelType(request.getBpmn(), normalizedType);
+    ActivityStateWriteDelegate.validateActivitySpecForModelType(
+        request.getActivity(), normalizedType);
+    ActivityStateWriteDelegate.validateStateMachineSpecForModelType(
+        request.getStateMachine(), normalizedType);
+    ComponentDeploymentWriteDelegate.validateComponentSpecForModelType(
+        request.getComponent(), normalizedType);
+    ComponentDeploymentWriteDelegate.validateDeploymentSpecForModelType(
+        request.getDeployment(), normalizedType);
+    RequirementWriteDelegate.validateRequirementSpecForModelType(
+        request.getRequirement(), normalizedType);
+    RequirementWriteDelegate.validateTestCaseSpecForModelType(
+        request.getTestCase(), normalizedType);
 
     if (request.getAttribute() != null && !"Attribute".equals(normalizedType)) {
       throw new VpValidationException(
@@ -925,7 +913,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
         () -> {
           IProject project = requireActiveProject();
           IModelElement resolvedAttachedHost =
-              resolveOptionalAttachedHost(project, request.getBpmn());
+              bpmnWriteValidator.resolveOptionalAttachedHost(project, request.getBpmn());
           IModelElement parent = null;
           if (parentId != null && resolvedAttachedHost == null) {
             parent = findModelElementById(project, parentId);
@@ -951,7 +939,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
           IModelElement resolvedBaseClassifier =
               resolveOptionalBaseClassifier(project, request.getBaseClassifierId());
           IModelElement resolvedRepresents =
-              resolveOptionalRepresentsElement(project, request.getActivity());
+              activityStateWriteDelegate.resolveOptionalRepresentsElement(
+                  project, request.getActivity());
           IModelElement resolvedPortType =
               resolveOptionalPortTypeElement(project, request.getComponent());
 
@@ -978,7 +967,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                   created.addStereotype("Interface");
                 }
                 if (resolvedAttachedHost != null && created instanceof IBPIntermediateEvent) {
-                  attachBoundaryEventToHost((IBPIntermediateEvent) created, resolvedAttachedHost);
+                  BpmnWriteApplier.attachBoundaryEventToHost(
+                      (IBPIntermediateEvent) created, resolvedAttachedHost);
                 } else if (resolvedParent != null) {
                   VpParentAttachmentSupport.attachToParent(resolvedParent, created, normalizedType);
                 }
@@ -1001,25 +991,31 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                       resolvedBaseClassifier);
                 }
                 if (request.getBpmn() != null) {
-                  applyBpmnSpec(created, request.getBpmn(), factory, null);
+                  BpmnWriteApplier.applyBpmnSpec(created, request.getBpmn(), factory, null);
                 }
                 if (request.getActivity() != null) {
-                  applyActivitySpec(created, request.getActivity(), resolvedRepresents, factory);
+                  ActivityStateWriteDelegate.applyActivitySpec(
+                      created, request.getActivity(), resolvedRepresents, factory);
                 }
                 if (request.getStateMachine() != null) {
-                  applyStateMachineSpec(created, request.getStateMachine(), factory);
+                  ActivityStateWriteDelegate.applyStateMachineSpec(
+                      created, request.getStateMachine(), factory);
                 }
                 if (request.getComponent() != null) {
-                  applyComponentSpec(created, request.getComponent(), resolvedPortType);
+                  ComponentDeploymentWriteDelegate.applyComponentSpec(
+                      created, request.getComponent(), resolvedPortType);
                 }
                 if (request.getDeployment() != null) {
-                  applyDeploymentSpec(created, request.getDeployment());
+                  ComponentDeploymentWriteDelegate.applyDeploymentSpec(
+                      created, request.getDeployment());
                 }
                 if (request.getRequirement() != null) {
-                  applyRequirementSpec((IRequirement) created, request.getRequirement());
+                  RequirementWriteDelegate.applyRequirementSpec(
+                      (IRequirement) created, request.getRequirement());
                 }
                 if (request.getTestCase() != null) {
-                  applyTestCaseSpec((ITestCase) created, request.getTestCase(), factory);
+                  RequirementWriteDelegate.applyTestCaseSpec(
+                      (ITestCase) created, request.getTestCase(), factory);
                 }
                 return dtoAssembler.buildElementDetails(project, created, false);
               });
@@ -1137,9 +1133,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
 
                 if (resolvedParentShape != null) {
                   resolvedParentShape.addChild((IShapeUIModel) shape);
-                  syncActivityPartitionContainment(null, resolvedParentShape, modelElement);
-                  syncStructuralContainment(null, resolvedParentShape, modelElement);
-                  syncRequirementContainment(null, resolvedParentShape, modelElement);
+                  VpParentAttachmentSupport.syncDiagramContainment(
+                      null, resolvedParentShape, modelElement);
                 }
                 shape.setBounds(finalX, finalY, finalW, finalH);
 
@@ -1221,15 +1216,16 @@ public final class VpWriteApiGateway implements VpWriteGateway {
 
     BpmnElementSpec bpmnSpec = request.getBpmn();
     if (bpmnSpec != null) {
-      validateBpmnSpecForRelationshipType(bpmnSpec, relType);
+      BpmnWriteValidator.validateBpmnSpecForRelationshipType(bpmnSpec, relType);
     }
     ActivityElementSpec activitySpec = request.getActivity();
     if (activitySpec != null) {
-      validateActivitySpecForRelationshipType(activitySpec, relType);
+      ActivityStateWriteDelegate.validateActivitySpecForRelationshipType(activitySpec, relType);
     }
     StateMachineElementSpec stateMachineSpec = request.getStateMachine();
     if (stateMachineSpec != null) {
-      validateStateMachineSpecForRelationshipType(stateMachineSpec, relType);
+      ActivityStateWriteDelegate.validateStateMachineSpecForRelationshipType(
+          stateMachineSpec, relType);
     }
     if (guard != null
         && activitySpec != null
@@ -1337,9 +1333,10 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                       (IMessage) rel, effectiveMessageKind, finalOperation, guard, factory);
                 }
                 if (bpmnSpec != null && rel instanceof IBPSequenceFlow) {
-                  applyBpmnSequenceFlowSpec((IBPSequenceFlow) rel, bpmnSpec);
+                  BpmnWriteApplier.applyBpmnSequenceFlowSpec((IBPSequenceFlow) rel, bpmnSpec);
                 } else if (bpmnSpec != null && rel instanceof IBPMessageFlow) {
-                  applyBpmnMessageFlowSpec((IBPMessageFlow) rel, bpmnSpec, factory);
+                  BpmnWriteApplier.applyBpmnMessageFlowSpec(
+                      (IBPMessageFlow) rel, bpmnSpec, factory);
                 }
                 String effectiveActivityGuard =
                     activitySpec != null && activitySpec.getGuard() != null
@@ -1352,8 +1349,9 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                 }
                 if (rel instanceof ITransition2 && (stateMachineSpec != null || guard != null)) {
                   StateMachineElementSpec effectiveSmSpec =
-                      mergeTransitionGuard(stateMachineSpec, guard);
-                  applyStateMachineTransitionSpec((ITransition2) rel, effectiveSmSpec, factory);
+                      ActivityStateWriteDelegate.mergeTransitionGuard(stateMachineSpec, guard);
+                  ActivityStateWriteDelegate.applyStateMachineTransitionSpec(
+                      (ITransition2) rel, effectiveSmSpec, factory);
                 }
 
                 String connectorId = null;
@@ -1543,7 +1541,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
           return inTransaction(
               project,
               () -> {
-                deleteBehavioralSubElements(element);
+                ActivityStateWriteDelegate.deleteBehavioralSubElements(element);
                 element.delete();
                 return new ElementDeletionDto(
                     id,
@@ -1742,9 +1740,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                     if (currentParent != null) {
                       currentParent.removeChild(shape);
                     }
-                    syncActivityPartitionContainment(currentParent, null, shape.getModelElement());
-                    syncStructuralContainment(currentParent, null, shape.getModelElement());
-                    syncRequirementContainment(currentParent, null, shape.getModelElement());
+                    VpParentAttachmentSupport.syncDiagramContainment(
+                        currentParent, null, shape.getModelElement());
                   } else if (resolvedTargetParent != null) {
                     if (currentParent != null && currentParent != resolvedTargetParent) {
                       currentParent.removeChild(shape);
@@ -1752,11 +1749,7 @@ public final class VpWriteApiGateway implements VpWriteGateway {
                     if (currentParent != resolvedTargetParent) {
                       resolvedTargetParent.addChild(shape);
                     }
-                    syncActivityPartitionContainment(
-                        currentParent, resolvedTargetParent, shape.getModelElement());
-                    syncStructuralContainment(
-                        currentParent, resolvedTargetParent, shape.getModelElement());
-                    syncRequirementContainment(
+                    VpParentAttachmentSupport.syncDiagramContainment(
                         currentParent, resolvedTargetParent, shape.getModelElement());
                   }
                 }
@@ -2222,999 +2215,6 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     VpWriteSupport.requireValidId(baseClassifierId, "baseClassifierId");
   }
 
-  static void validateBpmnSpecEnums(BpmnElementSpec spec) {
-    if (spec == null) {
-      return;
-    }
-    if (spec.getTaskType() != null && !BpmnElementSpec.isSupportedTaskType(spec.getTaskType())) {
-      throw new VpValidationException("Unsupported bpmn.taskType: " + spec.getTaskType());
-    }
-    if (spec.getSubProcessType() != null
-        && !BpmnElementSpec.isSupportedSubProcessType(spec.getSubProcessType())) {
-      throw new VpValidationException(
-          "Unsupported bpmn.subProcessType: " + spec.getSubProcessType());
-    }
-    if (spec.getLoopType() != null && !BpmnElementSpec.isSupportedLoopType(spec.getLoopType())) {
-      throw new VpValidationException("Unsupported bpmn.loopType: " + spec.getLoopType());
-    }
-    if (spec.getEventTrigger() != null
-        && !BpmnElementSpec.isSupportedAnyEventTrigger(spec.getEventTrigger())) {
-      throw new VpValidationException("Unsupported bpmn.eventTrigger: " + spec.getEventTrigger());
-    }
-    if (spec.getGatewayType() != null
-        && !BpmnElementSpec.isSupportedGatewayType(spec.getGatewayType())) {
-      throw new VpValidationException("Unsupported bpmn.gatewayType: " + spec.getGatewayType());
-    }
-    if (spec.getGatewayDirection() != null
-        && !BpmnElementSpec.isSupportedGatewayDirection(spec.getGatewayDirection())) {
-      throw new VpValidationException(
-          "Unsupported bpmn.gatewayDirection: " + spec.getGatewayDirection());
-    }
-    if (spec.getConditionType() != null
-        && !BpmnElementSpec.isSupportedConditionType(spec.getConditionType())) {
-      throw new VpValidationException("Unsupported bpmn.conditionType: " + spec.getConditionType());
-    }
-  }
-
-  static void validateBpmnSpecForRelationshipType(BpmnElementSpec spec, String relType) {
-    validateBpmnSpecEnums(spec);
-    if ("BPSequenceFlow".equals(relType)) {
-      validateSequenceFlowSpec(spec);
-      return;
-    }
-    if ("BPMessageFlow".equals(relType)) {
-      validateMessageFlowSpec(spec);
-      return;
-    }
-    throw new VpValidationException(
-        "bpmn payload is only valid for BPSequenceFlow and BPMessageFlow, got: " + relType);
-  }
-
-  private static void validateSequenceFlowSpec(BpmnElementSpec spec) {
-    if (spec.hasActivityFields()
-        || spec.hasEventFields()
-        || spec.hasGatewayFields()
-        || spec.hasMessageFlowFields()) {
-      throw new VpValidationException(
-          "Only conditionType, conditionExpression, and isDefault are valid for BPSequenceFlow");
-    }
-    String condType = spec.getConditionType();
-    String condExpr = spec.getConditionExpression();
-    Boolean isDefault = spec.getIsDefault();
-    boolean hasNonEmptyExpr = condExpr != null && !condExpr.isBlank();
-
-    if (Boolean.TRUE.equals(isDefault)) {
-      if (condType != null && !"default".equals(condType)) {
-        throw new VpValidationException(
-            "bpmn.isDefault=true conflicts with bpmn.conditionType '" + condType + "'");
-      }
-      if (hasNonEmptyExpr) {
-        throw new VpValidationException(
-            "bpmn.isDefault=true cannot be combined with a non-empty bpmn.conditionExpression");
-      }
-    }
-    if ("default".equals(condType) && Boolean.FALSE.equals(isDefault)) {
-      throw new VpValidationException(
-          "bpmn.conditionType 'default' conflicts with bpmn.isDefault=false");
-    }
-    if (hasNonEmptyExpr && ("none".equals(condType) || "default".equals(condType))) {
-      throw new VpValidationException(
-          "Non-empty bpmn.conditionExpression conflicts with bpmn.conditionType '"
-              + condType
-              + "'");
-    }
-    if ("expression".equals(condType) && (condExpr == null || condExpr.isBlank())) {
-      throw new VpValidationException(
-          "bpmn.conditionType 'expression' requires a non-empty bpmn.conditionExpression");
-    }
-  }
-
-  private static void validateMessageFlowSpec(BpmnElementSpec spec) {
-    if (spec.hasActivityFields()
-        || spec.hasEventFields()
-        || spec.hasGatewayFields()
-        || spec.hasSequenceFlowFields()) {
-      throw new VpValidationException("Only messageName is valid for BPMessageFlow");
-    }
-  }
-
-  void validateSequenceFlowEndpoints(IModelElement fromElement, IModelElement toElement) {
-    if (!isBpmnFlowNode(fromElement)) {
-      throw new VpValidationException(
-          "BPSequenceFlow fromId must reference a BPMN flow node, got: "
-              + sanitizePlain(fromElement.getModelType()));
-    }
-    if (!isBpmnFlowNode(toElement)) {
-      throw new VpValidationException(
-          "BPSequenceFlow toId must reference a BPMN flow node, got: "
-              + sanitizePlain(toElement.getModelType()));
-    }
-  }
-
-  void validateMessageFlowEndpoints(IModelElement fromElement, IModelElement toElement) {
-    if (!isBpmnMessageEndpoint(fromElement)) {
-      throw new VpValidationException(
-          "BPMessageFlow fromId must reference a BPMN Pool or message-capable flow node, got: "
-              + sanitizePlain(fromElement.getModelType()));
-    }
-    if (!isBpmnMessageEndpoint(toElement)) {
-      throw new VpValidationException(
-          "BPMessageFlow toId must reference a BPMN Pool or message-capable flow node, got: "
-              + sanitizePlain(toElement.getModelType()));
-    }
-  }
-
-  private static boolean isBpmnFlowNode(IModelElement element) {
-    return element instanceof IBPTask
-        || element instanceof IBPSubProcess
-        || element instanceof IBPCallActivity
-        || element instanceof IBPStartEvent
-        || element instanceof IBPIntermediateEvent
-        || element instanceof IBPEndEvent
-        || element instanceof IBPGateway;
-  }
-
-  private static boolean isBpmnMessageEndpoint(IModelElement element) {
-    return element instanceof IBPPool
-        || element instanceof IBPTask
-        || element instanceof IBPSubProcess
-        || element instanceof IBPCallActivity
-        || element instanceof IBPStartEvent
-        || element instanceof IBPIntermediateEvent
-        || element instanceof IBPEndEvent;
-  }
-
-  static void validateBpmnSpecForModelType(BpmnElementSpec spec, String normalizedType) {
-    if (spec == null) {
-      return;
-    }
-    validateBpmnSpecEnums(spec);
-    if ("BPPool".equals(normalizedType)) {
-      throw new VpValidationException(
-          "bpmn payload is not supported for BPPool; Pool black_box is a diagram view property"
-              + " configured via vp_add_node_to_diagram or vp_update_diagram_element");
-    }
-    if ("BPTask".equals(normalizedType)) {
-      if (spec.hasSubProcessOnlyFields()
-          || spec.hasEventFields()
-          || spec.hasGatewayFields()
-          || spec.hasFlowFields()) {
-        throw new VpValidationException(
-            "Only taskType, loopType, and isForCompensation are valid for BPTask");
-      }
-      return;
-    }
-    if ("BPSubProcess".equals(normalizedType)) {
-      if (spec.hasTaskOnlyFields()
-          || spec.hasEventFields()
-          || spec.hasGatewayFields()
-          || spec.hasFlowFields()) {
-        throw new VpValidationException(
-            "Only subProcessType, loopType, adHoc, triggeredByEvent, isTransaction, and"
-                + " isForCompensation are valid for BPSubProcess");
-      }
-      return;
-    }
-    if ("BPStartEvent".equals(normalizedType)) {
-      validateStartEventSpec(spec, "none");
-      return;
-    }
-    if ("BPIntermediateEvent".equals(normalizedType)) {
-      validateIntermediateEventSpec(spec, "none", false);
-      return;
-    }
-    if ("BPEndEvent".equals(normalizedType)) {
-      validateEndEventSpec(spec);
-      return;
-    }
-    if ("BPGateway".equals(normalizedType)) {
-      validateGatewaySpec(spec);
-      return;
-    }
-    throw new VpValidationException(
-        "bpmn payload is only valid for BPTask, BPSubProcess, BPStartEvent, BPIntermediateEvent,"
-            + " BPEndEvent, and BPGateway, got: "
-            + normalizedType);
-  }
-
-  void validateBpmnSpecForTargetElement(BpmnElementSpec spec, IModelElement element) {
-    if (element instanceof IBPPool) {
-      throw new VpValidationException(
-          "bpmn payload is not supported for BPPool; Pool black_box is a diagram view property"
-              + " configured via vp_add_node_to_diagram or vp_update_diagram_element");
-    }
-    if (element instanceof IBPTask) {
-      if (spec.hasSubProcessOnlyFields()
-          || spec.hasEventFields()
-          || spec.hasGatewayFields()
-          || spec.hasFlowFields()) {
-        throw new VpValidationException(
-            "Only taskType, loopType, and isForCompensation are valid for BPTask");
-      }
-      return;
-    }
-    if (element instanceof IBPSubProcess) {
-      if (spec.hasTaskOnlyFields()
-          || spec.hasEventFields()
-          || spec.hasGatewayFields()
-          || spec.hasFlowFields()) {
-        throw new VpValidationException(
-            "Only subProcessType, loopType, adHoc, triggeredByEvent, isTransaction, and"
-                + " isForCompensation are valid for BPSubProcess");
-      }
-      return;
-    }
-    if (element instanceof IBPStartEvent) {
-      validateStartEventSpec(
-          spec, resolveCurrentTriggerName(((IBPStartEvent) element).getTrigger()));
-      return;
-    }
-    if (element instanceof IBPIntermediateEvent) {
-      validateIntermediateEventSpec(
-          spec, resolveCurrentTriggerName(((IBPIntermediateEvent) element).getTrigger()), true);
-      return;
-    }
-    if (element instanceof IBPEndEvent) {
-      validateEndEventSpec(spec);
-      return;
-    }
-    if (element instanceof IBPGateway) {
-      validateGatewaySpec(spec);
-      return;
-    }
-    if (element instanceof IBPSequenceFlow) {
-      validateSequenceFlowSpec(spec);
-      return;
-    }
-    if (element instanceof IBPMessageFlow) {
-      validateMessageFlowSpec(spec);
-      return;
-    }
-    throw new VpValidationException(
-        "bpmn payload is only valid for BPTask, BPSubProcess, BPStartEvent, BPIntermediateEvent,"
-            + " BPEndEvent, BPGateway, BPSequenceFlow, and BPMessageFlow, got: "
-            + sanitizePlain(element.getModelType()));
-  }
-
-  private static void validateStartEventSpec(BpmnElementSpec spec, String currentTrigger) {
-    if (spec.hasActivityFields() || spec.hasGatewayFields() || spec.hasFlowFields()) {
-      throw new VpValidationException(
-          "Only eventTrigger and interrupting are valid for BPStartEvent");
-    }
-    if (spec.getThrowing() != null) {
-      throw new VpValidationException("bpmn.throwing is only valid for BPIntermediateEvent");
-    }
-    if (spec.getAttachedToId() != null) {
-      throw new VpValidationException("bpmn.attachedToId is only valid for BPIntermediateEvent");
-    }
-    if (spec.getEventTrigger() != null
-        && !BpmnElementSpec.isSupportedStartEventTrigger(spec.getEventTrigger())) {
-      throw new VpValidationException(
-          "Unsupported bpmn.eventTrigger for BPStartEvent: " + spec.getEventTrigger());
-    }
-    String effectiveTrigger =
-        spec.getEventTrigger() != null ? spec.getEventTrigger() : currentTrigger;
-    if (spec.getInterrupting() != null && !BpmnElementSpec.supportsInterrupting(effectiveTrigger)) {
-      throw new VpValidationException(
-          "bpmn.interrupting is not supported for eventTrigger '" + effectiveTrigger + "'");
-    }
-  }
-
-  private static void validateIntermediateEventSpec(
-      BpmnElementSpec spec, String currentTrigger, boolean allowEmptyDetach) {
-    if (spec.hasActivityFields() || spec.hasGatewayFields() || spec.hasFlowFields()) {
-      throw new VpValidationException(
-          "Only eventTrigger, interrupting, throwing, and attachedToId are valid for"
-              + " BPIntermediateEvent");
-    }
-    if (spec.getEventTrigger() != null
-        && !BpmnElementSpec.isSupportedIntermediateEventTrigger(spec.getEventTrigger())) {
-      throw new VpValidationException(
-          "Unsupported bpmn.eventTrigger for BPIntermediateEvent: " + spec.getEventTrigger());
-    }
-    if (spec.getAttachedToId() != null) {
-      if (spec.getAttachedToId().isEmpty()) {
-        if (!allowEmptyDetach) {
-          throw new VpValidationException("bpmn.attachedToId must not be empty on create");
-        }
-      } else {
-        VpWriteSupport.requireValidId(spec.getAttachedToId(), "bpmn.attachedToId");
-      }
-    }
-    String effectiveTrigger =
-        spec.getEventTrigger() != null ? spec.getEventTrigger() : currentTrigger;
-    if (spec.getInterrupting() != null && !BpmnElementSpec.supportsInterrupting(effectiveTrigger)) {
-      throw new VpValidationException(
-          "bpmn.interrupting is not supported for eventTrigger '" + effectiveTrigger + "'");
-    }
-    if (spec.getThrowing() != null && !BpmnElementSpec.supportsThrowing(effectiveTrigger)) {
-      throw new VpValidationException(
-          "bpmn.throwing is not supported for eventTrigger '" + effectiveTrigger + "'");
-    }
-  }
-
-  private static void validateEndEventSpec(BpmnElementSpec spec) {
-    if (spec.hasActivityFields() || spec.hasGatewayFields() || spec.hasFlowFields()) {
-      throw new VpValidationException("Only eventTrigger is valid for BPEndEvent");
-    }
-    if (spec.getInterrupting() != null) {
-      throw new VpValidationException("bpmn.interrupting is not valid for BPEndEvent");
-    }
-    if (spec.getThrowing() != null) {
-      throw new VpValidationException("bpmn.throwing is not valid for BPEndEvent");
-    }
-    if (spec.getAttachedToId() != null) {
-      throw new VpValidationException("bpmn.attachedToId is not valid for BPEndEvent");
-    }
-    if (spec.getEventTrigger() != null
-        && !BpmnElementSpec.isSupportedEndEventTrigger(spec.getEventTrigger())) {
-      throw new VpValidationException(
-          "Unsupported bpmn.eventTrigger for BPEndEvent: " + spec.getEventTrigger());
-    }
-  }
-
-  private static void validateGatewaySpec(BpmnElementSpec spec) {
-    if (spec.hasActivityFields() || spec.hasEventFields() || spec.hasFlowFields()) {
-      throw new VpValidationException(
-          "Only gatewayType and gatewayDirection are valid for BPGateway");
-    }
-  }
-
-  private IModelElement resolveOptionalAttachedHost(IProject project, BpmnElementSpec spec) {
-    if (spec == null || spec.getAttachedToId() == null || spec.getAttachedToId().isEmpty()) {
-      return null;
-    }
-    IModelElement host = findModelElementById(project, spec.getAttachedToId());
-    if (host == null) {
-      throw new VpNotFoundException("Attached host element not found: " + spec.getAttachedToId());
-    }
-    if (!isBoundaryHost(host)) {
-      throw new VpValidationException(
-          "bpmn.attachedToId must reference a BPTask, BPSubProcess, or BPCallActivity, got: "
-              + sanitizePlain(host.getModelType()));
-    }
-    return host;
-  }
-
-  static boolean isBoundaryHost(IModelElement candidate) {
-    return candidate instanceof IBPTask
-        || candidate instanceof IBPSubProcess
-        || candidate instanceof IBPCallActivity;
-  }
-
-  private static void attachBoundaryEventToHost(IBPIntermediateEvent event, IModelElement host) {
-    event.setTarget(host);
-    addIntermediateEventToHost(host, event);
-  }
-
-  private static void addIntermediateEventToHost(IModelElement host, IBPIntermediateEvent event) {
-    if (host instanceof IBPTask) {
-      ((IBPTask) host).addBPIntermediateEvent(event);
-    } else if (host instanceof IBPSubProcess) {
-      ((IBPSubProcess) host).addBPIntermediateEvent(event);
-    } else if (host instanceof IBPCallActivity) {
-      ((IBPCallActivity) host).addBPIntermediateEvent(event);
-    }
-  }
-
-  private static void removeIntermediateEventFromHost(
-      IModelElement host, IBPIntermediateEvent event) {
-    if (host instanceof IBPTask) {
-      ((IBPTask) host).removeBPIntermediateEvent(event);
-    } else if (host instanceof IBPSubProcess) {
-      ((IBPSubProcess) host).removeBPIntermediateEvent(event);
-    } else if (host instanceof IBPCallActivity) {
-      ((IBPCallActivity) host).removeBPIntermediateEvent(event);
-    }
-  }
-
-  private static void detachBoundaryEvent(IBPIntermediateEvent event) {
-    IModelElement currentHost = event.getTarget();
-    IModelElement currentParent = event.getParent();
-    if (currentHost == null && isBoundaryHost(currentParent)) {
-      currentHost = currentParent;
-    }
-    IModelElement fallbackContainer = findEnclosingBpmnContainer(currentHost);
-    event.setTarget(null);
-    if (currentHost != null) {
-      removeIntermediateEventFromHost(currentHost, event);
-    }
-    if (fallbackContainer != null && event.getParent() != fallbackContainer) {
-      if (fallbackContainer instanceof IBPLane) {
-        ((IBPLane) fallbackContainer).addBPIntermediateEvent(event);
-      } else if (fallbackContainer instanceof IBPPool) {
-        ((IBPPool) fallbackContainer).addBPIntermediateEvent(event);
-      } else if (fallbackContainer instanceof IBPSubProcess) {
-        ((IBPSubProcess) fallbackContainer).addBPIntermediateEvent(event);
-      } else if (fallbackContainer instanceof IPackage) {
-        fallbackContainer.addChild(event);
-      }
-    }
-  }
-
-  private static IModelElement findEnclosingBpmnContainer(IModelElement host) {
-    if (host == null) {
-      return null;
-    }
-    Set<IModelElement> visited = Collections.newSetFromMap(new IdentityHashMap<>());
-    visited.add(host);
-    IModelElement cursor = host.getParent();
-    while (cursor != null && visited.add(cursor)) {
-      if (cursor instanceof IBPLane
-          || cursor instanceof IBPPool
-          || cursor instanceof IBPSubProcess
-          || cursor instanceof IPackage) {
-        return cursor;
-      }
-      cursor = cursor.getParent();
-    }
-    return null;
-  }
-
-  private static void applyBpmnSpec(
-      IModelElement element,
-      BpmnElementSpec spec,
-      VpModelElementFactory factory,
-      IModelElement resolvedAttachedHost) {
-    if (element instanceof IBPTask) {
-      applyBpmnTaskSpec((IBPTask) element, spec, factory);
-    } else if (element instanceof IBPSubProcess) {
-      applyBpmnSubProcessSpec((IBPSubProcess) element, spec, factory);
-    } else if (element instanceof IBPStartEvent) {
-      applyBpmnStartEventSpec((IBPStartEvent) element, spec, factory);
-    } else if (element instanceof IBPIntermediateEvent) {
-      applyBpmnIntermediateEventSpec(
-          (IBPIntermediateEvent) element, spec, factory, resolvedAttachedHost);
-    } else if (element instanceof IBPEndEvent) {
-      applyBpmnEndEventSpec((IBPEndEvent) element, spec, factory);
-    } else if (element instanceof IBPGateway) {
-      applyBpmnGatewaySpec((IBPGateway) element, spec, factory);
-    } else if (element instanceof IBPSequenceFlow) {
-      applyBpmnSequenceFlowSpec((IBPSequenceFlow) element, spec);
-    } else if (element instanceof IBPMessageFlow) {
-      applyBpmnMessageFlowSpec((IBPMessageFlow) element, spec, factory);
-    }
-  }
-
-  private static void applyBpmnSequenceFlowSpec(IBPSequenceFlow flow, BpmnElementSpec spec) {
-    String condType = spec.getConditionType();
-    String condExpr = spec.getConditionExpression();
-    Boolean isDefault = spec.getIsDefault();
-
-    if (Boolean.TRUE.equals(isDefault) || "default".equals(condType)) {
-      flow.setConditionType(IBPSequenceFlow.CONDITION_TYPE_DEFAULT);
-      flow.setConditionExpression("");
-      return;
-    }
-    if (condExpr != null && !condExpr.isEmpty()) {
-      if ("timeout".equals(condType)) {
-        flow.setConditionType(IBPSequenceFlow.CONDITION_TYPE_TIMEOUT);
-      } else {
-        flow.setConditionType(IBPSequenceFlow.CONDITION_TYPE_EXPRESSION);
-      }
-      flow.setConditionExpression(condExpr);
-      return;
-    }
-    if ("none".equals(condType) || (condExpr != null && condExpr.isEmpty())) {
-      flow.setConditionType(IBPSequenceFlow.CONDITION_TYPE_NONE);
-      flow.setConditionExpression("");
-      return;
-    }
-    if ("timeout".equals(condType)) {
-      flow.setConditionType(IBPSequenceFlow.CONDITION_TYPE_TIMEOUT);
-      flow.setConditionExpression("");
-      return;
-    }
-    if (Boolean.FALSE.equals(isDefault)
-        && flow.getConditionType() == IBPSequenceFlow.CONDITION_TYPE_DEFAULT) {
-      flow.setConditionType(IBPSequenceFlow.CONDITION_TYPE_NONE);
-      flow.setConditionExpression("");
-    }
-  }
-
-  private static void applyBpmnMessageFlowSpec(
-      IBPMessageFlow flow, BpmnElementSpec spec, VpModelElementFactory factory) {
-    String messageName = spec.getMessageName();
-    if (messageName == null) {
-      return;
-    }
-    if (messageName.isEmpty()) {
-      IBPMessage oldMessage = flow.getMessage();
-      flow.setMessage(null);
-      if (oldMessage != null) {
-        oldMessage.delete();
-      }
-      return;
-    }
-    IBPMessage existing = flow.getMessage();
-    if (existing != null) {
-      existing.setName(messageName);
-    } else {
-      IBPMessage message = factory.createBPMessage();
-      message.setName(messageName);
-      flow.setMessage(message);
-    }
-  }
-
-  private static void applyBpmnStartEventSpec(
-      IBPStartEvent event, BpmnElementSpec spec, VpModelElementFactory factory) {
-    if (spec.getEventTrigger() != null) {
-      IModelElement oldTrigger = event.getTrigger();
-      event.setTrigger(null);
-      if (oldTrigger != null) {
-        oldTrigger.delete();
-      }
-      IModelElement newTrigger = instantiateEventTrigger(factory, spec.getEventTrigger());
-      if (newTrigger != null) {
-        event.setTrigger(newTrigger);
-      }
-    }
-    if (spec.getInterrupting() != null) {
-      applyTriggerInterrupting(event.getTrigger(), spec.getInterrupting(), false);
-    }
-  }
-
-  private static void applyBpmnIntermediateEventSpec(
-      IBPIntermediateEvent event,
-      BpmnElementSpec spec,
-      VpModelElementFactory factory,
-      IModelElement resolvedAttachedHost) {
-    if (spec.getAttachedToId() != null) {
-      if (spec.getAttachedToId().isEmpty()) {
-        detachBoundaryEvent(event);
-      } else if (resolvedAttachedHost != null) {
-        IModelElement previousHost = event.getTarget();
-        if (previousHost == null && isBoundaryHost(event.getParent())) {
-          previousHost = event.getParent();
-        }
-        if (previousHost != null && previousHost != resolvedAttachedHost) {
-          removeIntermediateEventFromHost(previousHost, event);
-        }
-        attachBoundaryEventToHost(event, resolvedAttachedHost);
-      }
-    }
-    if (spec.getEventTrigger() != null) {
-      IModelElement oldTrigger = event.getTrigger();
-      event.setTrigger(null);
-      if (oldTrigger != null) {
-        oldTrigger.delete();
-      }
-      IModelElement newTrigger = instantiateEventTrigger(factory, spec.getEventTrigger());
-      if (newTrigger != null) {
-        event.setTrigger(newTrigger);
-      }
-    }
-    if (spec.getInterrupting() != null) {
-      applyTriggerInterrupting(event.getTrigger(), spec.getInterrupting(), true);
-    }
-    if (spec.getThrowing() != null) {
-      applyTriggerThrowing(event.getTrigger(), spec.getThrowing());
-    }
-  }
-
-  private static void applyBpmnEndEventSpec(
-      IBPEndEvent event, BpmnElementSpec spec, VpModelElementFactory factory) {
-    if (spec.getEventTrigger() != null) {
-      IModelElement oldResult = event.getResult();
-      event.setResult(null);
-      if (oldResult != null) {
-        oldResult.delete();
-      }
-      IModelElement newResult = instantiateEventResult(factory, spec.getEventTrigger());
-      if (newResult != null) {
-        event.setResult(newResult);
-      }
-    }
-  }
-
-  private static void applyBpmnGatewaySpec(
-      IBPGateway gateway, BpmnElementSpec spec, VpModelElementFactory factory) {
-    if (spec.getGatewayType() != null) {
-      IModelElement oldGatewayType = gateway.getGatewayType();
-      gateway.setGatewayType(null);
-      if (oldGatewayType != null) {
-        oldGatewayType.delete();
-      }
-      IModelElement newGatewayType = instantiateGatewayType(factory, spec.getGatewayType());
-      if (newGatewayType != null) {
-        gateway.setGatewayType(newGatewayType);
-      }
-    }
-    if (spec.getGatewayDirection() != null) {
-      gateway.setGatewayDirection(mapGatewayDirection(spec.getGatewayDirection()));
-    }
-  }
-
-  private static String resolveCurrentTriggerName(IModelElement trigger) {
-    if (trigger == null) {
-      return "none";
-    }
-    if (trigger instanceof IBPMessageTrigger) {
-      return "message";
-    }
-    if (trigger instanceof IBPTimerTrigger) {
-      return "timer";
-    }
-    if (trigger instanceof IBPErrorTrigger) {
-      return "error";
-    }
-    if (trigger instanceof IBPEscalationTrigger) {
-      return "escalation";
-    }
-    if (trigger instanceof IBPCancelTrigger) {
-      return "cancel";
-    }
-    if (trigger instanceof IBPCompensationTrigger) {
-      return "compensation";
-    }
-    if (trigger instanceof IBPRuleTrigger) {
-      return "conditional";
-    }
-    if (trigger instanceof IBPLinkTrigger) {
-      return "link";
-    }
-    if (trigger instanceof IBPSignalTrigger) {
-      return "signal";
-    }
-    if (trigger instanceof IBPParallelMultipleTrigger) {
-      return "parallel_multiple";
-    }
-    if (trigger instanceof IBPMultipleTrigger) {
-      return "multiple";
-    }
-    return "none";
-  }
-
-  private static IModelElement instantiateEventTrigger(
-      VpModelElementFactory factory, String eventTrigger) {
-    switch (eventTrigger) {
-      case "none":
-        return null;
-      case "message":
-        return factory.createBPMessageTrigger();
-      case "timer":
-        return factory.createBPTimerTrigger();
-      case "error":
-        return factory.createBPErrorTrigger();
-      case "escalation":
-        return factory.createBPEscalationTrigger();
-      case "cancel":
-        return factory.createBPCancelTrigger();
-      case "compensation":
-        return factory.createBPCompensationTrigger();
-      case "conditional":
-        return factory.createBPRuleTrigger();
-      case "link":
-        return factory.createBPLinkTrigger();
-      case "signal":
-        return factory.createBPSignalTrigger();
-      case "multiple":
-        return factory.createBPMultipleTrigger();
-      case "parallel_multiple":
-        return factory.createBPParallelMultipleTrigger();
-      default:
-        throw new VpValidationException("Unsupported bpmn.eventTrigger: " + eventTrigger);
-    }
-  }
-
-  private static IModelElement instantiateEventResult(
-      VpModelElementFactory factory, String eventTrigger) {
-    switch (eventTrigger) {
-      case "none":
-        return null;
-      case "message":
-        return factory.createBPMessageResult();
-      case "error":
-        return factory.createBPErrorResult();
-      case "escalation":
-        return factory.createBPEscalationResult();
-      case "cancel":
-        return factory.createBPCancelResult();
-      case "compensation":
-        return factory.createBPCompensationResult();
-      case "link":
-        return factory.createBPLinkResult();
-      case "signal":
-        return factory.createBPSignalResult();
-      case "multiple":
-        return factory.createBPMultipleResult();
-      case "terminate":
-        return factory.createBPTerminateResult();
-      default:
-        throw new VpValidationException(
-            "Unsupported bpmn.eventTrigger for BPEndEvent: " + eventTrigger);
-    }
-  }
-
-  private static void applyTriggerInterrupting(
-      IModelElement trigger, boolean interrupting, boolean setCancelActivityToo) {
-    if (trigger instanceof IBPMessageTrigger) {
-      IBPMessageTrigger t = (IBPMessageTrigger) trigger;
-      t.setInterrupting(interrupting);
-      if (setCancelActivityToo) {
-        t.setCancelActivity(interrupting);
-      }
-      return;
-    }
-    if (trigger instanceof IBPTimerTrigger) {
-      IBPTimerTrigger t = (IBPTimerTrigger) trigger;
-      t.setInterrupting(interrupting);
-      if (setCancelActivityToo) {
-        t.setCancelActivity(interrupting);
-      }
-      return;
-    }
-    if (trigger instanceof IBPEscalationTrigger) {
-      IBPEscalationTrigger t = (IBPEscalationTrigger) trigger;
-      t.setInterrupting(interrupting);
-      if (setCancelActivityToo) {
-        t.setCancelActivity(interrupting);
-      }
-      return;
-    }
-    if (trigger instanceof IBPRuleTrigger) {
-      IBPRuleTrigger t = (IBPRuleTrigger) trigger;
-      t.setInterrupting(interrupting);
-      if (setCancelActivityToo) {
-        t.setCancelActivity(interrupting);
-      }
-      return;
-    }
-    if (trigger instanceof IBPSignalTrigger) {
-      IBPSignalTrigger t = (IBPSignalTrigger) trigger;
-      t.setInterrupting(interrupting);
-      if (setCancelActivityToo) {
-        t.setCancelActivity(interrupting);
-      }
-      return;
-    }
-    if (trigger instanceof IBPParallelMultipleTrigger) {
-      ((IBPParallelMultipleTrigger) trigger).setInterrupting(interrupting);
-      return;
-    }
-    if (trigger instanceof IBPMultipleTrigger) {
-      ((IBPMultipleTrigger) trigger).setInterrupting(interrupting);
-      return;
-    }
-    throw new VpValidationException("Current event trigger does not support interrupting flag");
-  }
-
-  private static void applyTriggerThrowing(IModelElement trigger, boolean throwing) {
-    if (trigger instanceof IBPMessageTrigger) {
-      ((IBPMessageTrigger) trigger)
-          .setTriggerType(
-              throwing
-                  ? IBPMessageTrigger.TRIGGER_TYPE_THROWING
-                  : IBPMessageTrigger.TRIGGER_TYPE_CATCHING);
-      return;
-    }
-    if (trigger instanceof IBPEscalationTrigger) {
-      ((IBPEscalationTrigger) trigger)
-          .setTriggerType(
-              throwing
-                  ? IBPEscalationTrigger.TRIGGER_TYPE_THROWING
-                  : IBPEscalationTrigger.TRIGGER_TYPE_CATCHING);
-      return;
-    }
-    if (trigger instanceof IBPCompensationTrigger) {
-      ((IBPCompensationTrigger) trigger)
-          .setTriggerType(
-              throwing
-                  ? IBPCompensationTrigger.TRIGGER_TYPE_THROWING
-                  : IBPCompensationTrigger.TRIGGER_TYPE_CATCHING);
-      return;
-    }
-    if (trigger instanceof IBPLinkTrigger) {
-      ((IBPLinkTrigger) trigger)
-          .setTriggerType(
-              throwing
-                  ? IBPLinkTrigger.TRIGGER_TYPE_THROWING
-                  : IBPLinkTrigger.TRIGGER_TYPE_CATCHING);
-      return;
-    }
-    if (trigger instanceof IBPSignalTrigger) {
-      ((IBPSignalTrigger) trigger)
-          .setTriggerType(
-              throwing
-                  ? IBPSignalTrigger.TRIGGER_TYPE_THROWING
-                  : IBPSignalTrigger.TRIGGER_TYPE_CATCHING);
-      return;
-    }
-    if (trigger instanceof IBPMultipleTrigger) {
-      ((IBPMultipleTrigger) trigger)
-          .setTriggerType(
-              throwing
-                  ? IBPMultipleTrigger.TRIGGER_TYPE_THROWING
-                  : IBPMultipleTrigger.TRIGGER_TYPE_CATCHING);
-      return;
-    }
-    throw new VpValidationException("Current event trigger does not support throwing flag");
-  }
-
-  private static IModelElement instantiateGatewayType(
-      VpModelElementFactory factory, String gatewayType) {
-    switch (gatewayType) {
-      case "none":
-        return null;
-      case "exclusive":
-        return factory.createBPGatewayDataBasedXOR();
-      case "parallel":
-        return factory.createBPGatewayAND();
-      case "inclusive":
-        return factory.createBPGatewayOR();
-      case "event_based":
-        return factory.createBPGatewayEventBasedXOR();
-      case "complex":
-        return factory.createBPGatewayComplex();
-      default:
-        throw new VpValidationException("Unsupported bpmn.gatewayType: " + gatewayType);
-    }
-  }
-
-  private static int mapGatewayDirection(String direction) {
-    switch (direction) {
-      case "unspecified":
-        return IBPGateway.GATEWAY_DIRECTION_UNSPECIFIED;
-      case "converging":
-        return IBPGateway.GATEWAY_DIRECTION_CONVERGING;
-      case "diverging":
-        return IBPGateway.GATEWAY_DIRECTION_DIVERGING;
-      case "mixed":
-        return IBPGateway.GATEWAY_DIRECTION_MIXED;
-      default:
-        throw new VpValidationException("Unsupported bpmn.gatewayDirection: " + direction);
-    }
-  }
-
-  private static void applyBpmnTaskSpec(
-      IBPTask task, BpmnElementSpec spec, VpModelElementFactory factory) {
-    if (spec.getTaskType() != null) {
-      IModelElement oldTaskType = task.getTaskType();
-      task.setTaskType(null);
-      if (oldTaskType != null) {
-        oldTaskType.delete();
-      }
-      IModelElement newTaskType = instantiateBpmnTaskType(factory, spec.getTaskType());
-      if (newTaskType != null) {
-        task.setTaskType(newTaskType);
-      }
-    }
-    if (spec.getLoopType() != null) {
-      applyBpmnLoopType(task.getLoopType(), task::setLoopType, spec.getLoopType(), factory);
-    }
-    if (spec.getIsForCompensation() != null) {
-      task.setCompensation(spec.getIsForCompensation());
-    }
-  }
-
-  private static void applyBpmnSubProcessSpec(
-      IBPSubProcess subProcess, BpmnElementSpec spec, VpModelElementFactory factory) {
-    if (spec.getSubProcessType() != null) {
-      IModelElement oldSpType = subProcess.getSubProcessType();
-      subProcess.setSubProcessType(null);
-      if (oldSpType != null) {
-        oldSpType.delete();
-      }
-      IModelElement newSpType = instantiateBpmnSubProcessType(factory, spec.getSubProcessType());
-      if (newSpType != null) {
-        subProcess.setSubProcessType(newSpType);
-      }
-    }
-    if (spec.getLoopType() != null) {
-      applyBpmnLoopType(
-          subProcess.getLoopType(), subProcess::setLoopType, spec.getLoopType(), factory);
-    }
-    if (spec.getAdHoc() != null) {
-      IBPAdHocSubProcess oldAdHoc = subProcess.getAdHocSubProcess();
-      if (Boolean.TRUE.equals(spec.getAdHoc())) {
-        if (oldAdHoc == null) {
-          subProcess.setAdHocSubProcess(factory.createBPAdHocSubProcess());
-        }
-      } else if (oldAdHoc != null) {
-        subProcess.setAdHocSubProcess(null);
-        oldAdHoc.delete();
-      }
-    }
-    if (spec.getTriggeredByEvent() != null) {
-      subProcess.setTriggeredByEvent(spec.getTriggeredByEvent());
-    }
-    if (spec.getIsTransaction() != null) {
-      subProcess.setIsTransaction(spec.getIsTransaction());
-      if (Boolean.FALSE.equals(spec.getIsTransaction())) {
-        IBPTransaction oldTx = subProcess.getTransaction();
-        if (oldTx != null) {
-          subProcess.setTransaction(null);
-          oldTx.delete();
-        }
-      }
-    }
-    if (spec.getIsForCompensation() != null) {
-      subProcess.setCompensation(spec.getIsForCompensation());
-    }
-  }
-
-  private static void applyBpmnLoopType(
-      IModelElement oldLoop,
-      Consumer<IModelElement> loopSetter,
-      String loopType,
-      VpModelElementFactory factory) {
-    loopSetter.accept(null);
-    if (oldLoop != null) {
-      if (oldLoop instanceof IBPLoopMultiInstance) {
-        IBPLoopMultiInstance oldMi = (IBPLoopMultiInstance) oldLoop;
-        IModelElement oldOrdering = oldMi.getOrdering();
-        oldMi.setOrdering(null);
-        if (oldOrdering != null) {
-          oldOrdering.delete();
-        }
-      }
-      oldLoop.delete();
-    }
-    switch (loopType) {
-      case "none":
-        break;
-      case "standard":
-        loopSetter.accept(factory.createBPLoopStandard());
-        break;
-      case "mi_parallel":
-        {
-          IBPLoopMultiInstance mi = factory.createBPLoopMultiInstance();
-          mi.setOrdering(factory.createBPMIOrderingParallel());
-          loopSetter.accept(mi);
-          break;
-        }
-      case "mi_sequential":
-        {
-          IBPLoopMultiInstance mi = factory.createBPLoopMultiInstance();
-          mi.setOrdering(factory.createBPMIOrderingSequential());
-          loopSetter.accept(mi);
-          break;
-        }
-      default:
-        throw new VpValidationException("Unsupported bpmn.loopType: " + loopType);
-    }
-  }
-
-  private static IModelElement instantiateBpmnTaskType(
-      VpModelElementFactory factory, String taskType) {
-    switch (taskType) {
-      case "none":
-        return null;
-      case "service":
-        return factory.createBPServiceTask();
-      case "user":
-        return factory.createBPUserTask();
-      case "script":
-        return factory.createBPScriptTask();
-      case "manual":
-        return factory.createBPManualTask();
-      case "send":
-        return factory.createBPSendTask();
-      case "receive":
-        return factory.createBPReceiveTask();
-      case "business_rule":
-        return factory.createBPBusinessRuleTask();
-      default:
-        throw new VpValidationException("Unsupported bpmn.taskType: " + taskType);
-    }
-  }
-
-  private static IModelElement instantiateBpmnSubProcessType(
-      VpModelElementFactory factory, String subProcessType) {
-    switch (subProcessType) {
-      case "none":
-        return null;
-      case "embedded":
-        return factory.createBPEmbeddedSubProcess();
-      case "independent":
-        return factory.createBPIndependentSubProcess();
-      case "reference":
-        return factory.createBPReferenceSubProcess();
-      default:
-        throw new VpValidationException("Unsupported bpmn.subProcessType: " + subProcessType);
-    }
-  }
-
   private static boolean needsFactoryForUpdate(UpdateElementRequest request) {
     return !request.getSetTaggedValues().isEmpty()
         || (request.getOperation() != null && request.getOperation().hasParameters())
@@ -3226,1020 +2226,12 @@ public final class VpWriteApiGateway implements VpWriteGateway {
 
   // ---- Activity & State Machine Validation, Mutation & Orphan-Free Cleanup ----
 
-  static void validateActivitySpecForModelType(ActivityElementSpec spec, String normalizedType) {
-    if (spec == null) {
-      return;
-    }
-    if ("ActivityPartition".equals(normalizedType)) {
-      if (spec.hasFlowFields()) {
-        throw new VpValidationException("activity.guard is only valid for ControlFlow/ObjectFlow");
-      }
-      if (spec.getRepresentsId() != null) {
-        if (spec.getRepresentsId().isEmpty()) {
-          throw new VpValidationException("activity.representsId must not be empty on create");
-        }
-        VpWriteSupport.requireValidId(spec.getRepresentsId(), "activity.representsId");
-      }
-      return;
-    }
-    throw new VpValidationException(
-        "activity payload is only valid for ActivityPartition, ControlFlow, and ObjectFlow, got: "
-            + normalizedType);
-  }
-
-  static void validateActivitySpecForRelationshipType(ActivityElementSpec spec, String relType) {
-    if (spec == null) {
-      return;
-    }
-    if ("ControlFlow".equals(relType) || "ObjectFlow".equals(relType)) {
-      if (spec.hasPartitionFields()) {
-        throw new VpValidationException(
-            "activity.representsId is only valid for ActivityPartition");
-      }
-      return;
-    }
-    throw new VpValidationException(
-        "activity payload is only valid for ControlFlow and ObjectFlow, got: " + relType);
-  }
-
-  void validateActivitySpecForTargetElement(
-      ActivityElementSpec spec, IModelElement element, boolean allowEmptyClear) {
-    if (element instanceof IActivityPartition) {
-      if (spec.hasFlowFields()) {
-        throw new VpValidationException("activity.guard is only valid for ControlFlow/ObjectFlow");
-      }
-      if (spec.getRepresentsId() != null) {
-        if (spec.getRepresentsId().isEmpty()) {
-          if (!allowEmptyClear) {
-            throw new VpValidationException("activity.representsId must not be empty");
-          }
-        } else {
-          VpWriteSupport.requireValidId(spec.getRepresentsId(), "activity.representsId");
-        }
-      }
-      return;
-    }
-    if (element instanceof IControlFlow
-        || element instanceof IObjectFlow
-        || element instanceof IActivityObjectFlow) {
-      if (spec.hasPartitionFields()) {
-        throw new VpValidationException(
-            "activity.representsId is only valid for ActivityPartition");
-      }
-      return;
-    }
-    throw new VpValidationException(
-        "activity payload is only valid for ActivityPartition, ControlFlow, and ObjectFlow, got: "
-            + sanitizePlain(element.getModelType()));
-  }
-
-  static void validateStateMachineSpecEnums(StateMachineElementSpec spec) {
-    if (spec == null) {
-      return;
-    }
-    if (spec.getKind() != null
-        && !StateMachineElementSpec.isSupportedTransitionKind(spec.getKind())) {
-      throw new VpValidationException("Unsupported stateMachine.kind: " + spec.getKind());
-    }
-  }
-
-  static void validateStateMachineSpecForModelType(
-      StateMachineElementSpec spec, String normalizedType) {
-    if (spec == null) {
-      return;
-    }
-    validateStateMachineSpecEnums(spec);
-    if ("State2".equals(normalizedType)) {
-      if (spec.hasTransitionFields()) {
-        throw new VpValidationException(
-            "Only entry, doActivity, and exit are valid in stateMachine payload for State");
-      }
-      return;
-    }
-    throw new VpValidationException(
-        "stateMachine payload is only valid for State (State2) elements, got: " + normalizedType);
-  }
-
-  static void validateStateMachineSpecForRelationshipType(
-      StateMachineElementSpec spec, String relType) {
-    if (spec == null) {
-      return;
-    }
-    validateStateMachineSpecEnums(spec);
-    if ("Transition2".equals(relType)) {
-      if (spec.hasStateFields()) {
-        throw new VpValidationException(
-            "Only trigger, guard, effect, and kind are valid in stateMachine payload for"
-                + " Transition");
-      }
-      return;
-    }
-    throw new VpValidationException(
-        "stateMachine payload is only valid for Transition (Transition2), got: " + relType);
-  }
-
-  void validateStateMachineSpecForTargetElement(
-      StateMachineElementSpec spec, IModelElement element) {
-    validateStateMachineSpecEnums(spec);
-    if (element instanceof IState2) {
-      if (spec.hasTransitionFields()) {
-        throw new VpValidationException(
-            "Only entry, doActivity, and exit are valid in stateMachine payload for State");
-      }
-      return;
-    }
-    if (element instanceof ITransition2) {
-      if (spec.hasStateFields()) {
-        throw new VpValidationException(
-            "Only trigger, guard, effect, and kind are valid in stateMachine payload for"
-                + " Transition");
-      }
-      return;
-    }
-    throw new VpValidationException(
-        "stateMachine payload is only valid for State (State2) and Transition (Transition2), got: "
-            + sanitizePlain(element.getModelType()));
-  }
-
-  private IModelElement resolveOptionalRepresentsElement(
-      IProject project, ActivityElementSpec spec) {
-    if (spec == null || spec.getRepresentsId() == null || spec.getRepresentsId().isEmpty()) {
-      return null;
-    }
-    IModelElement elem = findModelElementById(project, spec.getRepresentsId());
-    if (elem == null) {
-      throw new VpNotFoundException("Represents element not found: " + spec.getRepresentsId());
-    }
-    return elem;
-  }
-
-  static void syncActivityPartitionContainment(
-      IDiagramElement oldParentShape, IDiagramElement newParentShape, IModelElement childModel) {
-    if (childModel == null) {
-      return;
-    }
-    IModelElement oldParentModel = oldParentShape != null ? oldParentShape.getModelElement() : null;
-    IModelElement newParentModel = newParentShape != null ? newParentShape.getModelElement() : null;
-    if (oldParentModel instanceof IActivityPartition && oldParentModel != newParentModel) {
-      ((IActivityPartition) oldParentModel).removeContainedElement(childModel);
-    }
-    if (newParentModel instanceof IActivityPartition && oldParentModel != newParentModel) {
-      ((IActivityPartition) newParentModel).addContainedElement(childModel);
-    }
-  }
-
-  static void syncStructuralContainment(
-      IDiagramElement oldParentShape, IDiagramElement newParentShape, IModelElement childModel) {
-    if (childModel == null) {
-      return;
-    }
-    IModelElement oldParentModel = oldParentShape != null ? oldParentShape.getModelElement() : null;
-    IModelElement newParentModel = newParentShape != null ? newParentShape.getModelElement() : null;
-    if (oldParentModel == newParentModel) {
-      return;
-    }
-    if (childModel instanceof IPort) {
-      IPort port = (IPort) childModel;
-      if (oldParentModel != null && port.getParent() == oldParentModel) {
-        detachPortFromParent(oldParentModel, port);
-      }
-      if (newParentModel != null && port.getParent() != newParentModel) {
-        attachPortToParentIfCompatible(newParentModel, port);
-      }
-      return;
-    }
-    if (childModel instanceof IDeploymentSpecification) {
-      IDeploymentSpecification spec = (IDeploymentSpecification) childModel;
-      if (oldParentModel != null && spec.getParent() == oldParentModel) {
-        detachDeploymentSpecFromParent(oldParentModel, spec);
-      }
-      if (newParentModel != null && spec.getParent() != newParentModel) {
-        attachDeploymentSpecToParentIfCompatible(newParentModel, spec);
-      }
-      return;
-    }
-    if (childModel instanceof INode) {
-      INode node = (INode) childModel;
-      if (oldParentModel instanceof INode && node.getParent() == oldParentModel) {
-        ((INode) oldParentModel).removeNode(node);
-      }
-      if (newParentModel instanceof INode && node.getParent() != newParentModel) {
-        ((INode) newParentModel).addNode(node);
-      }
-      return;
-    }
-    if (childModel instanceof IArtifact) {
-      IArtifact artifact = (IArtifact) childModel;
-      if (oldParentModel != null && artifact.getParent() == oldParentModel) {
-        detachArtifactFromParent(oldParentModel, artifact);
-      }
-      if (newParentModel != null && artifact.getParent() != newParentModel) {
-        attachArtifactToParentIfCompatible(newParentModel, artifact);
-      }
-      return;
-    }
-    if (childModel instanceof IComponent) {
-      IComponent component = (IComponent) childModel;
-      if (oldParentModel != null && component.getParent() == oldParentModel) {
-        detachComponentFromParent(oldParentModel, component);
-      }
-      if (newParentModel != null && component.getParent() != newParentModel) {
-        attachComponentToParentIfCompatible(newParentModel, component);
-      }
-    }
-  }
-
-  private static void detachPortFromParent(IModelElement parent, IPort port) {
-    if (parent instanceof IComponent) {
-      ((IComponent) parent).removePort(port);
-    } else if (parent instanceof IClass) {
-      ((IClass) parent).removePort(port);
-    } else if (parent instanceof INode) {
-      ((INode) parent).removePort(port);
-    } else if (parent instanceof IPort) {
-      ((IPort) parent).removePort(port);
-    }
-  }
-
-  private static void attachPortToParentIfCompatible(IModelElement parent, IPort port) {
-    if (parent instanceof IComponent) {
-      ((IComponent) parent).addPort(port);
-    } else if (parent instanceof IClass) {
-      ((IClass) parent).addPort(port);
-    } else if (parent instanceof INode) {
-      ((INode) parent).addPort(port);
-    } else if (parent instanceof IPort) {
-      ((IPort) parent).addPort(port);
-    }
-  }
-
-  private static void detachDeploymentSpecFromParent(
-      IModelElement parent, IDeploymentSpecification spec) {
-    if (parent instanceof IArtifact) {
-      ((IArtifact) parent).removeDeploymentSpecification(spec);
-    } else if (parent instanceof INode) {
-      ((INode) parent).removeDeploymentSpecification(spec);
-    }
-  }
-
-  private static void attachDeploymentSpecToParentIfCompatible(
-      IModelElement parent, IDeploymentSpecification spec) {
-    if (parent instanceof IArtifact) {
-      ((IArtifact) parent).addDeploymentSpecification(spec);
-    } else if (parent instanceof INode) {
-      ((INode) parent).addDeploymentSpecification(spec);
-    }
-  }
-
-  private static void detachArtifactFromParent(IModelElement parent, IArtifact artifact) {
-    if (parent instanceof INode) {
-      ((INode) parent).removeArtifact(artifact);
-    } else if (parent instanceof IArtifact) {
-      ((IArtifact) parent).removeArtifact(artifact);
-    } else if (parent instanceof IDeploymentSpecification) {
-      ((IDeploymentSpecification) parent).removeArtifact(artifact);
-    }
-  }
-
-  private static void attachArtifactToParentIfCompatible(IModelElement parent, IArtifact artifact) {
-    if (parent instanceof INode) {
-      ((INode) parent).addArtifact(artifact);
-    } else if (parent instanceof IArtifact) {
-      ((IArtifact) parent).addArtifact(artifact);
-    } else if (parent instanceof IDeploymentSpecification) {
-      ((IDeploymentSpecification) parent).addArtifact(artifact);
-    }
-  }
-
-  private static void detachComponentFromParent(IModelElement parent, IComponent component) {
-    if (parent instanceof INode) {
-      ((INode) parent).removeComponent(component);
-    } else if (parent instanceof IComponent) {
-      ((IComponent) parent).removeComponent(component);
-    }
-  }
-
-  private static void attachComponentToParentIfCompatible(
-      IModelElement parent, IComponent component) {
-    if (parent instanceof INode) {
-      ((INode) parent).addComponent(component);
-    } else if (parent instanceof IComponent) {
-      ((IComponent) parent).addComponent(component);
-    }
-  }
-
-  static void validateComponentSpecBasic(ComponentElementSpec spec) {
-    if (spec == null) {
-      return;
-    }
-    if (spec.getVisibility() != null
-        && !spec.getVisibility().isEmpty()
-        && !AttributeSpec.isSupportedVisibility(spec.getVisibility())) {
-      throw new VpValidationException("Unsupported component visibility: " + spec.getVisibility());
-    }
-    if (spec.getType() != null && spec.getTypeId() != null) {
-      throw new VpValidationException("component.type and component.typeId are mutually exclusive");
-    }
-    if (spec.getTypeId() != null && !spec.getTypeId().isEmpty()) {
-      VpWriteSupport.requireValidId(spec.getTypeId(), "component.typeId");
-    }
-  }
-
-  static void validateComponentSpecForModelType(ComponentElementSpec spec, String normalizedType) {
-    if (spec == null) {
-      return;
-    }
-    validateComponentSpecBasic(spec);
-    if ("Port".equals(normalizedType)) {
-      if (spec.hasComponentFields()) {
-        throw new VpValidationException(
-            "component.indirectlyInstantiated is only valid for Component");
-      }
-      return;
-    }
-    if ("Component".equals(normalizedType)) {
-      if (spec.hasPortFields()) {
-        throw new VpValidationException(
-            "Port fields in component payload are only valid for Port elements");
-      }
-      return;
-    }
-    throw new VpValidationException(
-        "component payload is only valid for Port and Component elements, got: " + normalizedType);
-  }
-
-  void validateComponentSpecForTargetElement(ComponentElementSpec spec, IModelElement element) {
-    if (spec == null) {
-      return;
-    }
-    validateComponentSpecBasic(spec);
-    if (element instanceof IPort) {
-      if (spec.hasComponentFields()) {
-        throw new VpValidationException(
-            "component.indirectlyInstantiated is only valid for Component");
-      }
-      return;
-    }
-    if (element instanceof IComponent) {
-      if (spec.hasPortFields()) {
-        throw new VpValidationException(
-            "Port fields in component payload are only valid for Port elements");
-      }
-      return;
-    }
-    throw new VpValidationException(
-        "component payload is only valid for Port and Component elements, got: "
-            + sanitizePlain(element.getModelType()));
-  }
-
-  static void validateDeploymentSpecBasic(DeploymentElementSpec spec) {
-    if (spec == null) {
-      return;
-    }
-    if (spec.getFileName() != null && spec.getFileName().length() > MAX_NAME_LENGTH) {
-      throw new VpValidationException(
-          "deployment.fileName exceeds maximum length of " + MAX_NAME_LENGTH);
-    }
-    if (spec.getDeploymentLocation() != null
-        && spec.getDeploymentLocation().length() > MAX_NAME_LENGTH) {
-      throw new VpValidationException(
-          "deployment.deploymentLocation exceeds maximum length of " + MAX_NAME_LENGTH);
-    }
-    if (spec.getExecutionLocation() != null
-        && spec.getExecutionLocation().length() > MAX_NAME_LENGTH) {
-      throw new VpValidationException(
-          "deployment.executionLocation exceeds maximum length of " + MAX_NAME_LENGTH);
-    }
-  }
-
-  static void validateDeploymentSpecForModelType(
-      DeploymentElementSpec spec, String normalizedType) {
-    if (spec == null) {
-      return;
-    }
-    validateDeploymentSpecBasic(spec);
-    if ("Node".equals(normalizedType)) {
-      if (spec.hasArtifactFields() || spec.hasLocationFields()) {
-        throw new VpValidationException(
-            "fileName, deploymentLocation, and executionLocation are not valid on Node");
-      }
-      return;
-    }
-    if ("Artifact".equals(normalizedType)) {
-      if (spec.hasNodeFields() || spec.hasLocationFields()) {
-        throw new VpValidationException(
-            "isActive, deploymentLocation, and executionLocation are not valid on Artifact");
-      }
-      return;
-    }
-    if ("DeploymentSpecification".equals(normalizedType)) {
-      if (spec.hasNodeFields()) {
-        throw new VpValidationException("isActive is only valid on Node");
-      }
-      return;
-    }
-    throw new VpValidationException(
-        "deployment payload is only valid for Node, Artifact, and DeploymentSpecification"
-            + " elements, got: "
-            + normalizedType);
-  }
-
-  void validateDeploymentSpecForTargetElement(DeploymentElementSpec spec, IModelElement element) {
-    if (spec == null) {
-      return;
-    }
-    validateDeploymentSpecBasic(spec);
-    if (element instanceof INode) {
-      if (spec.hasArtifactFields() || spec.hasLocationFields()) {
-        throw new VpValidationException(
-            "fileName, deploymentLocation, and executionLocation are not valid on Node");
-      }
-      return;
-    }
-    if (element instanceof IArtifact) {
-      if (spec.hasNodeFields() || spec.hasLocationFields()) {
-        throw new VpValidationException(
-            "isActive, deploymentLocation, and executionLocation are not valid on Artifact");
-      }
-      return;
-    }
-    if (element instanceof IDeploymentSpecification) {
-      if (spec.hasNodeFields()) {
-        throw new VpValidationException("isActive is only valid on Node");
-      }
-      return;
-    }
-    throw new VpValidationException(
-        "deployment payload is only valid for Node, Artifact, and DeploymentSpecification"
-            + " elements, got: "
-            + sanitizePlain(element.getModelType()));
-  }
-
   private IModelElement resolveOptionalPortTypeElement(
       IProject project, ComponentElementSpec spec) {
     if (spec == null || spec.getTypeId() == null || spec.getTypeId().isEmpty()) {
       return null;
     }
     return resolveTypeElement(project, spec.getTypeId(), "component.typeId");
-  }
-
-  static void applyComponentSpec(
-      IModelElement element, ComponentElementSpec spec, IModelElement resolvedPortType) {
-    if (element instanceof IPort) {
-      IPort port = (IPort) element;
-      if (spec.getTypeId() != null) {
-        if (spec.getTypeId().isEmpty()) {
-          port.setType((IModelElement) null);
-          port.setType("");
-        } else if (resolvedPortType != null) {
-          port.setType(resolvedPortType);
-        }
-      } else if (spec.getType() != null) {
-        if (spec.getType().isEmpty()) {
-          port.setType((IModelElement) null);
-          port.setType("");
-        } else {
-          port.setType((IModelElement) null);
-          port.setType(spec.getType());
-        }
-      }
-      if (spec.getIsService() != null) {
-        port.setService(spec.getIsService());
-      }
-      if (spec.getIsBehavior() != null) {
-        port.setBehavior(spec.getIsBehavior());
-      }
-      if (spec.getIsConjugated() != null) {
-        port.setConjugated(spec.getIsConjugated());
-      }
-      if (spec.getMultiplicity() != null) {
-        if (spec.getMultiplicity().isEmpty()) {
-          port.setMultiplicity(IPort.MULTIPLICITY_UNSPECIFIED);
-        } else {
-          port.setMultiplicity(spec.getMultiplicity());
-        }
-      }
-      if (spec.getVisibility() != null) {
-        if (spec.getVisibility().isEmpty()) {
-          port.setVisibility(IPort.VISIBILITY_UNSPECIFIED);
-        } else {
-          port.setVisibility(mapPortVisibility(spec.getVisibility()));
-        }
-      }
-    } else if (element instanceof IComponent) {
-      IComponent component = (IComponent) element;
-      if (spec.getIndirectlyInstantiated() != null) {
-        component.setIndirectlyInstantiated(spec.getIndirectlyInstantiated());
-      }
-    }
-  }
-
-  private static String mapPortVisibility(String visibility) {
-    switch (visibility) {
-      case "public":
-        return IPort.VISIBILITY_PUBLIC;
-      case "private":
-        return IPort.VISIBILITY_PRIVATE;
-      case "protected":
-        return IPort.VISIBILITY_PROTECTED;
-      case "package":
-        return IPort.VISIBILITY_PACKAGE;
-      case "unspecified":
-      default:
-        return IPort.VISIBILITY_UNSPECIFIED;
-    }
-  }
-
-  static void applyDeploymentSpec(IModelElement element, DeploymentElementSpec spec) {
-    if (element instanceof INode) {
-      INode node = (INode) element;
-      if (spec.getIsActive() != null) {
-        node.setActive(spec.getIsActive());
-      }
-    } else if (element instanceof IArtifact) {
-      IArtifact artifact = (IArtifact) element;
-      if (spec.getFileName() != null) {
-        artifact.setFileName(spec.getFileName());
-      }
-    } else if (element instanceof IDeploymentSpecification) {
-      IDeploymentSpecification depSpec = (IDeploymentSpecification) element;
-      if (spec.getFileName() != null) {
-        depSpec.setFileName(spec.getFileName());
-      }
-      if (spec.getDeploymentLocation() != null) {
-        depSpec.setDeploymentLocation(spec.getDeploymentLocation());
-      }
-      if (spec.getExecutionLocation() != null) {
-        depSpec.setExecutionLocation(spec.getExecutionLocation());
-      }
-    }
-  }
-
-  private static StateMachineElementSpec mergeTransitionGuard(
-      StateMachineElementSpec spec, String topLevelGuard) {
-    if (spec == null) {
-      return new StateMachineElementSpec(null, null, null, null, topLevelGuard, null, null);
-    }
-    if (spec.getGuard() != null || topLevelGuard == null) {
-      return spec;
-    }
-    return new StateMachineElementSpec(
-        spec.getEntry(),
-        spec.getDoActivity(),
-        spec.getExit(),
-        spec.getTrigger(),
-        topLevelGuard,
-        spec.getEffect(),
-        spec.getKind());
-  }
-
-  private static void applyActivitySpec(
-      IModelElement element,
-      ActivityElementSpec spec,
-      IModelElement resolvedRepresents,
-      VpModelElementFactory factory) {
-    if (element instanceof IActivityPartition && spec.getRepresentsId() != null) {
-      IActivityPartition partition = (IActivityPartition) element;
-      partition.setRepresents(spec.getRepresentsId().isEmpty() ? null : resolvedRepresents);
-    }
-    if (spec.getGuard() != null) {
-      applyActivityFlowGuard(element, spec.getGuard(), factory);
-    }
-  }
-
-  static void applyActivityFlowGuard(
-      IModelElement flow, String guardValue, VpModelElementFactory factory) {
-    if (guardValue == null) {
-      return;
-    }
-    if (flow instanceof IControlFlow) {
-      ((IControlFlow) flow).setGuard(guardValue);
-      return;
-    }
-    if (flow instanceof IActivityObjectFlow) {
-      ((IActivityObjectFlow) flow).setGuard(guardValue);
-      return;
-    }
-    if (flow instanceof IObjectFlow) {
-      IObjectFlow objectFlow = (IObjectFlow) flow;
-      IGuard oldGuard = objectFlow.getGuard();
-      if (oldGuard != null) {
-        objectFlow.setGuard(null);
-        oldGuard.delete();
-      }
-      if (!guardValue.isEmpty()) {
-        IGuard newGuard = factory.createGuard();
-        newGuard.setExpression(guardValue);
-        objectFlow.setGuard(newGuard);
-      }
-    }
-  }
-
-  static void applyStateMachineSpec(
-      IModelElement element, StateMachineElementSpec spec, VpModelElementFactory factory) {
-    if (element instanceof IState2) {
-      applyStateMachineStateSpec((IState2) element, spec, factory);
-    } else if (element instanceof ITransition2) {
-      applyStateMachineTransitionSpec((ITransition2) element, spec, factory);
-    }
-  }
-
-  static void applyStateMachineStateSpec(
-      IState2 state, StateMachineElementSpec spec, VpModelElementFactory factory) {
-    if (spec.getEntry() != null) {
-      replaceStateActivity(state::getEntry, state::setEntry, spec.getEntry(), factory);
-    }
-    if (spec.getDoActivity() != null) {
-      replaceStateActivity(
-          state::getDoActivity, state::setDoActivity, spec.getDoActivity(), factory);
-    }
-    if (spec.getExit() != null) {
-      replaceStateActivity(state::getExit, state::setExit, spec.getExit(), factory);
-    }
-  }
-
-  private static void replaceStateActivity(
-      Supplier<IActivity> getter,
-      Consumer<IActivity> setter,
-      String value,
-      VpModelElementFactory factory) {
-    IActivity old = getter.get();
-    if (old != null) {
-      setter.accept(null);
-      old.delete();
-    }
-    if (!value.isEmpty()) {
-      IActivity created = factory.createActivity();
-      created.setName(value);
-      setter.accept(created);
-    }
-  }
-
-  static void applyStateMachineTransitionSpec(
-      ITransition2 transition, StateMachineElementSpec spec, VpModelElementFactory factory) {
-    if (spec.getTrigger() != null) {
-      clearTransitionTriggers(transition);
-      if (!spec.getTrigger().isEmpty()) {
-        ITrigger trigger = factory.createTrigger();
-        trigger.setName(spec.getTrigger());
-        transition.addTriggers2(trigger);
-      }
-    }
-    if (spec.getGuard() != null) {
-      clearTransitionGuard(transition);
-      if (!spec.getGuard().isEmpty()) {
-        IConstraintElement constraint = factory.createConstraintElement();
-        constraint.setName(spec.getGuard());
-        ICompositeValueSpecification valueSpec = factory.createCompositeValueSpecification();
-        valueSpec.setValue(spec.getGuard());
-        constraint.setSpecification(valueSpec);
-        transition.setGuard(constraint);
-      }
-    }
-    if (spec.getEffect() != null) {
-      clearTransitionEffect(transition);
-      if (!spec.getEffect().isEmpty()) {
-        IActivity effect = factory.createActivity();
-        effect.setName(spec.getEffect());
-        effect.setBody(spec.getEffect());
-        transition.setEffect(effect);
-      }
-    }
-    if (spec.getKind() != null) {
-      transition.setKind(mapTransitionKind(spec.getKind()));
-    }
-  }
-
-  private static int mapTransitionKind(String kind) {
-    switch (kind) {
-      case "internal":
-        return ITransition2.KIND_INTERNAL;
-      case "local":
-        return ITransition2.KIND_LOCAL;
-      case "external":
-      default:
-        return ITransition2.KIND_EXTERNAL;
-    }
-  }
-
-  private static void clearTransitionTriggers(ITransition2 transition) {
-    ITrigger[] triggers2 = transition.toTriggers2Array();
-    if (triggers2 != null) {
-      for (ITrigger old : triggers2) {
-        if (old != null) {
-          transition.removeTriggers2(old);
-          old.delete();
-        }
-      }
-    }
-    IModelElement[] triggers = transition.toTriggerArray();
-    if (triggers != null) {
-      for (IModelElement old : triggers) {
-        if (old != null) {
-          transition.removeTrigger(old);
-          old.delete();
-        }
-      }
-    }
-  }
-
-  private static void clearTransitionGuard(ITransition2 transition) {
-    IConstraintElement old = transition.getGuard();
-    if (old != null) {
-      transition.setGuard(null);
-      ICompositeValueSpecification oldSpec = old.getSpecification();
-      if (oldSpec != null) {
-        old.setSpecification(null);
-        oldSpec.delete();
-      }
-      old.delete();
-    }
-  }
-
-  private static void clearTransitionEffect(ITransition2 transition) {
-    IModelElement old = transition.getEffect();
-    if (old != null) {
-      transition.setEffect(null);
-      old.delete();
-    }
-  }
-
-  static void deleteBehavioralSubElements(IModelElement element) {
-    if (element == null) {
-      return;
-    }
-    deleteBehavioralSubElementsRecursive(
-        element, Collections.newSetFromMap(new IdentityHashMap<>()));
-  }
-
-  private static void deleteBehavioralSubElementsRecursive(
-      IModelElement element, Set<IModelElement> visited) {
-    if (element == null || !visited.add(element)) {
-      return;
-    }
-    if (element instanceof IState2) {
-      IState2 state = (IState2) element;
-      IActivity entry = state.getEntry();
-      if (entry != null) {
-        state.setEntry(null);
-        entry.delete();
-      }
-      IActivity doActivity = state.getDoActivity();
-      if (doActivity != null) {
-        state.setDoActivity(null);
-        doActivity.delete();
-      }
-      IActivity exit = state.getExit();
-      if (exit != null) {
-        state.setExit(null);
-        exit.delete();
-      }
-    } else if (element instanceof ITransition2) {
-      ITransition2 transition = (ITransition2) element;
-      clearTransitionTriggers(transition);
-      clearTransitionGuard(transition);
-      clearTransitionEffect(transition);
-    } else if (element instanceof IObjectFlow) {
-      IObjectFlow flow = (IObjectFlow) element;
-      IGuard guard = flow.getGuard();
-      if (guard != null) {
-        flow.setGuard(null);
-        guard.delete();
-      }
-    } else if (element instanceof ITestCase) {
-      clearTestCaseSteps((ITestCase) element);
-    }
-    IModelElement[] children = element.toChildArray();
-    if (children != null) {
-      for (IModelElement child : children) {
-        deleteBehavioralSubElementsRecursive(child, visited);
-      }
-    }
-  }
-
-  static void syncRequirementContainment(
-      IDiagramElement oldParentShape, IDiagramElement newParentShape, IModelElement childModel) {
-    if (!(childModel instanceof IRequirement)) {
-      return;
-    }
-    IModelElement oldParentModel = oldParentShape != null ? oldParentShape.getModelElement() : null;
-    IModelElement newParentModel = newParentShape != null ? newParentShape.getModelElement() : null;
-    if (oldParentModel == newParentModel) {
-      return;
-    }
-    IRequirement req = (IRequirement) childModel;
-    if (oldParentModel instanceof IRequirement && req.getParent() == oldParentModel) {
-      ((IRequirement) oldParentModel).removeRequirement(req);
-    }
-    if (newParentModel instanceof IRequirement && req.getParent() != newParentModel) {
-      ((IRequirement) newParentModel).addRequirement(req);
-    }
-  }
-
-  static void validateRequirementSpecBasic(RequirementElementSpec spec) {
-    if (spec == null) {
-      return;
-    }
-    if (spec.getRequirementId() != null && spec.getRequirementId().length() > MAX_NAME_LENGTH) {
-      throw new VpValidationException(
-          "requirement.requirementId exceeds maximum length of " + MAX_NAME_LENGTH);
-    }
-    if (spec.getText() != null && spec.getText().length() > MAX_DOCUMENTATION_LENGTH) {
-      throw new VpValidationException(
-          "requirement.text exceeds maximum length of " + MAX_DOCUMENTATION_LENGTH);
-    }
-    if (spec.getSource() != null && spec.getSource().length() > MAX_NAME_LENGTH) {
-      throw new VpValidationException(
-          "requirement.source exceeds maximum length of " + MAX_NAME_LENGTH);
-    }
-    if (spec.getKind() != null && spec.getKind().length() > MAX_NAME_LENGTH) {
-      throw new VpValidationException(
-          "requirement.kind exceeds maximum length of " + MAX_NAME_LENGTH);
-    }
-    if (spec.getVerifyMethod() != null && spec.getVerifyMethod().length() > MAX_NAME_LENGTH) {
-      throw new VpValidationException(
-          "requirement.verifyMethod exceeds maximum length of " + MAX_NAME_LENGTH);
-    }
-    if (spec.getRisk() != null && spec.getRisk().length() > MAX_NAME_LENGTH) {
-      throw new VpValidationException(
-          "requirement.risk exceeds maximum length of " + MAX_NAME_LENGTH);
-    }
-  }
-
-  static void validateRequirementSpecForModelType(
-      RequirementElementSpec spec, String normalizedType) {
-    if (spec == null) {
-      return;
-    }
-    validateRequirementSpecBasic(spec);
-    if (!"Requirement".equals(normalizedType)) {
-      throw new VpValidationException(
-          "requirement payload is only valid for Requirement elements, got: " + normalizedType);
-    }
-  }
-
-  void validateRequirementSpecForTargetElement(RequirementElementSpec spec, IModelElement element) {
-    if (spec == null) {
-      return;
-    }
-    validateRequirementSpecBasic(spec);
-    if (!(element instanceof IRequirement)) {
-      throw new VpValidationException(
-          "requirement payload is only valid for Requirement elements, got: "
-              + sanitizePlain(element.getModelType()));
-    }
-  }
-
-  static void applyRequirementSpec(IRequirement req, RequirementElementSpec spec) {
-    if (req == null || spec == null) {
-      return;
-    }
-    if (spec.getRequirementId() != null) {
-      req.setRequirementId(spec.getRequirementId());
-    }
-    if (spec.getText() != null) {
-      req.setText(spec.getText());
-    }
-    if (spec.getSource() != null) {
-      req.setSource(spec.getSource());
-    }
-    if (spec.getKind() != null) {
-      req.setKind(spec.getKind());
-    }
-    if (spec.getVerifyMethod() != null) {
-      req.setVerifyMethod(spec.getVerifyMethod());
-    }
-    if (spec.getRisk() != null) {
-      req.setRisk(spec.getRisk());
-    }
-  }
-
-  static void validateTestCaseSpecBasic(TestCaseElementSpec spec) {
-    if (spec == null) {
-      return;
-    }
-    if (spec.hasSteps()) {
-      validateTestCaseStepSpecs(spec.getSteps(), 1);
-    }
-  }
-
-  private static void validateTestCaseStepSpecs(List<TestCaseStepSpec> steps, int depth) {
-    if (depth > 10) {
-      throw new VpValidationException("testCase.steps exceeds maximum nesting depth of 10");
-    }
-    for (TestCaseStepSpec step : steps) {
-      if (step == null) {
-        throw new VpValidationException("testCase.steps entries must not be null");
-      }
-      if (step.getName() != null && step.getName().length() > MAX_NAME_LENGTH) {
-        throw new VpValidationException(
-            "testCase.steps[].name exceeds maximum length of " + MAX_NAME_LENGTH);
-      }
-      if (step.getProcedure() != null && step.getProcedure().length() > MAX_DOCUMENTATION_LENGTH) {
-        throw new VpValidationException(
-            "testCase.steps[].procedure exceeds maximum length of " + MAX_DOCUMENTATION_LENGTH);
-      }
-      if (step.getExpectedResults() != null
-          && step.getExpectedResults().length() > MAX_DOCUMENTATION_LENGTH) {
-        throw new VpValidationException(
-            "testCase.steps[].expectedResults exceeds maximum length of "
-                + MAX_DOCUMENTATION_LENGTH);
-      }
-      if (!step.getSteps().isEmpty()) {
-        validateTestCaseStepSpecs(step.getSteps(), depth + 1);
-      }
-    }
-  }
-
-  static void validateTestCaseSpecForModelType(TestCaseElementSpec spec, String normalizedType) {
-    if (spec == null) {
-      return;
-    }
-    validateTestCaseSpecBasic(spec);
-    if (!"TestCase".equals(normalizedType)) {
-      throw new VpValidationException(
-          "testCase payload is only valid for TestCase elements, got: " + normalizedType);
-    }
-  }
-
-  void validateTestCaseSpecForTargetElement(TestCaseElementSpec spec, IModelElement element) {
-    if (spec == null) {
-      return;
-    }
-    validateTestCaseSpecBasic(spec);
-    if (!(element instanceof ITestCase)) {
-      throw new VpValidationException(
-          "testCase payload is only valid for TestCase elements, got: "
-              + sanitizePlain(element.getModelType()));
-    }
-  }
-
-  static void applyTestCaseSpec(
-      ITestCase testCase, TestCaseElementSpec spec, VpModelElementFactory factory) {
-    if (testCase == null || spec == null) {
-      return;
-    }
-    if (spec.hasSteps()) {
-      clearTestCaseSteps(testCase);
-      for (TestCaseStepSpec stepSpec : spec.getSteps()) {
-        ITestCaseStep createdStep = buildTestCaseStepTree(stepSpec, factory);
-        testCase.addStep(createdStep);
-      }
-    }
-  }
-
-  static void clearTestCaseSteps(ITestCase testCase) {
-    if (testCase == null) {
-      return;
-    }
-    ITestCaseStep[] existing = testCase.toStepArray();
-    if (existing == null || existing.length == 0) {
-      return;
-    }
-    Set<ITestCaseStep> visited = Collections.newSetFromMap(new IdentityHashMap<>());
-    for (ITestCaseStep step : existing) {
-      if (step == null) {
-        continue;
-      }
-      testCase.removeStep(step);
-      deleteTestCaseStepTree(step, visited);
-    }
-  }
-
-  private static void deleteTestCaseStepTree(ITestCaseStep step, Set<ITestCaseStep> visited) {
-    if (step == null || !visited.add(step)) {
-      return;
-    }
-    ITestCaseStep[] subSteps = step.toStepArray();
-    if (subSteps != null) {
-      for (ITestCaseStep sub : subSteps) {
-        if (sub == null) {
-          continue;
-        }
-        step.removeStep(sub);
-        deleteTestCaseStepTree(sub, visited);
-      }
-    }
-    step.delete();
-  }
-
-  private static ITestCaseStep buildTestCaseStepTree(
-      TestCaseStepSpec spec, VpModelElementFactory factory) {
-    ITestCaseStep step = factory.createTestCaseStep();
-    if (spec.getName() != null) {
-      step.setName(spec.getName());
-    }
-    if (spec.getProcedure() != null) {
-      step.setProcedure(spec.getProcedure());
-    }
-    if (spec.getExpectedResults() != null) {
-      step.setExpectedResults(spec.getExpectedResults());
-    }
-    for (TestCaseStepSpec childSpec : spec.getSteps()) {
-      ITestCaseStep childStep = buildTestCaseStepTree(childSpec, factory);
-      step.addStep(childStep);
-    }
-    return step;
   }
 
   private IModelElement resolveOptionalTypeElement(
@@ -4619,6 +2611,49 @@ public final class VpWriteApiGateway implements VpWriteGateway {
       default:
         throw new VpValidationException("Unsupported operator: " + operator);
     }
+  }
+
+  void validateSequenceFlowEndpoints(IModelElement fromElement, IModelElement toElement) {
+    bpmnWriteValidator.validateSequenceFlowEndpoints(fromElement, toElement);
+  }
+
+  void validateMessageFlowEndpoints(IModelElement fromElement, IModelElement toElement) {
+    bpmnWriteValidator.validateMessageFlowEndpoints(fromElement, toElement);
+  }
+
+  void validateBpmnSpecForTargetElement(BpmnElementSpec spec, IModelElement element) {
+    bpmnWriteValidator.validateBpmnSpecForTargetElement(spec, element);
+  }
+
+  void validateActivitySpecForTargetElement(
+      ActivityElementSpec spec, IModelElement element, boolean allowClearGuard) {
+    activityStateWriteDelegate.validateActivitySpecForTargetElement(spec, element, allowClearGuard);
+  }
+
+  void validateStateMachineSpecForTargetElement(
+      StateMachineElementSpec spec, IModelElement element) {
+    activityStateWriteDelegate.validateStateMachineSpecForTargetElement(spec, element);
+  }
+
+  void validateComponentSpecForTargetElement(ComponentElementSpec spec, IModelElement element) {
+    componentDeploymentWriteDelegate.validateComponentSpecForTargetElement(spec, element);
+  }
+
+  void validateDeploymentSpecForTargetElement(DeploymentElementSpec spec, IModelElement element) {
+    componentDeploymentWriteDelegate.validateDeploymentSpecForTargetElement(spec, element);
+  }
+
+  void validateRequirementSpecForTargetElement(RequirementElementSpec spec, IModelElement element) {
+    requirementWriteDelegate.validateRequirementSpecForTargetElement(spec, element);
+  }
+
+  void validateTestCaseSpecForTargetElement(TestCaseElementSpec spec, IModelElement element) {
+    requirementWriteDelegate.validateTestCaseSpecForTargetElement(spec, element);
+  }
+
+  static void applyActivityFlowGuard(
+      IRelationship relationship, String guardText, VpModelElementFactory factory) {
+    ActivityStateWriteDelegate.applyActivityFlowGuard(relationship, guardText, factory);
   }
 
   public interface ModelElementFactory extends VpModelElementFactory {}

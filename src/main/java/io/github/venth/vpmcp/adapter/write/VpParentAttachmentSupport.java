@@ -1,5 +1,6 @@
 package io.github.venth.vpmcp.adapter.write;
 
+import com.vp.plugin.diagram.IDiagramElement;
 import com.vp.plugin.model.IActivityPartition;
 import com.vp.plugin.model.IActor;
 import com.vp.plugin.model.IArtifact;
@@ -342,5 +343,12 @@ public final class VpParentAttachmentSupport {
       }
     }
     parent.addChild(child);
+  }
+
+  public static void syncDiagramContainment(
+      IDiagramElement oldParent, IDiagramElement newParent, IModelElement modelElement) {
+    ActivityStateWriteDelegate.syncActivityPartitionContainment(oldParent, newParent, modelElement);
+    ComponentDeploymentWriteDelegate.syncStructuralContainment(oldParent, newParent, modelElement);
+    RequirementWriteDelegate.syncRequirementContainment(oldParent, newParent, modelElement);
   }
 }

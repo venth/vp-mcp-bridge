@@ -454,6 +454,11 @@ public final class VpWriteSupport {
     return id;
   }
 
+  public static void validateOptionalNameAndDocumentation(String name, String documentation) {
+    validateOptionalName(name);
+    validateOptionalDocumentation(documentation);
+  }
+
   public static void validateOptionalName(String name) {
     if (name == null) {
       return;
