@@ -536,7 +536,8 @@ func TestDiagramLinterE2E(t *testing.T) {
 		}
 		if errOnlyRes.Summary.ErrorCount != fullRes.Summary.ErrorCount ||
 			errOnlyRes.Summary.WarningCount != fullRes.Summary.WarningCount ||
-			errOnlyRes.Summary.TotalCount != fullRes.Summary.TotalCount {
+			errOnlyRes.Summary.TotalCount != fullRes.Summary.TotalCount ||
+			errOnlyRes.Summary.FilteredCount != len(errOnlyRes.Violations) {
 			t.Fatalf("min_severity=error altered summary counts: got %+v, want %+v", errOnlyRes.Summary, fullRes.Summary)
 		}
 		for _, v := range errOnlyRes.Violations {
@@ -586,6 +587,18 @@ func TestDiagramLinterE2E(t *testing.T) {
 			if v.RuleID == "UML-DEP-001" && v.DiagramElementID == deployedArtShape.ID {
 				t.Fatalf("deployed Artifact %q must NOT trigger UML-DEP-001: %+v", deployedArtShape.ID, v)
 			}
+		}
+
+		// Filtered min_severity="error" on a warnings-only diagram must report FilteredCount == 0.
+		depErrOnly := callValidateDiagram(t, ctx, session, map[string]any{
+			"diagram_id":   depDiag.ID,
+			"min_severity": "error",
+		})
+		if !depErrOnly.Valid || depErrOnly.Summary.FilteredCount != 0 || len(depErrOnly.Violations) != 0 {
+			t.Fatalf("expected min_severity=error on warnings-only diagram to return valid=true and FilteredCount=0, got %+v", depErrOnly)
+		}
+		if depErrOnly.Summary.WarningCount != depRes.Summary.WarningCount || depErrOnly.Summary.TotalCount != depRes.Summary.TotalCount {
+			t.Fatalf("min_severity=error altered DeploymentDiagram summary counts: got %+v, want %+v", depErrOnly.Summary, depRes.Summary)
 		}
 	})
 
