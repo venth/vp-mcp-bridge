@@ -56,32 +56,32 @@ type Options struct {
 
 // AttributeInput defines UML Attribute properties for vp_create_element and vp_update_element.
 type AttributeInput struct {
-	Visibility   *string `json:"visibility,omitempty" jsonschema:"Optional UML visibility (public, private, protected, package)."`
-	Type         *string `json:"type,omitempty" jsonschema:"Optional primitive or textual type name (e.g. String, int, Money). Mutually exclusive with type_id. Pass empty string \"\" on update to clear."`
-	TypeID       *string `json:"type_id,omitempty" jsonschema:"Optional model element ID of a classifier (Class, Interface, DataType) to reference as the attribute type. Mutually exclusive with type. Pass empty string \"\" on update to clear."`
-	Multiplicity *string `json:"multiplicity,omitempty" jsonschema:"Optional UML multiplicity (e.g. 1, 0..1, 0..*, 1..*). Pass empty string \"\" on update to clear."`
-	InitialValue *string `json:"initial_value,omitempty" jsonschema:"Optional initial value expression. Pass empty string \"\" on update to clear."`
-	IsStatic     *bool   `json:"is_static,omitempty" jsonschema:"Optional static (classifier-scoped) flag."`
+	Visibility   *string `json:"visibility,omitempty" jsonschema:"public, private, protected, or package."`
+	Type         *string `json:"type,omitempty" jsonschema:"Textual type name (excl. type_id); \"\" clears."`
+	TypeID       *string `json:"type_id,omitempty" jsonschema:"Classifier element ID (excl. type)."`
+	Multiplicity *string `json:"multiplicity,omitempty" jsonschema:"UML multiplicity (e.g. 1, 0..*); \"\" clears."`
+	InitialValue *string `json:"initial_value,omitempty" jsonschema:"Initial value expression; \"\" clears."`
+	IsStatic     *bool   `json:"is_static,omitempty" jsonschema:"Classifier-scoped static flag."`
 }
 
 // ParameterInput defines a UML Operation parameter.
 type ParameterInput struct {
 	Name         string  `json:"name" jsonschema:"Parameter name."`
-	Type         *string `json:"type,omitempty" jsonschema:"Optional primitive or textual type name. Mutually exclusive with type_id."`
-	TypeID       *string `json:"type_id,omitempty" jsonschema:"Optional model element ID of a classifier to reference as the parameter type. Mutually exclusive with type."`
-	Direction    *string `json:"direction,omitempty" jsonschema:"Optional parameter direction (in, out, inout)."`
-	Multiplicity *string `json:"multiplicity,omitempty" jsonschema:"Optional parameter multiplicity (e.g. 1, 0..*)."`
-	DefaultValue *string `json:"default_value,omitempty" jsonschema:"Optional default value expression."`
+	Type         *string `json:"type,omitempty" jsonschema:"Textual type name (excl. type_id)."`
+	TypeID       *string `json:"type_id,omitempty" jsonschema:"Classifier element ID (excl. type)."`
+	Direction    *string `json:"direction,omitempty" jsonschema:"in, out, or inout."`
+	Multiplicity *string `json:"multiplicity,omitempty" jsonschema:"Parameter multiplicity (e.g. 1, 0..*)."`
+	DefaultValue *string `json:"default_value,omitempty" jsonschema:"Default value expression."`
 }
 
 // OperationInput defines UML Operation properties for vp_create_element and vp_update_element.
 type OperationInput struct {
-	Visibility   *string           `json:"visibility,omitempty" jsonschema:"Optional UML visibility (public, private, protected, package)."`
-	ReturnType   *string           `json:"return_type,omitempty" jsonschema:"Optional primitive or textual return type name (e.g. void, boolean, String). Mutually exclusive with return_type_id. Pass empty string \"\" on update to clear."`
-	ReturnTypeID *string           `json:"return_type_id,omitempty" jsonschema:"Optional model element ID of a classifier to reference as the return type. Mutually exclusive with return_type. Pass empty string \"\" on update to clear."`
-	IsStatic     *bool             `json:"is_static,omitempty" jsonschema:"Optional static (classifier-scoped) flag."`
-	IsAbstract   *bool             `json:"is_abstract,omitempty" jsonschema:"Optional abstract operation flag."`
-	Parameters   *[]ParameterInput `json:"parameters,omitempty" jsonschema:"Optional full list of operation parameters (replaces existing parameters on update). Omit to leave unchanged; pass an empty array [] to clear all parameters."`
+	Visibility   *string           `json:"visibility,omitempty" jsonschema:"public, private, protected, or package."`
+	ReturnType   *string           `json:"return_type,omitempty" jsonschema:"Textual return type (excl. return_type_id); \"\" clears."`
+	ReturnTypeID *string           `json:"return_type_id,omitempty" jsonschema:"Classifier return type ID (excl. return_type)."`
+	IsStatic     *bool             `json:"is_static,omitempty" jsonschema:"Classifier-scoped static flag."`
+	IsAbstract   *bool             `json:"is_abstract,omitempty" jsonschema:"Abstract operation flag."`
+	Parameters   *[]ParameterInput `json:"parameters,omitempty" jsonschema:"Full replacement list on update; [] clears, omit to keep."`
 }
 
 // CombinedFragmentOperandInput defines an operand (branch) of a UML CombinedFragment.
@@ -106,125 +106,125 @@ type CreateCombinedFragmentInput struct {
 
 // BpmnInput defines BPMN 2.0 Task, SubProcess, Event, Gateway, and Flow properties for vp_create_element, vp_create_relationship, and vp_update_element.
 type BpmnInput struct {
-	TaskType            *string `json:"task_type,omitempty" jsonschema:"Optional BPMN 2.0 Task subtype (valid only for BPTask/Task): none, service, user, script, manual, send, receive, business_rule. Pass \"none\" on update to clear."`
-	SubProcessType      *string `json:"sub_process_type,omitempty" jsonschema:"Optional BPMN 2.0 SubProcess subtype (valid only for BPSubProcess/SubProcess): none, embedded, independent, reference. Pass \"none\" on update to clear."`
-	LoopType            *string `json:"loop_type,omitempty" jsonschema:"Optional BPMN 2.0 activity loop marker (valid for BPTask/Task and BPSubProcess/SubProcess): none, standard, mi_parallel, mi_sequential. Pass \"none\" on update to clear."`
-	AdHoc               *bool   `json:"ad_hoc,omitempty" jsonschema:"Optional BPMN 2.0 ad-hoc subprocess marker (valid only for BPSubProcess/SubProcess). Pass false on update to clear."`
-	TriggeredByEvent    *bool   `json:"triggered_by_event,omitempty" jsonschema:"Optional BPMN 2.0 event-triggered subprocess flag (valid only for BPSubProcess/SubProcess)."`
-	IsTransaction       *bool   `json:"is_transaction,omitempty" jsonschema:"Optional BPMN 2.0 transaction subprocess flag (valid only for BPSubProcess/SubProcess)."`
-	IsForCompensation   *bool   `json:"is_for_compensation,omitempty" jsonschema:"Optional BPMN 2.0 compensation activity marker (valid for BPTask/Task and BPSubProcess/SubProcess)."`
-	EventTrigger        *string `json:"event_trigger,omitempty" jsonschema:"Optional BPMN 2.0 Event trigger/result (valid only for BPStartEvent, BPIntermediateEvent, BPEndEvent). StartEvent: none, message, timer, error, escalation, compensation, conditional, signal, multiple, parallel_multiple. IntermediateEvent: none, message, timer, error, escalation, cancel, compensation, conditional, link, signal, multiple, parallel_multiple. EndEvent: none, message, error, escalation, cancel, compensation, link, signal, multiple, terminate. Pass \"none\" on update to clear."`
-	Interrupting        *bool   `json:"interrupting,omitempty" jsonschema:"Optional BPMN 2.0 interrupting/cancel-activity flag (valid for BPStartEvent and BPIntermediateEvent when the effective event_trigger supports it: message, timer, escalation, conditional, signal, multiple, parallel_multiple; invalid on BPEndEvent or trigger \"none\")."`
-	Throwing            *bool   `json:"throwing,omitempty" jsonschema:"Optional BPMN 2.0 catching/throwing flag (valid only for BPIntermediateEvent on triggers supporting catching/throwing: message, escalation, compensation, link, signal, multiple)."`
-	AttachedToID        *string `json:"attached_to_id,omitempty" jsonschema:"Optional host activity model element ID (BPTask, BPSubProcess, or BPCallActivity) to attach a Boundary BPIntermediateEvent to. Pass empty string \"\" in vp_update_element to detach from the host without deleting the event. To render attached on a diagram, also pass the host shape ID as parent_diagram_element_id in vp_add_node_to_diagram."`
-	GatewayType         *string `json:"gateway_type,omitempty" jsonschema:"Optional BPMN 2.0 Gateway type (valid only for BPGateway/Gateway): none, exclusive, parallel, inclusive, event_based, complex. Pass \"none\" on update to clear."`
-	GatewayDirection    *string `json:"gateway_direction,omitempty" jsonschema:"Optional BPMN 2.0 Gateway direction (valid only for BPGateway/Gateway): unspecified, converging, diverging, mixed."`
-	ConditionType       *string `json:"condition_type,omitempty" jsonschema:"Optional BPMN 2.0 SequenceFlow condition type (valid only for BPSequenceFlow/SequenceFlow): none, expression, default, timeout. Pass \"none\" on update to clear."`
-	ConditionExpression *string `json:"condition_expression,omitempty" jsonschema:"Optional BPMN 2.0 SequenceFlow condition expression (valid only for BPSequenceFlow/SequenceFlow; non-empty implies condition_type=\"expression\" if omitted). Pass empty string \"\" on update to clear."`
-	IsDefault           *bool   `json:"is_default,omitempty" jsonschema:"Optional BPMN 2.0 SequenceFlow default flow flag (valid only for BPSequenceFlow/SequenceFlow; true implies condition_type=\"default\" if omitted). Pass false on update to clear default status."`
-	MessageName         *string `json:"message_name,omitempty" jsonschema:"Optional BPMN 2.0 MessageFlow message name backed by IBPMessage (valid only for BPMessageFlow/MessageFlow). Pass empty string \"\" on update to detach and delete the attached IBPMessage."`
+	TaskType            *string `json:"task_type,omitempty" jsonschema:"BPTask subtype; \"none\" clears (see vp://guides/bpmn)."`
+	SubProcessType      *string `json:"sub_process_type,omitempty" jsonschema:"BPSubProcess subtype; \"none\" clears (see vp://guides/bpmn)."`
+	LoopType            *string `json:"loop_type,omitempty" jsonschema:"none, standard, mi_parallel, or mi_sequential."`
+	AdHoc               *bool   `json:"ad_hoc,omitempty" jsonschema:"BPSubProcess ad-hoc marker."`
+	TriggeredByEvent    *bool   `json:"triggered_by_event,omitempty" jsonschema:"BPSubProcess event-triggered flag."`
+	IsTransaction       *bool   `json:"is_transaction,omitempty" jsonschema:"BPSubProcess transaction flag."`
+	IsForCompensation   *bool   `json:"is_for_compensation,omitempty" jsonschema:"BPTask/BPSubProcess compensation marker."`
+	EventTrigger        *string `json:"event_trigger,omitempty" jsonschema:"Event trigger; \"none\" clears (matrix: vp://guides/bpmn)."`
+	Interrupting        *bool   `json:"interrupting,omitempty" jsonschema:"Start/Intermediate Event interrupting flag (vp://guides/bpmn)."`
+	Throwing            *bool   `json:"throwing,omitempty" jsonschema:"Intermediate Event throwing flag (vp://guides/bpmn)."`
+	AttachedToID        *string `json:"attached_to_id,omitempty" jsonschema:"Boundary Event host activity ID; \"\" detaches (vp://guides/bpmn)."`
+	GatewayType         *string `json:"gateway_type,omitempty" jsonschema:"BPGateway type; \"none\" clears (vp://guides/bpmn)."`
+	GatewayDirection    *string `json:"gateway_direction,omitempty" jsonschema:"unspecified, converging, diverging, or mixed."`
+	ConditionType       *string `json:"condition_type,omitempty" jsonschema:"SequenceFlow: none, expression, default, or timeout."`
+	ConditionExpression *string `json:"condition_expression,omitempty" jsonschema:"SequenceFlow expression; \"\" clears."`
+	IsDefault           *bool   `json:"is_default,omitempty" jsonschema:"SequenceFlow default flow flag."`
+	MessageName         *string `json:"message_name,omitempty" jsonschema:"MessageFlow IBPMessage name; \"\" deletes message."`
 }
 
 // ActivityInput defines UML Activity Diagram flow and partition properties for vp_create_element, vp_create_relationship, and vp_update_element.
 type ActivityInput struct {
-	Guard        *string `json:"guard,omitempty" jsonschema:"Optional guard expression for ControlFlow or ObjectFlow. Pass empty string \"\" on update to clear (and delete the underlying IGuard for ObjectFlow without orphans)."`
-	RepresentsID *string `json:"represents_id,omitempty" jsonschema:"Optional model element ID represented by an ActivityPartition. Pass empty string \"\" on update to clear."`
+	Guard        *string `json:"guard,omitempty" jsonschema:"ControlFlow/ObjectFlow guard; \"\" clears."`
+	RepresentsID *string `json:"represents_id,omitempty" jsonschema:"ActivityPartition represented element ID; \"\" clears."`
 }
 
 // StateMachineInput defines UML State Machine properties for State (entry, do_activity, exit) and Transition (trigger, guard, effect, kind).
 type StateMachineInput struct {
-	Entry      *string `json:"entry,omitempty" jsonschema:"Optional State entry behavior text backed by IActivity (valid only for State/State2). Pass empty string \"\" on update to clear and delete the underlying IActivity without orphans."`
-	DoActivity *string `json:"do_activity,omitempty" jsonschema:"Optional State doActivity behavior text backed by IActivity (valid only for State/State2). Pass empty string \"\" on update to clear and delete the underlying IActivity without orphans."`
-	Exit       *string `json:"exit,omitempty" jsonschema:"Optional State exit behavior text backed by IActivity (valid only for State/State2). Pass empty string \"\" on update to clear and delete the underlying IActivity without orphans."`
-	Trigger    *string `json:"trigger,omitempty" jsonschema:"Optional Transition trigger event text backed by ITrigger (valid only for Transition/Transition2). Pass empty string \"\" on update to clear and delete the underlying ITrigger without orphans."`
-	Guard      *string `json:"guard,omitempty" jsonschema:"Optional Transition guard condition backed by IConstraintElement (valid only for Transition/Transition2). Pass empty string \"\" on update to clear and delete the underlying IConstraintElement without orphans."`
-	Effect     *string `json:"effect,omitempty" jsonschema:"Optional Transition effect behavior text backed by IActivity (valid only for Transition/Transition2). Pass empty string \"\" on update to clear and delete the underlying IActivity without orphans."`
-	Kind       *string `json:"kind,omitempty" jsonschema:"Optional Transition kind (valid only for Transition/Transition2): external (default), internal, or local."`
+	Entry      *string `json:"entry,omitempty" jsonschema:"State entry behavior; \"\" deletes."`
+	DoActivity *string `json:"do_activity,omitempty" jsonschema:"State doActivity behavior; \"\" deletes."`
+	Exit       *string `json:"exit,omitempty" jsonschema:"State exit behavior; \"\" deletes."`
+	Trigger    *string `json:"trigger,omitempty" jsonschema:"Transition trigger; \"\" deletes."`
+	Guard      *string `json:"guard,omitempty" jsonschema:"Transition guard; \"\" deletes."`
+	Effect     *string `json:"effect,omitempty" jsonschema:"Transition effect; \"\" deletes."`
+	Kind       *string `json:"kind,omitempty" jsonschema:"Transition kind: external, internal, or local."`
 }
 
 // ComponentInput defines UML Component and Port properties for vp_create_element and vp_update_element.
 type ComponentInput struct {
-	TypeID                 *string `json:"type_id,omitempty" jsonschema:"Optional classifier model element ID (Interface, Class, Component, Actor, DataType) for a Port type (supports $ref:<alias> in vp_batch_mutate). Mutually exclusive with type. Pass empty string \"\" on update to clear the port type."`
-	Type                   *string `json:"type,omitempty" jsonschema:"Optional textual type fallback for a Port when type_id is not set. Mutually exclusive with type_id. Pass empty string \"\" on update to clear the port type."`
-	IsService              *bool   `json:"is_service,omitempty" jsonschema:"Optional UML Port isService flag (valid only for Port)."`
-	IsBehavior             *bool   `json:"is_behavior,omitempty" jsonschema:"Optional UML Port isBehavior flag (valid only for Port)."`
-	IsConjugated           *bool   `json:"is_conjugated,omitempty" jsonschema:"Optional UML Port isConjugated flag (valid only for Port)."`
-	Multiplicity           *string `json:"multiplicity,omitempty" jsonschema:"Optional UML Port multiplicity (e.g. 1, 0..1, 1..*). Pass empty string \"\" on update to clear."`
-	Visibility             *string `json:"visibility,omitempty" jsonschema:"Optional UML Port visibility (public, private, protected, package, unspecified). Pass empty string \"\" on update to clear."`
-	IndirectlyInstantiated *bool   `json:"indirectly_instantiated,omitempty" jsonschema:"Optional UML Component indirectlyInstantiated flag (valid only for Component)."`
+	TypeID                 *string `json:"type_id,omitempty" jsonschema:"Port classifier ID (excl. type, supports $ref); \"\" clears."`
+	Type                   *string `json:"type,omitempty" jsonschema:"Port textual type (excl. type_id); \"\" clears."`
+	IsService              *bool   `json:"is_service,omitempty" jsonschema:"Port isService flag."`
+	IsBehavior             *bool   `json:"is_behavior,omitempty" jsonschema:"Port isBehavior flag."`
+	IsConjugated           *bool   `json:"is_conjugated,omitempty" jsonschema:"Port isConjugated flag."`
+	Multiplicity           *string `json:"multiplicity,omitempty" jsonschema:"Port multiplicity; \"\" clears."`
+	Visibility             *string `json:"visibility,omitempty" jsonschema:"Port visibility; \"\" clears."`
+	IndirectlyInstantiated *bool   `json:"indirectly_instantiated,omitempty" jsonschema:"Component indirectlyInstantiated flag."`
 }
 
 // DeploymentInput defines UML Deployment properties for Node, Artifact, and DeploymentSpecification.
 type DeploymentInput struct {
-	IsActive           *bool   `json:"is_active,omitempty" jsonschema:"Optional active flag on a Deployment Node (valid only for Node)."`
-	FileName           *string `json:"file_name,omitempty" jsonschema:"Optional file name on an Artifact or DeploymentSpecification (e.g. app.jar, deploy.yaml)."`
-	DeploymentLocation *string `json:"deployment_location,omitempty" jsonschema:"Optional deployment location path on a DeploymentSpecification (valid only for DeploymentSpecification)."`
-	ExecutionLocation  *string `json:"execution_location,omitempty" jsonschema:"Optional execution location path on a DeploymentSpecification (valid only for DeploymentSpecification)."`
+	IsActive           *bool   `json:"is_active,omitempty" jsonschema:"Node active flag."`
+	FileName           *string `json:"file_name,omitempty" jsonschema:"Artifact or DeploymentSpecification file name."`
+	DeploymentLocation *string `json:"deployment_location,omitempty" jsonschema:"DeploymentSpecification deployment path."`
+	ExecutionLocation  *string `json:"execution_location,omitempty" jsonschema:"DeploymentSpecification execution path."`
 }
 
 // RequirementInput defines SysML/VP Requirement properties for vp_create_element and vp_update_element.
 type RequirementInput struct {
-	RequirementID *string `json:"requirement_id,omitempty" jsonschema:"Optional requirement identifier (e.g. REQ-001). Pass empty string \"\" on update to clear."`
-	Text          *string `json:"text,omitempty" jsonschema:"Optional requirement specification text. Pass empty string \"\" on update to clear."`
-	Source        *string `json:"source,omitempty" jsonschema:"Optional requirement source/origin. Pass empty string \"\" on update to clear."`
-	Kind          *string `json:"kind,omitempty" jsonschema:"Optional requirement kind/category (e.g. Functional, Security, Performance). Pass empty string \"\" on update to clear."`
-	VerifyMethod  *string `json:"verify_method,omitempty" jsonschema:"Optional verification method (e.g. Analysis, Demonstration, Inspection, Test). Pass empty string \"\" on update to clear."`
-	Risk          *string `json:"risk,omitempty" jsonschema:"Optional risk level (e.g. High, Medium, Low). Pass empty string \"\" on update to clear."`
+	RequirementID *string `json:"requirement_id,omitempty" jsonschema:"Requirement ID (e.g. REQ-001); \"\" clears."`
+	Text          *string `json:"text,omitempty" jsonschema:"Specification text; \"\" clears."`
+	Source        *string `json:"source,omitempty" jsonschema:"Requirement source; \"\" clears."`
+	Kind          *string `json:"kind,omitempty" jsonschema:"Category (e.g. Functional); \"\" clears."`
+	VerifyMethod  *string `json:"verify_method,omitempty" jsonschema:"Verification method (e.g. Test); \"\" clears."`
+	Risk          *string `json:"risk,omitempty" jsonschema:"Risk level (e.g. High, Low); \"\" clears."`
 }
 
 // TestCaseStepInput defines an ordered step (with optional recursive sub-steps) on a TestCase.
 // Nested sub-steps use []map[string]any to keep MCP JSON Schema generation acyclic while supporting
 // arbitrary nesting of {name?, procedure?, expected_results?, steps?}.
 type TestCaseStepInput struct {
-	Name            *string          `json:"name,omitempty" jsonschema:"Optional step name/title."`
-	Procedure       *string          `json:"procedure,omitempty" jsonschema:"Optional test procedure/action."`
-	ExpectedResults *string          `json:"expected_results,omitempty" jsonschema:"Optional expected outcome/assertion."`
-	Steps           []map[string]any `json:"steps,omitempty" jsonschema:"Optional nested sub-steps; each item is an object with optional name, procedure, expected_results, and nested steps array."`
+	Name            *string          `json:"name,omitempty" jsonschema:"Step name."`
+	Procedure       *string          `json:"procedure,omitempty" jsonschema:"Step procedure."`
+	ExpectedResults *string          `json:"expected_results,omitempty" jsonschema:"Expected outcome."`
+	Steps           []map[string]any `json:"steps,omitempty" jsonschema:"Nested sub-steps (see vp://guides/requirements)."`
 }
 
 // TestCaseInput defines TestCase ordered steps for vp_create_element and vp_update_element.
 type TestCaseInput struct {
-	Steps *[]TestCaseStepInput `json:"steps,omitempty" jsonschema:"Optional ordered list of test steps (supporting recursive sub-steps). Omit on update to preserve existing steps; pass an array to replace atomically or [] to clear all steps (recursively deleting removed TestCaseStep instances). To link a TestCase to a Requirement, create a Verify relationship (TestCase -> Requirement) via vp_create_relationship."`
+	Steps *[]TestCaseStepInput `json:"steps,omitempty" jsonschema:"Ordered steps (omit to keep, [] clears; vp://guides/requirements)."`
 }
 
 // UpdateElementInput defines the parameters for the vp_update_element tool.
 type UpdateElementInput struct {
 	ElementID          string             `json:"element_id" jsonschema:"ID of the model element to update."`
-	Name               *string            `json:"name,omitempty" jsonschema:"Optional new name for the element."`
-	Documentation      *string            `json:"documentation,omitempty" jsonschema:"Optional new documentation text. Pass an empty string to clear documentation."`
-	AddStereotypes     []string           `json:"add_stereotypes,omitempty" jsonschema:"Optional list of stereotypes to add to the element."`
-	RemoveStereotypes  []string           `json:"remove_stereotypes,omitempty" jsonschema:"Optional list of stereotypes to remove from the element."`
-	SetTaggedValues    map[string]string  `json:"set_tagged_values,omitempty" jsonschema:"Optional map of tagged value names to string values to create or update."`
-	RemoveTaggedValues []string           `json:"remove_tagged_values,omitempty" jsonschema:"Optional list of tagged value names to remove."`
-	Attribute          *AttributeInput    `json:"attribute,omitempty" jsonschema:"Optional UML Attribute properties to update (valid only when target element is an Attribute)."`
-	Operation          *OperationInput    `json:"operation,omitempty" jsonschema:"Optional UML Operation properties to update (valid only when target element is an Operation)."`
-	BaseClassifierID   *string            `json:"base_classifier_id,omitempty" jsonschema:"Optional classifier model element ID to bind to an InteractionLifeLine. Omit to leave unchanged, or pass empty string \"\" to detach the base classifier."`
-	Bpmn               *BpmnInput         `json:"bpmn,omitempty" jsonschema:"Optional BPMN 2.0 properties to partially update (valid for BPTask, BPSubProcess, BPStartEvent, BPIntermediateEvent, BPEndEvent, BPGateway, BPSequenceFlow, and BPMessageFlow; omitted fields stay unchanged, \"none\" or false clears markers, attached_to_id=\"\" detaches a Boundary Event, condition_expression=\"\" clears flow condition, message_name=\"\" detaches and deletes the attached IBPMessage). Pool black_box and SubProcess collapsed are diagram view properties configured via vp_add_node_to_diagram / vp_update_diagram_element."`
-	Activity           *ActivityInput     `json:"activity,omitempty" jsonschema:"Optional Activity Diagram properties to update (guard for ControlFlow/ObjectFlow, represents_id for ActivityPartition; pass empty string \"\" to clear without orphans)."`
-	StateMachine       *StateMachineInput `json:"state_machine,omitempty" jsonschema:"Optional State Machine properties to update (entry/do_activity/exit for State; trigger/guard/effect/kind for Transition; pass empty string \"\" to clear and delete underlying sub-elements without orphans)."`
-	Component          *ComponentInput    `json:"component,omitempty" jsonschema:"Optional Component/Port properties to update (type_id/type, is_service, is_behavior, is_conjugated, multiplicity, visibility for Port; indirectly_instantiated for Component; pass empty string \"\" to clear Port type/multiplicity/visibility)."`
-	Deployment         *DeploymentInput   `json:"deployment,omitempty" jsonschema:"Optional Deployment properties to update (is_active for Node; file_name for Artifact; file_name/deployment_location/execution_location for DeploymentSpecification)."`
-	Requirement        *RequirementInput  `json:"requirement,omitempty" jsonschema:"Optional Requirement properties to update (requirement_id, text, source, kind, verify_method, risk; pass empty string \"\" to clear any field)."`
-	TestCase           *TestCaseInput     `json:"test_case,omitempty" jsonschema:"Optional TestCase properties to update (steps; omit steps to preserve existing steps, pass [] to clear all steps cleanly). Connect TestCase -> Requirement via Verify relationship."`
+	Name               *string            `json:"name,omitempty" jsonschema:"New name."`
+	Documentation      *string            `json:"documentation,omitempty" jsonschema:"New documentation; \"\" clears."`
+	AddStereotypes     []string           `json:"add_stereotypes,omitempty" jsonschema:"Stereotypes to add."`
+	RemoveStereotypes  []string           `json:"remove_stereotypes,omitempty" jsonschema:"Stereotypes to remove."`
+	SetTaggedValues    map[string]string  `json:"set_tagged_values,omitempty" jsonschema:"Tagged values to set."`
+	RemoveTaggedValues []string           `json:"remove_tagged_values,omitempty" jsonschema:"Tagged value names to remove."`
+	Attribute          *AttributeInput    `json:"attribute,omitempty" jsonschema:"Attribute properties (vp://guides/uml)."`
+	Operation          *OperationInput    `json:"operation,omitempty" jsonschema:"Operation properties (vp://guides/uml)."`
+	BaseClassifierID   *string            `json:"base_classifier_id,omitempty" jsonschema:"InteractionLifeLine classifier ID; \"\" detaches."`
+	Bpmn               *BpmnInput         `json:"bpmn,omitempty" jsonschema:"BPMN 2.0 properties (vp://guides/bpmn)."`
+	Activity           *ActivityInput     `json:"activity,omitempty" jsonschema:"Activity properties (vp://guides/uml)."`
+	StateMachine       *StateMachineInput `json:"state_machine,omitempty" jsonschema:"State Machine properties (vp://guides/uml)."`
+	Component          *ComponentInput    `json:"component,omitempty" jsonschema:"Component/Port properties (vp://guides/uml)."`
+	Deployment         *DeploymentInput   `json:"deployment,omitempty" jsonschema:"Deployment properties (vp://guides/uml)."`
+	Requirement        *RequirementInput  `json:"requirement,omitempty" jsonschema:"Requirement properties (vp://guides/requirements)."`
+	TestCase           *TestCaseInput     `json:"test_case,omitempty" jsonschema:"TestCase steps (vp://guides/requirements)."`
 }
 
 // CreateElementInput defines the parameters for the vp_create_element tool.
 type CreateElementInput struct {
-	ModelType        string             `json:"model_type" jsonschema:"Visual Paradigm model element type. Supported UML types: Package, Class, Interface, Actor, UseCase, Component, Port, Node, Artifact, DeploymentSpecification, Attribute, Operation, InteractionLifeLine, NOTE. Note: Visual Paradigm 18.1 has no separate Device or ExecutionEnvironment model types — model them as Node with stereotypes [\"device\"] or [\"executionEnvironment\"]. Supported Requirements & Testing types: Requirement (supports requirement payload and nesting via parent_id under Requirement or Package/Model; use RQRefine for UseCase -> Requirement), TestCase (supports test_case.steps recursive step tree; connect TestCase -> Requirement via Verify relationship). Supported Activity types: Action (ActivityAction), InitialNode, ActivityFinalNode, FlowFinalNode, DecisionNode, MergeNode, ForkNode, JoinNode, ActivityPartition, ObjectNode. Supported State Machine types: State (State2), Region, InitialPseudoState, FinalState (FinalState2), ChoicePseudoState (Choice), JunctionPseudoState (Junction), ShallowHistoryPseudoState (ShallowHistory), DeepHistoryPseudoState (DeepHistory), TerminatePseudoState (Terminate), ForkPseudoState (Fork), JoinPseudoState (Join). Supported BPMN 2.0 types: BPPool (alias Pool), BPLane (alias Lane, requires parent_id), BPTask (alias Task), BPSubProcess (alias SubProcess), BPStartEvent (alias StartEvent), BPIntermediateEvent (alias IntermediateEvent), BPEndEvent (alias EndEvent), BPGateway (alias Gateway)."`
-	Name             string             `json:"name,omitempty" jsonschema:"Optional name for the new model element."`
-	ParentID         string             `json:"parent_id,omitempty" jsonschema:"Optional ID of the parent container element (e.g. Package, Class, Component, Node, Artifact, DeploymentSpecification, Port, Requirement, ActivityPartition, State, Region, BPPool, BPLane, or BPSubProcess). Required for Attribute, Operation, and BPLane/Lane (must reference a BPPool or BPLane). For Requirement, parent_id on a Requirement (or Package/Model) models containment; UseCase is rejected as parent_id (use RQRefine UseCase -> Requirement instead). For TestCase, parent_id sets package/container ownership (connect TestCase -> Requirement via Verify relationship). For Port, parent_id (when provided) must reference a Component, Class, Node, or Port. For Boundary BPIntermediateEvent, use bpmn.attached_to_id instead of a different parent_id."`
-	Documentation    string             `json:"documentation,omitempty" jsonschema:"Optional documentation text for the new element."`
-	Stereotypes      []string           `json:"stereotypes,omitempty" jsonschema:"Optional list of stereotypes to apply to the new element (e.g. [\"device\"] or [\"executionEnvironment\"] on Node)."`
-	Attribute        *AttributeInput    `json:"attribute,omitempty" jsonschema:"Optional UML Attribute properties (valid when model_type is Attribute): visibility, type or type_id, multiplicity, initial_value, is_static."`
-	Operation        *OperationInput    `json:"operation,omitempty" jsonschema:"Optional UML Operation properties (valid when model_type is Operation): visibility, return_type or return_type_id, is_static, is_abstract, parameters."`
-	BaseClassifierID string             `json:"base_classifier_id,omitempty" jsonschema:"Optional classifier model element ID (Class, Interface, Component, Actor) to bind as the base classifier when model_type is InteractionLifeLine."`
-	Bpmn             *BpmnInput         `json:"bpmn,omitempty" jsonschema:"Optional BPMN 2.0 properties (valid for BPTask/Task, BPSubProcess/SubProcess, BPStartEvent/StartEvent, BPIntermediateEvent/IntermediateEvent, BPEndEvent/EndEvent, and BPGateway/Gateway). Pool black_box and SubProcess collapsed are diagram view properties configured via vp_add_node_to_diagram / vp_update_diagram_element."`
-	Activity         *ActivityInput     `json:"activity,omitempty" jsonschema:"Optional Activity Diagram properties (represents_id for ActivityPartition)."`
-	StateMachine     *StateMachineInput `json:"state_machine,omitempty" jsonschema:"Optional State Machine properties (entry, do_activity, exit for State/State2)."`
-	Component        *ComponentInput    `json:"component,omitempty" jsonschema:"Optional Component/Port properties (type_id/type, is_service, is_behavior, is_conjugated, multiplicity, visibility for Port; indirectly_instantiated for Component)."`
-	Deployment       *DeploymentInput   `json:"deployment,omitempty" jsonschema:"Optional Deployment properties (is_active for Node; file_name for Artifact; file_name, deployment_location, execution_location for DeploymentSpecification)."`
-	Requirement      *RequirementInput  `json:"requirement,omitempty" jsonschema:"Optional Requirement properties (valid when model_type is Requirement): requirement_id, text, source, kind, verify_method, risk."`
-	TestCase         *TestCaseInput     `json:"test_case,omitempty" jsonschema:"Optional TestCase properties (valid when model_type is TestCase): steps (ordered recursive step tree). Connect TestCase -> Requirement via Verify relationship."`
+	ModelType        string             `json:"model_type" jsonschema:"Element type (e.g. Class, Node, Requirement, TestCase, State, Action, BPTask; full list: vp://guides/uml, vp://guides/bpmn, vp://guides/requirements)."`
+	Name             string             `json:"name,omitempty" jsonschema:"Optional element name."`
+	ParentID         string             `json:"parent_id,omitempty" jsonschema:"Optional parent container ID (required for Attribute, Operation, BPLane; Requirement nesting; see vp://guides/*)."`
+	Documentation    string             `json:"documentation,omitempty" jsonschema:"Optional documentation text."`
+	Stereotypes      []string           `json:"stereotypes,omitempty" jsonschema:"Optional stereotypes (e.g. [\"device\"] or [\"executionEnvironment\"] on Node)."`
+	Attribute        *AttributeInput    `json:"attribute,omitempty" jsonschema:"Attribute properties (vp://guides/uml)."`
+	Operation        *OperationInput    `json:"operation,omitempty" jsonschema:"Operation properties (vp://guides/uml)."`
+	BaseClassifierID string             `json:"base_classifier_id,omitempty" jsonschema:"InteractionLifeLine classifier ID."`
+	Bpmn             *BpmnInput         `json:"bpmn,omitempty" jsonschema:"BPMN 2.0 properties (vp://guides/bpmn)."`
+	Activity         *ActivityInput     `json:"activity,omitempty" jsonschema:"Activity properties (vp://guides/uml)."`
+	StateMachine     *StateMachineInput `json:"state_machine,omitempty" jsonschema:"State Machine properties (vp://guides/uml)."`
+	Component        *ComponentInput    `json:"component,omitempty" jsonschema:"Component/Port properties (vp://guides/uml)."`
+	Deployment       *DeploymentInput   `json:"deployment,omitempty" jsonschema:"Deployment properties (vp://guides/uml)."`
+	Requirement      *RequirementInput  `json:"requirement,omitempty" jsonschema:"Requirement properties (vp://guides/requirements)."`
+	TestCase         *TestCaseInput     `json:"test_case,omitempty" jsonschema:"TestCase steps (vp://guides/requirements)."`
 }
 
 // AddNodeToDiagramInput defines the parameters for the vp_add_node_to_diagram tool.
@@ -235,28 +235,28 @@ type AddNodeToDiagramInput struct {
 	Y                      *int   `json:"y,omitempty" jsonschema:"Optional Y coordinate for the diagram shape."`
 	Width                  *int   `json:"width,omitempty" jsonschema:"Optional width for the diagram shape."`
 	Height                 *int   `json:"height,omitempty" jsonschema:"Optional height for the diagram shape."`
-	ParentDiagramElementID string `json:"parent_diagram_element_id,omitempty" jsonschema:"Optional container or host diagram element (shape) ID on the same diagram (e.g. Requirement, Component, Node, Artifact, DeploymentSpecification, ActivityPartition, composite State, Region, Pool, Lane, SubProcess, UML Package, or host Task/SubProcess/CallActivity shape for a Boundary IntermediateEvent) to nest or attach the new shape directly inside (synchronized with model parenting for nested Requirements, Ports, nested Components, Nodes, Artifacts, and DeploymentSpecifications)."`
-	Collapsed              *bool  `json:"collapsed,omitempty" jsonschema:"Optional BPMN SubProcess collapsed presentation state (valid only for BPSubProcess shapes)."`
-	BlackBox               *bool  `json:"black_box,omitempty" jsonschema:"Optional BPMN Pool black-box presentation state (valid only for BPPool shapes)."`
+	ParentDiagramElementID string `json:"parent_diagram_element_id,omitempty" jsonschema:"Optional container or Boundary Event host shape ID (vp://guides/batch-and-layout)."`
+	Collapsed              *bool  `json:"collapsed,omitempty" jsonschema:"Optional BPSubProcess collapsed view state."`
+	BlackBox               *bool  `json:"black_box,omitempty" jsonschema:"Optional BPPool black-box view state."`
 }
 
 // CreateRelationshipInput defines the parameters for the vp_create_relationship tool.
 type CreateRelationshipInput struct {
-	RelationshipType string             `json:"relationship_type" jsonschema:"Relationship type. Supported UML types: Association (also used for Deployment communication paths between Nodes), Dependency, Generalization, Realization (provided interface on Component diagrams), Usage (required interface on Component diagrams), Connector (Port/Component/Interface wiring; no kind property in VP 18.1), Deployment (Node -> Artifact; VP 18.1 requires Node as from_id and Artifact as to_id), Manifestation (creates IDependency with stereotype \"manifest\", typically Artifact -> Component), Message, ControlFlow, ObjectFlow, Transition (Transition2). Supported Requirements types (VP 18.1 endpoint directions): RequirementDerive (Requirement -> Requirement), RQRefine (UseCase -> Requirement), RQTrace (Class -> Requirement; reversed Requirement -> Class fails with 409 Conflict), Satisfy (Component -> Requirement), Verify (TestCase -> Requirement), SysMLCopy (Requirement -> Requirement). Model nested requirement containment via parent_id on Requirement, not as a relationship. Supported BPMN 2.0 types: BPSequenceFlow (alias SequenceFlow), BPMessageFlow (alias MessageFlow)."`
+	RelationshipType string             `json:"relationship_type" jsonschema:"Relationship type (e.g. Association, Realization, Deployment, Manifestation, RequirementDerive, Satisfy, Verify, RQTrace, BPSequenceFlow; full list: vp://guides/*)."`
 	FromID           string             `json:"from_id" jsonschema:"ID of the source model element."`
 	ToID             string             `json:"to_id" jsonschema:"ID of the target model element."`
 	Name             string             `json:"name,omitempty" jsonschema:"Optional name/label for the relationship."`
 	Documentation    string             `json:"documentation,omitempty" jsonschema:"Optional documentation text for the relationship."`
 	Stereotypes      []string           `json:"stereotypes,omitempty" jsonschema:"Optional list of stereotypes to apply to the relationship."`
 	DiagramID        string             `json:"diagram_id,omitempty" jsonschema:"Optional diagram ID on which to also create a visual connector."`
-	FromShapeID      string             `json:"from_shape_id,omitempty" jsonschema:"Optional source diagram shape ID when creating a connector on diagram_id."`
-	ToShapeID        string             `json:"to_shape_id,omitempty" jsonschema:"Optional target diagram shape ID when creating a connector on diagram_id."`
-	MessageKind      string             `json:"message_kind,omitempty" jsonschema:"Optional UML Message kind (valid when relationship_type is Message): synch, asynch, reply, create, or destroy."`
-	OperationID      string             `json:"operation_id,omitempty" jsonschema:"Optional Operation model element ID to bind to a Message (valid when relationship_type is Message)."`
-	Guard            string             `json:"guard,omitempty" jsonschema:"Optional guard expression (valid for Message, ControlFlow, ObjectFlow, and Transition/Transition2)."`
-	Bpmn             *BpmnInput         `json:"bpmn,omitempty" jsonschema:"Optional BPMN 2.0 flow properties. For BPSequenceFlow/SequenceFlow: condition_type (none, expression, default, timeout), condition_expression (non-empty implies expression), is_default (true implies default). For BPMessageFlow/MessageFlow: message_name (creates and attaches IBPMessage when non-empty)."`
-	Activity         *ActivityInput     `json:"activity,omitempty" jsonschema:"Optional Activity Diagram flow properties (guard for ControlFlow or ObjectFlow)."`
-	StateMachine     *StateMachineInput `json:"state_machine,omitempty" jsonschema:"Optional State Machine Transition properties (trigger, guard, effect, kind: external|internal|local)."`
+	FromShapeID      string             `json:"from_shape_id,omitempty" jsonschema:"Optional source shape ID when drawing on diagram_id."`
+	ToShapeID        string             `json:"to_shape_id,omitempty" jsonschema:"Optional target shape ID when drawing on diagram_id."`
+	MessageKind      string             `json:"message_kind,omitempty" jsonschema:"Message kind: synch, asynch, reply, create, destroy, or send."`
+	OperationID      string             `json:"operation_id,omitempty" jsonschema:"Operation ID bound to a Message (synch/asynch)."`
+	Guard            string             `json:"guard,omitempty" jsonschema:"Guard expression (Message, ControlFlow, ObjectFlow, Transition)."`
+	Bpmn             *BpmnInput         `json:"bpmn,omitempty" jsonschema:"BPMN 2.0 flow properties (vp://guides/bpmn)."`
+	Activity         *ActivityInput     `json:"activity,omitempty" jsonschema:"Activity flow properties (vp://guides/uml)."`
+	StateMachine     *StateMachineInput `json:"state_machine,omitempty" jsonschema:"State Machine Transition properties (vp://guides/uml)."`
 }
 
 // RemoveDiagramElementInput defines the parameters for the vp_remove_diagram_element tool.
@@ -368,15 +368,15 @@ type DeleteTraceabilityLinkInput struct {
 
 // BatchOperationInput defines a single constructive step inside vp_batch_mutate.
 type BatchOperationInput struct {
-	Op     string         `json:"op" jsonschema:"Constructive operation name: create_diagram, create_element, update_element, add_node_to_diagram, update_diagram_element, create_relationship, create_combined_fragment, link_subdiagram, create_traceability_link, or layout_diagram. Destructive operations and save_project are rejected."`
-	Alias  string         `json:"alias,omitempty" jsonschema:"Optional unique local alias (pattern ^[A-Za-z][A-Za-z0-9_-]{0,63}$) bound to the primary ID produced by create_diagram, create_element, add_node_to_diagram, create_relationship, create_combined_fragment, or create_traceability_link (kind='trace'). Earlier aliases can be referenced in later steps via \"$ref:<alias>\"."`
-	Params map[string]any `json:"params" jsonschema:"Snake_case parameter object matching the corresponding single tool. Any ID field (including ID arrays such as covered_lifeline_ids) may supply \"$ref:<alias>\" referencing an alias declared by an earlier step."`
+	Op     string         `json:"op" jsonschema:"Constructive op: create_diagram, create_element, update_element, add_node_to_diagram, update_diagram_element, create_relationship, create_combined_fragment, link_subdiagram, create_traceability_link, or layout_diagram."`
+	Alias  string         `json:"alias,omitempty" jsonschema:"Optional unique alias for later \"$ref:<alias>\" references (vp://guides/batch-and-layout)."`
+	Params map[string]any `json:"params" jsonschema:"Snake_case params matching the single tool (supports \"$ref:<alias>\" in ID fields)."`
 }
 
 // BatchMutateInput defines the parameters for the vp_batch_mutate tool.
 type BatchMutateInput struct {
-	DryRun     bool                  `json:"dry_run,omitempty" jsonschema:"When true, runs full Phase 1 read-only validation against the live project without applying any mutations (default: false)."`
-	Operations []BatchOperationInput `json:"operations" jsonschema:"Non-empty ordered list of 1 to 100 constructive operations to validate upfront and execute atomically in a single Swing EDT pass with reverse-order compensation on mid-batch runtime failure."`
+	DryRun     bool                  `json:"dry_run,omitempty" jsonschema:"Validate without mutating (default: false)."`
+	Operations []BatchOperationInput `json:"operations" jsonschema:"Ordered list of 1-100 constructive operations."`
 }
 
 // New constructs an MCP server wired to the given Visual Paradigm HTTP bridge client.
@@ -507,7 +507,7 @@ func New(client *vpclient.Client, version string, opts ...Options) *mcp.Server {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vp_get_active_diagram",
-		Description: "Read the semantic graph (nodes, containers via parentId, edges) of the currently open/active diagram in Visual Paradigm. Use this as the first step whenever the user asks about the current or open diagram. For InteractionDiagram, edges are sorted chronologically from top to bottom. For ActivityDiagram, nodes/edges include lightweight activity metadata (nodeKind, guard). For StateDiagram/StateMachineDiagram, nodes/edges include lightweight stateMachine metadata (entry, doActivity, exit, isComposite, pseudoStateKind, trigger, guard, effect, non-default kind). For ComponentDiagram, nodes/edges include lightweight component metadata (parentId, isService, isBehavior, isConjugated, typeName, multiplicity, indirectlyInstantiated, kind). For DeploymentDiagram, nodes/edges include lightweight deployment metadata (parentId, fileName, deploymentLocation, executionLocation, isActive, isManifestation). For RequirementDiagram, nodes include lightweight requirement/testCase metadata (parentId, requirementId, text, kind, verifyMethod, risk, modelId, stepCount). For BPMN 2.0 BusinessProcessDiagram, nodes and edges include lightweight bpmn metadata. Keep include_bounds and include_docs false (default) to save context, and call vp_get_element only for specific elements of interest.",
+		Description: "Read the semantic graph (nodes, containers via parentId, edges) of the currently open/active diagram in Visual Paradigm. Start here for the current diagram. InteractionDiagram edges are sorted chronologically top-to-bottom; nodes/edges include context-scoped notation metadata (BPMN, Activity, StateMachine, Component, Deployment, Requirement/TestCase). Keep include_bounds and include_docs false (default) to save context.",
 		Annotations: readOnly,
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in GetActiveDiagramInput) (*mcp.CallToolResult, *vpclient.DiagramGraph, error) {
 		graph, err := client.GetActiveDiagram(ctx, in.IncludeBounds, in.IncludeDocs)
@@ -519,7 +519,7 @@ func New(client *vpclient.Client, version string, opts ...Options) *mcp.Server {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vp_get_diagram",
-		Description: "Read the semantic graph (nodes, containers via parentId, edges) of a Visual Paradigm diagram. For InteractionDiagram, edges are sorted chronologically from top to bottom. For ActivityDiagram, nodes/edges include lightweight activity metadata (nodeKind, guard). For StateDiagram/StateMachineDiagram, nodes/edges include lightweight stateMachine metadata (entry, doActivity, exit, isComposite, pseudoStateKind, trigger, guard, effect, non-default kind). For ComponentDiagram, nodes/edges include lightweight component metadata (parentId, isService, isBehavior, isConjugated, typeName, multiplicity, indirectlyInstantiated, kind). For DeploymentDiagram, nodes/edges include lightweight deployment metadata (parentId, fileName, deploymentLocation, executionLocation, isActive, isManifestation). For RequirementDiagram, nodes include lightweight requirement/testCase metadata (parentId, requirementId, text, kind, verifyMethod, risk, modelId, stepCount). For BPMN 2.0 BusinessProcessDiagram, nodes and edges include lightweight bpmn metadata. Keep include_bounds and include_docs false (default) to save context, and call vp_get_element only for specific elements of interest.",
+		Description: "Read the semantic graph (nodes, containers via parentId, edges) of a diagram by ID. InteractionDiagram edges are sorted chronologically top-to-bottom; nodes/edges include context-scoped notation metadata (BPMN, Activity, StateMachine, Component, Deployment, Requirement/TestCase). Keep include_bounds and include_docs false (default) to save context.",
 		Annotations: readOnly,
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in GetDiagramInput) (*mcp.CallToolResult, *vpclient.DiagramGraph, error) {
 		graph, err := client.GetDiagram(ctx, in.DiagramID, vpclient.GetDiagramOptions{
@@ -534,7 +534,7 @@ func New(client *vpclient.Client, version string, opts ...Options) *mcp.Server {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vp_get_element",
-		Description: "Read full details (name, modelType, parentId, childIds, stereotypes, cleaned documentation, semantic operation/attribute/message/Requirement/TestCase/Activity/StateMachine/Component/Deployment/BPMN 2.0 details, optional 1-hop traceability summary when direct transit/trace/requirement links exist, and by default resolved children summaries, model-level relationships, where-used diagrams, attached sub-diagrams, tagged values, and use case scenarios/flows) of a single Visual Paradigm model element by ID. Use for impact analysis (where an element is used across diagrams and what it connects to in the model) and for drilling down into sub-diagrams.",
+		Description: "Read full details of a model element by ID, including semantic UML/BPMN/Requirement/TestCase metadata, optional 1-hop traceability summary, and (by default) children, relationships, where-used diagrams, sub-diagrams, tagged values, and use case scenarios. Use for impact analysis and drill-down into sub-diagrams.",
 		Annotations: readOnly,
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in GetElementInput) (*mcp.CallToolResult, any, error) {
 		opts := vpclient.GetElementOptions{
@@ -683,7 +683,7 @@ func New(client *vpclient.Client, version string, opts ...Options) *mcp.Server {
 func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vp_update_element",
-		Description: "Update an existing Visual Paradigm model element's name, documentation (pass empty string to clear), stereotypes (add/remove), tagged values (set/remove), UML Attribute/Operation properties, InteractionLifeLine base_classifier_id (pass \"\" to detach), Requirement properties (requirement sub-object: requirement_id, text, source, kind, verify_method, risk; pass \"\" to clear), TestCase properties (test_case sub-object: ordered recursive steps; omit steps to preserve, pass [] to clear all steps cleanly; connect TestCase -> Requirement via Verify relationship), Component/Port properties (component sub-object: type_id/type, is_service, is_behavior, is_conjugated, multiplicity, visibility for Port; indirectly_instantiated for Component; pass \"\" to clear Port type), Deployment properties (deployment sub-object: is_active for Node; file_name for Artifact; file_name/deployment_location/execution_location for DeploymentSpecification), Activity flow/partition properties (activity sub-object: guard, represents_id; pass \"\" to clear without orphans), State Machine State/Transition properties (state_machine sub-object: entry/do_activity/exit for State, trigger/guard/effect/kind for Transition; pass \"\" to clear without orphans), or BPMN 2.0 Task/SubProcess/Event/Gateway/SequenceFlow/MessageFlow properties (bpmn sub-object). Pool black_box and SubProcess collapsed are diagram view properties configured via vp_add_node_to_diagram / vp_update_diagram_element.",
+		Description: "Partially update a model element's name, documentation (\"\" clears), stereotypes, tagged values, base_classifier_id, or notation sub-object (attribute, operation, bpmn, activity, state_machine, component, deployment, requirement, test_case). Pass \"none\", false, or \"\" for orphan-free clearing; diagram view states (collapsed, black_box) use vp_update_diagram_element. Guides: vp://guides/bpmn, vp://guides/uml, vp://guides/requirements.",
 		Annotations: &mcp.ToolAnnotations{
 			ReadOnlyHint:    false,
 			DestructiveHint: boolPtr(false),
@@ -720,7 +720,7 @@ func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vp_create_element",
-		Description: "Create a new model element in the active Visual Paradigm project. Supported UML types: Package, Class, Interface, Actor, UseCase, Component (supports component.indirectly_instantiated), Port (supports component type_id/type, is_service, is_behavior, is_conjugated, multiplicity, visibility), Node (supports deployment.is_active; model devices/execution environments via stereotypes [\"device\"] or [\"executionEnvironment\"]), Artifact (supports deployment.file_name), DeploymentSpecification (supports deployment file_name, deployment_location, execution_location), Attribute, Operation, InteractionLifeLine, NOTE. Supported Requirements & Testing types: Requirement (supports requirement payload and parent_id nesting under Requirement or Package/Model; use RQRefine for UseCase -> Requirement), TestCase (supports test_case.steps recursive step tree; TestCaseStep is managed via test_case.steps; connect TestCase -> Requirement via Verify relationship). Supported Activity types: Action (ActivityAction), InitialNode, ActivityFinalNode, FlowFinalNode, DecisionNode, MergeNode, ForkNode, JoinNode, ActivityPartition, ObjectNode. Supported State Machine types: State (State2; supports state_machine entry/do_activity/exit), Region, InitialPseudoState, FinalState (FinalState2), ChoicePseudoState, JunctionPseudoState, ShallowHistoryPseudoState, DeepHistoryPseudoState, TerminatePseudoState, ForkPseudoState, JoinPseudoState. Supported BPMN 2.0 types: BPPool (Pool), BPLane (Lane), BPTask (Task), BPSubProcess (SubProcess), BPStartEvent, BPIntermediateEvent, BPEndEvent, BPGateway.",
+		Description: "Create a model element (UML, Activity, State Machine, Component/Port, Deployment Node/Artifact/DeploymentSpecification, Requirement, TestCase, or BPMN 2.0). Prefer vp_batch_mutate for 3+ elements/links. Key VP 18.1 rules: model devices/execution environments as Node with stereotypes [\"device\"] or [\"executionEnvironment\"]; connect TestCase -> Requirement via Verify. Guides: vp://guides/uml, vp://guides/bpmn, vp://guides/requirements, vp://guides/batch-and-layout.",
 		Annotations: &mcp.ToolAnnotations{
 			ReadOnlyHint:    false,
 			DestructiveHint: boolPtr(false),
@@ -756,7 +756,7 @@ func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vp_add_node_to_diagram",
-		Description: "Add an existing Visual Paradigm model element as a visual shape/node on a diagram, optionally specifying bounds (x, y, width, height), direct container or host attachment via parent_diagram_element_id (Component, Node, Artifact, DeploymentSpecification, ActivityPartition, composite State, Region, Pool, Lane, SubProcess, UML Package, or host Task/SubProcess/CallActivity shape for a Boundary Event), and BPMN view states (collapsed for BPSubProcess, black_box for BPPool).",
+		Description: "Place an existing model element as a shape on a diagram with optional bounds, container/host attachment (parent_diagram_element_id), and BPMN view states (collapsed, black_box). Prefer vp_batch_mutate for 3+ elements/links. Guide: vp://guides/batch-and-layout.",
 		Annotations: &mcp.ToolAnnotations{
 			ReadOnlyHint:    false,
 			DestructiveHint: boolPtr(false),
@@ -781,7 +781,7 @@ func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vp_create_relationship",
-		Description: "Create a model relationship between two elements (and optionally draw a connector on a diagram). Supported UML relationship_type values: Association (also used for Deployment communication paths between Nodes), Dependency, Generalization, Realization (provided interface on Component diagrams), Usage (required interface on Component diagrams), Connector (connects Port/Component/Interface endpoints; no kind property in VP 18.1), Deployment (Node -> Artifact; VP 18.1 requires Node as from_id and Artifact as to_id), Manifestation (creates IDependency with stereotype \"manifest\", typically Artifact -> Component), Message (with message_kind, operation_id, guard), ControlFlow (with guard or activity.guard), ObjectFlow (with guard or activity.guard), Transition (alias Transition2; with state_machine trigger/guard/effect/kind or guard). Supported Requirements relationship_type values (verified VP 18.1 endpoint directions): RequirementDerive (Requirement -> Requirement), RQRefine (UseCase -> Requirement), RQTrace (Class -> Requirement; reversed Requirement -> Class fails with 409 Conflict), Satisfy (Component -> Requirement), Verify (TestCase -> Requirement), SysMLCopy (Requirement -> Requirement). Model nested requirement containment via parent_id on Requirement, not as a relationship. Supported BPMN 2.0 relationship_type values: BPSequenceFlow (alias SequenceFlow) and BPMessageFlow (alias MessageFlow).",
+		Description: "Create a model relationship and optional diagram connector. Prefer vp_batch_mutate for 3+ elements/links. Key VP 18.1 rules: Association covers Node communication paths; Deployment is Node -> Artifact; Manifestation adds \"manifest\"; Requirements directions: RequirementDerive (Requirement -> Requirement), RQRefine (UseCase -> Requirement), RQTrace (Class -> Requirement; reversed returns 409), Satisfy (Component -> Requirement), Verify (TestCase -> Requirement), SysMLCopy. Guides: vp://guides/uml, vp://guides/bpmn, vp://guides/requirements, vp://guides/batch-and-layout.",
 		Annotations: &mcp.ToolAnnotations{
 			ReadOnlyHint:    false,
 			DestructiveHint: boolPtr(false),
@@ -1012,7 +1012,7 @@ func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vp_batch_mutate",
-		Description: "Validate upfront (supporting dry_run=true) and execute 1-100 constructive modeling operations (create_diagram, create_element, update_element, add_node_to_diagram, update_diagram_element, create_relationship, create_combined_fragment, link_subdiagram, create_traceability_link, layout_diagram) in a single Swing EDT pass with local $ref:<alias> substitution and reverse-order compensation on runtime failure. Destructive operations and save_project are rejected.",
+		Description: "Validate upfront (dry_run=true) and execute 1-100 constructive modeling ops in a single Swing EDT pass with $ref:<alias> substitution and reverse-order compensation on failure. Destructive ops and save_project are rejected. Guide: vp://guides/batch-and-layout.",
 		Annotations: &mcp.ToolAnnotations{
 			ReadOnlyHint:    false,
 			DestructiveHint: boolPtr(false),

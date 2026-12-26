@@ -5,7 +5,7 @@ A local loopback bridge and [Model Context Protocol (MCP)](https://modelcontextp
 `vp-mcp-bridge` consists of two components:
 
 1. **Java Plugin (`vp-mcp-bridge.jar`)** — Runs inside Visual Paradigm Desktop, exposes a loopback-only (`127.0.0.1:19876`) JSON HTTP API marshaled onto the Swing Event Dispatch Thread (EDT), and provides one-click UML/BPMN diagram linting directly in the Visual Paradigm UI.
-2. **Go CLI & MCP Server (`vp-mcp-bridge`)** — Runs as a stdio MCP server by default (with `--read-only` support), and includes `install-plugin`, `doctor`, and `version` subcommands for turnkey setup and diagnostics.
+2. **Go CLI & MCP Server (`vp-mcp-bridge`)** — Runs as a stdio MCP server by default (with `--read-only` support), and includes `install-plugin`, `configure-client`, `doctor`, and `version` subcommands for turnkey setup and diagnostics.
 
 ## Installation (Recommended: Homebrew)
 
@@ -202,18 +202,22 @@ Update or clear flow conditions and messages cleanly (without leaving orphaned `
 }
 ```
 
-## MCP Resources (6 Read-Only)
+## MCP Resources (10 Read-Only)
 
-All MCP Resources and Resource Templates return `application/json` and remain available in both default mode and `--read-only` / `VP_MCP_READ_ONLY` mode.
+All MCP Resources and Resource Templates remain available in both default mode and `--read-only` / `VP_MCP_READ_ONLY` mode. The 4 live static resources and 2 templates return `application/json`; the 4 embedded `vp://guides/*` notation guides return `text/markdown` with zero Visual Paradigm HTTP calls.
 
-| URI / Template | Kind | Description |
-| --- | --- | --- |
-| `vp://project` | Static | Active project metadata, backing file status, dirty state, and element/diagram counts (`GET /project`). |
-| `vp://diagrams` | Static | List of all diagrams in the active project (`GET /diagrams`). |
-| `vp://active-diagram` | Static | Full semantic graph of the currently active diagram (`GET /diagrams/active`; returns a clean MCP error if no active diagram is open). |
-| `vp://packages` | Static | Package hierarchy skeleton of the active project (`GET /packages`). |
-| `vp://diagrams/{id}` | Template | Full semantic graph of the diagram identified by `{id}` (`GET /diagrams/{id}`). |
-| `vp://elements/{id}` | Template | Full details of the model element identified by `{id}`, including where-used diagrams, sub-diagrams, and 1-hop traceability summary (`GET /elements/{id}`). |
+| URI / Template | Kind | MIME Type | Description |
+| --- | --- | --- | --- |
+| `vp://project` | Static | `application/json` | Active project metadata, backing file status, dirty state, and element/diagram counts (`GET /project`). |
+| `vp://diagrams` | Static | `application/json` | List of all diagrams in the active project (`GET /diagrams`). |
+| `vp://active-diagram` | Static | `application/json` | Full semantic graph of the currently active diagram (`GET /diagrams/active`; returns a clean MCP error if no active diagram is open). |
+| `vp://packages` | Static | `application/json` | Package hierarchy skeleton of the active project (`GET /packages`). |
+| `vp://guides/bpmn` | Static | `text/markdown` | BPMN 2.0 element/flow types, `event_trigger` + `interrupting`/`throwing` matrices, Boundary Event attachment, view states, orphan-free clearing, and JSON examples. |
+| `vp://guides/uml` | Static | `text/markdown` | UML Class, Sequence, Activity, State Machine, Component/Port, and Deployment types, sub-objects, and relationships. |
+| `vp://guides/requirements` | Static | `text/markdown` | `Requirement` fields, `TestCase` recursive `test_case.steps`, verified VP 18.1 relationship directions, and `vp_get_traceability` `link_kinds`. |
+| `vp://guides/batch-and-layout` | Static | `text/markdown` | `vp_batch_mutate` constructive ops, `$ref:<alias>` substitution, `dry_run`, container/host `parent_diagram_element_id` rules, and `vp_layout_diagram` UX safety. |
+| `vp://diagrams/{id}` | Template | `application/json` | Full semantic graph of the diagram identified by `{id}` (`GET /diagrams/{id}`). |
+| `vp://elements/{id}` | Template | `application/json` | Full details of the model element identified by `{id}`, including where-used diagrams, sub-diagrams, and 1-hop traceability summary (`GET /elements/{id}`). |
 
 ## MCP Prompts (3 Read-Only)
 
@@ -225,6 +229,8 @@ All MCP Prompts provide structured, strictly read-only inspection workflows grou
 | `vp_bpmn_to_spec` | `diagram_id` (optional) | Guided extraction of a structured business process specification from a BPMN 2.0 diagram, covering participants, triggers, activities, gateways, boundary exceptions, message flows, and traceability. |
 | `vp_domain_consistency_check` | `root_element_id` (optional) | Guided repository-wide domain consistency audit combining project metadata, package/model trees, orphan and duplicate detection, and traceability checks. |
 
+> **MCP Client Differences:** Some MCP clients (such as Antigravity) do not automatically expose MCP Prompts like `vp_review_diagram`. In those clients, run the equivalent direct tool workflow: `vp_validate_diagram` → `vp_get_diagram` / `vp_get_active_diagram` → `vp_get_element`.
+
 ## Read-Only Mode
 
 To prevent any model or diagram modifications, start `vp-mcp-bridge` in read-only mode using either the CLI flag or environment variable:
@@ -232,13 +238,30 @@ To prevent any model or diagram modifications, start `vp-mcp-bridge` in read-onl
 - **CLI flag:** `vp-mcp-bridge --read-only`
 - **Environment variable:** `VP_MCP_READ_ONLY=true` (or `VP_MCP_READ_ONLY=1`)
 
-In read-only mode, **write tools are not registered with the MCP server at all**—only the 13 read-only tools (including `vp_validate_diagram`), 6 MCP resources/templates, and 3 MCP prompts are exposed.
+In read-only mode, **write tools are not registered with the MCP server at all**—only the 13 read-only tools (including `vp_validate_diagram`), 10 MCP resources/templates, and 3 MCP prompts are exposed.
 
 ## MCP Client Configuration
 
-Configure your MCP client (e.g., Claude Desktop, Cursor, Antigravity, or another stdio-compatible client) to launch `vp-mcp-bridge` (you can also run `vp-mcp-bridge doctor` to print this snippet):
+### Automated Setup (Recommended)
 
-### Standard Mode (Read & Write)
+Use `vp-mcp-bridge configure-client` to merge the server entry non-destructively and atomically into your client's JSON configuration file (resolving the absolute binary path automatically so macOS GUI clients can launch it reliably without relying on shell `PATH`):
+
+```bash
+vp-mcp-bridge configure-client --client <antigravity|claude-desktop|claude-code|cursor>
+```
+
+Supported flags:
+
+- `--dry-run` — print the planned status and resulting JSON without modifying any file.
+- `--read-only` — add `"args": ["--read-only"]` to disable all write tools.
+- `--bridge-url <url>` — override `env.VP_BRIDGE_URL` (default: `http://127.0.0.1:19876`).
+- `--config-path <path>` — override the default config file path.
+
+### Manual JSON Configuration
+
+Alternatively, configure your MCP client (e.g., Claude Desktop, Cursor, Antigravity, or another stdio-compatible client) manually (you can also run `vp-mcp-bridge doctor` to print this snippet):
+
+#### Standard Mode (Read & Write)
 
 ```json
 {
@@ -253,7 +276,7 @@ Configure your MCP client (e.g., Claude Desktop, Cursor, Antigravity, or another
 }
 ```
 
-### Read-Only Mode
+#### Read-Only Mode
 
 ```json
 {
@@ -341,6 +364,12 @@ cd mcp-server
 go build -o ../bin/vp-mcp-bridge ./cmd/vp-mcp-bridge
 ```
 
+To build `bin/vp-mcp-bridge` and atomically configure Antigravity in one step (forwarding optional `configure-client` flags such as `--dry-run` or `--read-only`):
+
+```bash
+./scripts/link-mcp.sh
+```
+
 ### 4. Package Release Archives & Homebrew Formula (Maintainers)
 
 ```bash
@@ -348,6 +377,12 @@ go build -o ../bin/vp-mcp-bridge ./cmd/vp-mcp-bridge
 ```
 
 Produces `dist/v<version>/` containing the shaded plugin archive (`vp-mcp-bridge-plugin-<ver>.tar.gz`, verified free of `openapi.jar`), cross-compiled macOS/Linux CLI archives (`darwin`/`linux`, `arm64`/`amd64`), `checksums.txt`, and a rendered `vp-mcp-bridge.rb` Homebrew formula.
+
+To run the full release pipeline (pre-flight checks, quality gates, packaging, Homebrew Portable Ruby formula validation, git tagging, GitHub Release creation, and Homebrew tap update):
+
+```bash
+./scripts/publish-release.sh <vX.Y.Z> [--dry-run] [--skip-tests] [--tap-dir <path>]
+```
 
 ### 5. Local VP Open API Index & Quirks (Developers)
 

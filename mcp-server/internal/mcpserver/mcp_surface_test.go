@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -34,27 +35,33 @@ func TestServerRegistersResourcesAndTemplates(t *testing.T) {
 				t.Fatalf("ListResources failed: %v", err)
 			}
 
-			wantStatic := map[string]bool{
-				"vp://project":        false,
-				"vp://diagrams":       false,
-				"vp://active-diagram": false,
-				"vp://packages":       false,
+			wantStatic := map[string]string{
+				"vp://project":                 "application/json",
+				"vp://diagrams":                "application/json",
+				"vp://active-diagram":          "application/json",
+				"vp://packages":                "application/json",
+				"vp://guides/bpmn":             "text/markdown",
+				"vp://guides/uml":              "text/markdown",
+				"vp://guides/requirements":     "text/markdown",
+				"vp://guides/batch-and-layout": "text/markdown",
 			}
+			seenStatic := make(map[string]bool, len(wantStatic))
 			for _, r := range resList.Resources {
-				if _, ok := wantStatic[r.URI]; !ok {
+				wantMIME, ok := wantStatic[r.URI]
+				if !ok {
 					t.Errorf("unexpected static resource URI %q", r.URI)
 					continue
 				}
-				wantStatic[r.URI] = true
-				if r.MIMEType != "application/json" {
-					t.Errorf("resource %q MIMEType=%q, want application/json", r.URI, r.MIMEType)
+				seenStatic[r.URI] = true
+				if r.MIMEType != wantMIME {
+					t.Errorf("resource %q MIMEType=%q, want %q", r.URI, r.MIMEType, wantMIME)
 				}
 				if strings.TrimSpace(r.Description) == "" {
 					t.Errorf("resource %q must have a non-empty description", r.URI)
 				}
 			}
-			for uri, seen := range wantStatic {
-				if !seen {
+			for uri := range wantStatic {
+				if !seenStatic[uri] {
 					t.Errorf("expected static resource %q to be registered", uri)
 				}
 			}
@@ -384,6 +391,83 @@ func TestServerRegistersAndRendersPrompts(t *testing.T) {
 	}
 }
 
+func TestReadStaticGuideResourcesWithoutHTTPCalls(t *testing.T) {
+	var httpCalls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		httpCalls.Add(1)
+		t.Errorf("unexpected HTTP request %s %s", r.Method, r.URL.Path)
+		http.Error(w, "unexpected call", http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+
+	vpClient, err := vpclient.NewClient(srv.URL, srv.Client())
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+
+	guides := []struct {
+		uri     string
+		anchors []string
+	}{
+		{
+			uri:     "vp://guides/bpmn",
+			anchors: []string{"BPTask", "BPSubProcess", "event_trigger", "attached_to_id", "parent_diagram_element_id", "collapsed", "black_box", "SequenceFlow", "MessageFlow"},
+		},
+		{
+			uri:     "vp://guides/uml",
+			anchors: []string{"Attribute", "Operation", "InteractionLifeLine", "CombinedFragment", "ActivityPartition", "State", "Transition", "Port", "DeploymentSpecification", "Manifestation"},
+		},
+		{
+			uri:     "vp://guides/requirements",
+			anchors: []string{"Requirement", "TestCase", "test_case.steps", "RequirementDerive", "RQRefine", "RQTrace", "Satisfy", "Verify", "SysMLCopy", "link_kinds"},
+		},
+		{
+			uri:     "vp://guides/batch-and-layout",
+			anchors: []string{"vp_batch_mutate", "$ref:", "dry_run", "parent_diagram_element_id", "vp_layout_diagram"},
+		},
+	}
+
+	for _, readOnly := range []bool{false, true} {
+		mode := "default"
+		if readOnly {
+			mode = "read-only"
+		}
+		t.Run(mode, func(t *testing.T) {
+			session, cleanup := connectInMemoryWithOptions(t, vpClient, mcpserver.Options{ReadOnly: readOnly})
+			defer cleanup()
+
+			for _, g := range guides {
+				res, err := session.ReadResource(context.Background(), &mcp.ReadResourceParams{URI: g.uri})
+				if err != nil {
+					t.Fatalf("ReadResource(%q) failed: %v", g.uri, err)
+				}
+				if len(res.Contents) != 1 {
+					t.Fatalf("ReadResource(%q) returned %d contents, want 1", g.uri, len(res.Contents))
+				}
+				c := res.Contents[0]
+				if c.URI != g.uri {
+					t.Errorf("ReadResource(%q) content URI=%q, want %q", g.uri, c.URI, g.uri)
+				}
+				if c.MIMEType != "text/markdown" {
+					t.Errorf("ReadResource(%q) MIMEType=%q, want text/markdown", g.uri, c.MIMEType)
+				}
+				if strings.TrimSpace(c.Text) == "" {
+					t.Fatalf("ReadResource(%q) returned empty markdown", g.uri)
+				}
+				for _, anchor := range g.anchors {
+					if !strings.Contains(c.Text, anchor) {
+						t.Errorf("guide %q missing expected anchor %q", g.uri, anchor)
+					}
+				}
+			}
+		})
+	}
+
+	if got := httpCalls.Load(); got != 0 {
+		t.Fatalf("expected 0 HTTP calls when reading vp://guides/* resources, got %d", got)
+	}
+}
+
 func TestReadOnlyModePreservesResourcesPromptsAndReadToolsOnly(t *testing.T) {
 	vpClient, err := vpclient.NewClient("http://127.0.0.1:19876", nil)
 	if err != nil {
@@ -405,8 +489,18 @@ func TestReadOnlyModePreservesResourcesPromptsAndReadToolsOnly(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListResources failed: %v", err)
 	}
-	if len(resources.Resources) != 4 {
-		t.Fatalf("read-only mode exposed %d static resources, want 4", len(resources.Resources))
+	if len(resources.Resources) != 8 {
+		t.Fatalf("read-only mode exposed %d static resources, want 8", len(resources.Resources))
+	}
+
+	for _, uri := range []string{"vp://guides/bpmn", "vp://guides/uml", "vp://guides/requirements", "vp://guides/batch-and-layout"} {
+		res, err := session.ReadResource(context.Background(), &mcp.ReadResourceParams{URI: uri})
+		if err != nil {
+			t.Fatalf("read-only ReadResource(%q) failed: %v", uri, err)
+		}
+		if len(res.Contents) != 1 || res.Contents[0].MIMEType != "text/markdown" {
+			t.Fatalf("read-only ReadResource(%q) returned unexpected contents: %+v", uri, res.Contents)
+		}
 	}
 
 	templates, err := session.ListResourceTemplates(context.Background(), nil)
@@ -424,4 +518,110 @@ func TestReadOnlyModePreservesResourcesPromptsAndReadToolsOnly(t *testing.T) {
 	if len(prompts.Prompts) != 3 {
 		t.Fatalf("read-only mode exposed %d prompts, want 3", len(prompts.Prompts))
 	}
+}
+
+func TestUMLGuideAndSchemaMatchValidationRules(t *testing.T) {
+	vpClient, err := vpclient.NewClient("http://127.0.0.1:19876", nil)
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+
+	session, cleanup := connectInMemory(t, vpClient)
+	defer cleanup()
+
+	t.Run("vp://guides/uml matches Java visibility and type clearing rules", func(t *testing.T) {
+		res, err := session.ReadResource(context.Background(), &mcp.ReadResourceParams{URI: "vp://guides/uml"})
+		if err != nil {
+			t.Fatalf("ReadResource(vp://guides/uml) failed: %v", err)
+		}
+		if len(res.Contents) != 1 {
+			t.Fatalf("expected 1 content item, got %d", len(res.Contents))
+		}
+		text := res.Contents[0].Text
+
+		if strings.Contains(text, "`unspecified`") {
+			t.Errorf("vp://guides/uml must not list `unspecified` as a valid visibility enum value")
+		}
+		if !strings.Contains(text, "`type: \"\"`") {
+			t.Errorf("vp://guides/uml must explicitly document clearing Attribute type via `type: \"\"`")
+		}
+		if !strings.Contains(text, "`return_type: \"\"`") {
+			t.Errorf("vp://guides/uml must explicitly document clearing Operation return type via `return_type: \"\"`")
+		}
+		if strings.Contains(text, "`type` / `type_id` (mutually exclusive): textual type name or classifier element ID; `\"\"` clears on update") {
+			t.Errorf("vp://guides/uml must not imply `type_id: \"\"` clears Attribute type")
+		}
+		if strings.Contains(text, "`return_type` / `return_type_id` (mutually exclusive); `\"\"` clears on update") {
+			t.Errorf("vp://guides/uml must not imply `return_type_id: \"\"` clears Operation return type")
+		}
+	})
+
+	t.Run("tools/list schema descriptions do not claim type_id or return_type_id clears with empty string", func(t *testing.T) {
+		list, err := session.ListTools(context.Background(), nil)
+		if err != nil {
+			t.Fatalf("ListTools failed: %v", err)
+		}
+
+		checkedTools := map[string]bool{
+			"vp_create_element": false,
+			"vp_update_element": false,
+		}
+
+		for _, tool := range list.Tools {
+			if _, ok := checkedTools[tool.Name]; !ok {
+				continue
+			}
+			checkedTools[tool.Name] = true
+
+			raw, err := json.Marshal(tool.InputSchema)
+			if err != nil {
+				t.Fatalf("marshal InputSchema for %s: %v", tool.Name, err)
+			}
+			var schema map[string]any
+			if err := json.Unmarshal(raw, &schema); err != nil {
+				t.Fatalf("unmarshal InputSchema for %s: %v", tool.Name, err)
+			}
+
+			propDesc := func(subObj, field string) string {
+				t.Helper()
+				props, ok := schema["properties"].(map[string]any)
+				if !ok {
+					t.Fatalf("%s schema missing properties", tool.Name)
+				}
+				sub, ok := props[subObj].(map[string]any)
+				if !ok {
+					t.Fatalf("%s schema missing %q sub-object", tool.Name, subObj)
+				}
+				subProps, ok := sub["properties"].(map[string]any)
+				if !ok {
+					t.Fatalf("%s schema %q missing properties", tool.Name, subObj)
+				}
+				f, ok := subProps[field].(map[string]any)
+				if !ok {
+					t.Fatalf("%s schema %q missing field %q", tool.Name, subObj, field)
+				}
+				desc, _ := f["description"].(string)
+				return desc
+			}
+
+			if desc := propDesc("attribute", "type_id"); strings.Contains(desc, `"" clears`) {
+				t.Errorf("%s attribute.type_id description must not claim `\"\" clears`, got %q", tool.Name, desc)
+			}
+			if desc := propDesc("attribute", "type"); !strings.Contains(desc, `"" clears`) {
+				t.Errorf("%s attribute.type description should retain `\"\" clears`, got %q", tool.Name, desc)
+			}
+			if desc := propDesc("operation", "return_type_id"); strings.Contains(desc, `"" clears`) {
+				t.Errorf("%s operation.return_type_id description must not claim `\"\" clears`, got %q", tool.Name, desc)
+			}
+			if desc := propDesc("operation", "return_type"); !strings.Contains(desc, `"" clears`) {
+				t.Errorf("%s operation.return_type description should retain `\"\" clears`, got %q", tool.Name, desc)
+			}
+		}
+
+		for name, seen := range checkedTools {
+			if !seen {
+				t.Errorf("expected tool %q to be present in tools/list", name)
+			}
+		}
+	})
 }
