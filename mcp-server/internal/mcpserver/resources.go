@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"context"
+	"embed"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -12,13 +13,22 @@ import (
 	"github.com/venth/vp-mcp-bridge/mcp-server/internal/vpclient"
 )
 
+//go:embed guides/*.md
+var guidesFS embed.FS
+
 const (
-	resourceMIMETypeJSON = "application/json"
+	resourceMIMETypeJSON     = "application/json"
+	resourceMIMETypeMarkdown = "text/markdown"
 
 	resourceURIProject       = "vp://project"
 	resourceURIDiagrams      = "vp://diagrams"
 	resourceURIActiveDiagram = "vp://active-diagram"
 	resourceURIPackages      = "vp://packages"
+
+	resourceURIGuideBPMN           = "vp://guides/bpmn"
+	resourceURIGuideUML            = "vp://guides/uml"
+	resourceURIGuideRequirements   = "vp://guides/requirements"
+	resourceURIGuideBatchAndLayout = "vp://guides/batch-and-layout"
 
 	resourceTemplateDiagrams = "vp://diagrams/{id}"
 	resourceTemplateElements = "vp://elements/{id}"
@@ -26,6 +36,45 @@ const (
 	resourcePrefixDiagrams = "vp://diagrams/"
 	resourcePrefixElements = "vp://elements/"
 )
+
+type staticGuide struct {
+	uri         string
+	name        string
+	title       string
+	description string
+	filePath    string
+}
+
+var staticGuides = []staticGuide{
+	{
+		uri:         resourceURIGuideBPMN,
+		name:        "guide-bpmn",
+		title:       "BPMN 2.0 Modeling Guide",
+		description: "Static Markdown reference for BPMN 2.0 element/flow types, event trigger matrices, boundary events, view states, orphan-free clearing, and JSON examples.",
+		filePath:    "guides/bpmn.md",
+	},
+	{
+		uri:         resourceURIGuideUML,
+		name:        "guide-uml",
+		title:       "UML Modeling Guide",
+		description: "Static Markdown reference for UML Class, Sequence, Activity, State Machine, Component/Port, and Deployment types, sub-objects, and relationships.",
+		filePath:    "guides/uml.md",
+	},
+	{
+		uri:         resourceURIGuideRequirements,
+		name:        "guide-requirements",
+		title:       "Requirements & Traceability Guide",
+		description: "Static Markdown reference for Requirement fields, TestCase recursive steps, verified VP 18.1 relationship directions, and traceability link_kinds.",
+		filePath:    "guides/requirements.md",
+	},
+	{
+		uri:         resourceURIGuideBatchAndLayout,
+		name:        "guide-batch-and-layout",
+		title:       "Batch Mutation & Layout Guide",
+		description: "Static Markdown reference for vp_batch_mutate constructive ops, $ref:<alias> substitution, dry_run, container/host parenting, and vp_layout_diagram UX safety.",
+		filePath:    "guides/batch-and-layout.md",
+	},
+}
 
 func registerResources(server *mcp.Server, client *vpclient.Client) {
 	server.AddResource(&mcp.Resource{
@@ -128,6 +177,31 @@ func registerResources(server *mcp.Server, client *vpclient.Client) {
 		}
 		return jsonResourceResult(req.Params.URI, elem)
 	})
+
+	for _, g := range staticGuides {
+		guide := g
+		server.AddResource(&mcp.Resource{
+			URI:         guide.uri,
+			Name:        guide.name,
+			Title:       guide.title,
+			Description: guide.description,
+			MIMEType:    resourceMIMETypeMarkdown,
+		}, func(_ context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
+			content, err := guidesFS.ReadFile(guide.filePath)
+			if err != nil {
+				return nil, fmt.Errorf("read embedded guide %s: %w", guide.uri, err)
+			}
+			return &mcp.ReadResourceResult{
+				Contents: []*mcp.ResourceContents{
+					{
+						URI:      req.Params.URI,
+						MIMEType: resourceMIMETypeMarkdown,
+						Text:     string(content),
+					},
+				},
+			}, nil
+		})
+	}
 }
 
 func extractTemplateID(uri, prefix, kind string) (string, error) {
