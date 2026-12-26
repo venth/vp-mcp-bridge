@@ -325,6 +325,71 @@ func TestSampleFixtureContract(t *testing.T) {
 		if msgEdges[2].Message.MessageKind != "reply" {
 			t.Errorf("confirmed messageKind = %q, want %q", msgEdges[2].Message.MessageKind, "reply")
 		}
+
+		// Verify Activation parentId resolution on real VP 18.1 InteractionDiagram
+		nodesByID := make(map[string]*vpclient.Node, len(graph.Nodes))
+		var activationNodes []*vpclient.Node
+		for i := range graph.Nodes {
+			n := &graph.Nodes[i]
+			nodesByID[n.ID] = n
+			if n.ModelType == "Activation" || n.ShapeType == "Activation" {
+				activationNodes = append(activationNodes, n)
+			}
+		}
+		if len(activationNodes) < 4 {
+			t.Fatalf("expected at least 4 Activation nodes in Order Checkout Flow, got %d; nodes=%+v", len(activationNodes), graph.Nodes)
+		}
+
+		hasOrderServiceAct := false
+		hasNestedOrderServiceAct := false
+		hasNotifierAct := false
+		hasCustomerAct := false
+		for _, act := range activationNodes {
+			t.Logf("Activation node: id=%s modelElementId=%s shapeType=%s modelType=%s parentId=%q",
+				act.ID, act.ModelElementID, act.ShapeType, act.ModelType, act.ParentID)
+			if act.ParentID == "" {
+				t.Errorf("Activation %s has empty parentId: %+v", act.ID, act)
+				continue
+			}
+			parent, ok := nodesByID[act.ParentID]
+			if !ok {
+				t.Errorf("Activation %s parentId %q does not match any node on diagram", act.ID, act.ParentID)
+				continue
+			}
+			switch act.ParentID {
+			case orderServiceLifeline.ID:
+				hasOrderServiceAct = true
+			case notifierLifeline.ID:
+				hasNotifierAct = true
+			case customerNode.ID:
+				hasCustomerAct = true
+			default:
+				if (parent.ModelType == "Activation" || parent.ShapeType == "Activation") &&
+					parent.ParentID == orderServiceLifeline.ID {
+					hasNestedOrderServiceAct = true
+				}
+			}
+		}
+		if !hasOrderServiceAct {
+			t.Errorf("expected Activation with parentId=%q (: OrderService)", orderServiceLifeline.ID)
+		}
+		if !hasNestedOrderServiceAct {
+			t.Errorf("expected nested Activation whose parent Activation has parentId=%q (: OrderService)", orderServiceLifeline.ID)
+		}
+		if !hasNotifierAct {
+			t.Errorf("expected Activation with parentId=%q (notifier : EmailNotifier)", notifierLifeline.ID)
+		}
+		if !hasCustomerAct {
+			t.Errorf("expected Activation with parentId=%q (Customer InteractionActor via IMessage fallback)", customerNode.ID)
+		}
+
+		// Verify vp_validate_diagram produces no false-positive UML-SEQ-001 when messages attach to Activations
+		valRes := callValidateDiagram(t, ctx, session, map[string]any{
+			"diagram_id": checkoutFlowSummary.ID,
+		})
+		if hasRuleViolation(valRes, "UML-SEQ-001") {
+			t.Errorf("unexpected false-positive UML-SEQ-001 violation on Order Checkout Flow: %+v", valRes.Violations)
+		}
 	})
 
 	// 3. Diagram 3: System Use Cases (Use Case Diagram)

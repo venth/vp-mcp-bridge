@@ -718,6 +718,9 @@ public final class VpApiGateway implements VpGateway {
       }
     }
 
+    InteractionActivationParentResolver activationParents =
+        InteractionActivationParentResolver.forDiagram(
+            diagram, orderedShapes, seenIds, modelElementIdToShapeId, this::sanitizePlain);
     List<NodeDto> nodes = new ArrayList<>(orderedShapes.size());
     for (IShapeUIModel shape : orderedShapes) {
       nodes.add(
@@ -726,6 +729,7 @@ public final class VpApiGateway implements VpGateway {
               inferredParents.get(shape),
               modelElementIdToShapeId,
               partitionShapeByContainedModelId,
+              activationParents,
               isActivityDiagram,
               isStateDiagram,
               isComponentDiagram,
@@ -774,6 +778,7 @@ public final class VpApiGateway implements VpGateway {
       IDiagramElement fallbackParent,
       Map<String, String> modelElementIdToShapeId,
       Map<String, String> partitionShapeByContainedModelId,
+      InteractionActivationParentResolver activationParents,
       boolean isActivityDiagram,
       boolean isStateDiagram,
       boolean isComponentDiagram,
@@ -815,6 +820,7 @@ public final class VpApiGateway implements VpGateway {
         parentId = partitionShapeId;
       }
     }
+    parentId = activationParents.resolveParentId(parentId, id, shapeType, model, modelElementId);
 
     List<String> stereotypes = extractStereotypes(model);
     Optional<String> documentation =

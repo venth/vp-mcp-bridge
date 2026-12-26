@@ -10,6 +10,7 @@ import com.vp.plugin.diagram.IDiagramTypeConstants;
 import com.vp.plugin.diagram.IDiagramUIModel;
 import com.vp.plugin.diagram.IInteractionDiagramUIModel;
 import com.vp.plugin.diagram.IShapeUIModel;
+import com.vp.plugin.model.IActivation;
 import com.vp.plugin.model.IActor;
 import com.vp.plugin.model.IAssociation;
 import com.vp.plugin.model.IAttribute;
@@ -181,6 +182,16 @@ class SampleFixtureGeneratorTest {
     assertThat(ctx.stateOf(lifelines.get(1)).get("name")).isEqualTo("notifier");
     assertThat(ctx.stateOf(lifelines.get(1)).get("baseClassifier")).isSameAs(emailNotifier);
 
+    List<Object> activations = ctx.createdByType.get(IActivation.class);
+    assertThat(activations).hasSize(4);
+    Object customerAct = activations.get(0);
+    Object orderServiceAct = activations.get(1);
+    Object nestedNotifyAct = activations.get(2);
+    Object notifierAct = activations.get(3);
+    assertThat(ctx.listOf(lifelines.get(0), "activations")).containsExactly(orderServiceAct);
+    assertThat(ctx.listOf(orderServiceAct, "activations")).containsExactly(nestedNotifyAct);
+    assertThat(ctx.listOf(lifelines.get(1), "activations")).containsExactly(notifierAct);
+
     List<Object> fragments = ctx.createdByType.get(ICombinedFragment.class);
     assertThat(fragments).hasSize(1);
     assertThat(ctx.stateOf(fragments.get(0)).get("operator"))
@@ -201,7 +212,13 @@ class SampleFixtureGeneratorTest {
         .containsExactly("placeOrder", "sendNotification", "confirmed");
     assertThat(ctx.stateOf(ctx.stateOf(messages.get(0)).get("actionType")).get("operation"))
         .isSameAs(placeOrderOp);
+    assertThat(ctx.stateOf(messages.get(0)).get("fromActivation")).isSameAs(customerAct);
+    assertThat(ctx.stateOf(messages.get(0)).get("toActivation")).isSameAs(orderServiceAct);
     assertThat(ctx.stateOf(messages.get(1)).get("asynchronous")).isEqualTo(Boolean.TRUE);
+    assertThat(ctx.stateOf(messages.get(1)).get("fromActivation")).isSameAs(nestedNotifyAct);
+    assertThat(ctx.stateOf(messages.get(1)).get("toActivation")).isSameAs(notifierAct);
+    assertThat(ctx.stateOf(messages.get(2)).get("fromActivation")).isSameAs(orderServiceAct);
+    assertThat(ctx.stateOf(messages.get(2)).get("toActivation")).isSameAs(customerAct);
     assertThat(ctx.listOf(operands.get(0), "messages")).containsExactly(messages.get(1));
 
     // Verify strictly increasing Y coordinates on sequence message connectors
@@ -478,6 +495,12 @@ class SampleFixtureGeneratorTest {
         case "setActionType":
           stateOf(proxy).put("actionType", args[0]);
           return null;
+        case "setFromActivation":
+          stateOf(proxy).put("fromActivation", args[0]);
+          return null;
+        case "setToActivation":
+          stateOf(proxy).put("toActivation", args[0]);
+          return null;
         case "setOperation":
           stateOf(proxy).put("operation", args[0]);
           return null;
@@ -531,6 +554,9 @@ class SampleFixtureGeneratorTest {
           return null;
         case "addMessage":
           listOf(proxy, "messages").add(args[0]);
+          return null;
+        case "addActivation":
+          listOf(proxy, "activations").add(args[0]);
           return null;
         case "addSubDiagram":
           listOf(proxy, "subDiagrams").add(args[0]);

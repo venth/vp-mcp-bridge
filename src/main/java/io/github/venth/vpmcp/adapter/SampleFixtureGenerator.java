@@ -6,13 +6,13 @@ import com.vp.plugin.ProjectManager;
 import com.vp.plugin.diagram.IDiagramElement;
 import com.vp.plugin.diagram.IDiagramTypeConstants;
 import com.vp.plugin.diagram.IDiagramUIModel;
-import com.vp.plugin.diagram.IInteractionDiagramUIModel;
 import com.vp.plugin.diagram.IShapeUIModel;
 import com.vp.plugin.diagram.shape.IBPPoolUIModel;
 import com.vp.plugin.diagram.shape.IBPSubProcessUIModel;
 import com.vp.plugin.model.IActionTypeCall;
 import com.vp.plugin.model.IActionTypeReturn;
 import com.vp.plugin.model.IActionTypeSend;
+import com.vp.plugin.model.IActivation;
 import com.vp.plugin.model.IActor;
 import com.vp.plugin.model.IAssociation;
 import com.vp.plugin.model.IAttribute;
@@ -47,7 +47,6 @@ import com.vp.plugin.model.ICombinedFragment;
 import com.vp.plugin.model.IEndRelationship;
 import com.vp.plugin.model.IFlowOfEventItem;
 import com.vp.plugin.model.IFlowOfEventItemContainer;
-import com.vp.plugin.model.IFrame;
 import com.vp.plugin.model.IInteractionActor;
 import com.vp.plugin.model.IInteractionConstraint;
 import com.vp.plugin.model.IInteractionLifeLine;
@@ -70,7 +69,6 @@ import com.vp.plugin.model.ITaggedValueContainer;
 import com.vp.plugin.model.IUseCase;
 import com.vp.plugin.model.IUseCaseDescriptionItemContainer;
 import com.vp.plugin.model.factory.IModelElementFactory;
-import java.awt.Point;
 import java.io.File;
 import java.nio.file.Path;
 import java.util.Objects;
@@ -252,119 +250,8 @@ public final class SampleFixtureGenerator {
 
     // Diagram 2: Sequence Diagram "Order Checkout Flow"
     IDiagramUIModel sequenceDiagram =
-        diagramManager.createDiagram(IDiagramTypeConstants.DIAGRAM_TYPE_INTERACTION_DIAGRAM);
-    sequenceDiagram.setName("Order Checkout Flow");
-
-    IFrame rootFrame =
-        sequenceDiagram instanceof IInteractionDiagramUIModel
-            ? ((IInteractionDiagramUIModel) sequenceDiagram).getRootFrame(true)
-            : null;
-
-    IInteractionActor customerInteractionActor = factory.createInteractionActor();
-    customerInteractionActor.setName("Customer");
-    customerInteractionActor.setReferencedActor(customerActor);
-    if (rootFrame != null) {
-      rootFrame.addInteractionActor(customerInteractionActor);
-    }
-    IDiagramElement customerSeqShape =
-        createShape(diagramManager, sequenceDiagram, customerInteractionActor, 60, 40, 80, 420);
-
-    IInteractionLifeLine orderServiceLifeline = factory.createInteractionLifeLine();
-    orderServiceLifeline.setName("");
-    orderServiceLifeline.setBaseClassifier(orderService);
-    if (rootFrame != null) {
-      rootFrame.addInteractionLifeLine(orderServiceLifeline);
-    }
-    IDiagramElement orderServiceSeqShape =
-        createShape(diagramManager, sequenceDiagram, orderServiceLifeline, 260, 40, 140, 420);
-
-    IInteractionLifeLine notifierLifeline = factory.createInteractionLifeLine();
-    notifierLifeline.setName("notifier");
-    notifierLifeline.setBaseClassifier(emailNotifier);
-    if (rootFrame != null) {
-      rootFrame.addInteractionLifeLine(notifierLifeline);
-    }
-    IDiagramElement notifierSeqShape =
-        createShape(diagramManager, sequenceDiagram, notifierLifeline, 500, 40, 160, 420);
-
-    // Sync Call message: Customer -> : OrderService (y = 140)
-    IMessage placeOrderMsg = factory.createMessage();
-    placeOrderMsg.setName("placeOrder");
-    placeOrderMsg.setAsynchronous(false);
-    attachEndpoints(placeOrderMsg, customerInteractionActor, orderServiceLifeline);
-    IActionTypeCall callAction = factory.createActionTypeCall();
-    callAction.setOperation(placeOrderOp);
-    callAction.setAsynchronous(false);
-    placeOrderMsg.setActionType(callAction);
-    diagramManager.createConnector(
-        sequenceDiagram,
-        placeOrderMsg,
-        customerSeqShape,
-        orderServiceSeqShape,
-        new Point[] {new Point(100, 140), new Point(330, 140)});
-
-    // CombinedFragment (alt) covering : OrderService and notifier : EmailNotifier
-    ICombinedFragment altFragment = factory.createCombinedFragment();
-    altFragment.setName("Notify on positive amount");
-    altFragment.setInteractionOperator(ICombinedFragment.INTERACTION_OPERATOR_ALT);
-    altFragment.addCoveredLifeLine(orderServiceLifeline);
-    altFragment.addCoveredLifeLine(notifierLifeline);
-
-    IInteractionOperand positiveOperand = factory.createInteractionOperand();
-    positiveOperand.setName("positiveAmount");
-    IInteractionConstraint positiveGuard = factory.createInteractionConstraint();
-    positiveGuard.setConstraint("amount > 0");
-    positiveOperand.setGuard(positiveGuard);
-    altFragment.addOperand(positiveOperand);
-
-    IInteractionOperand elseOperand = factory.createInteractionOperand();
-    elseOperand.setName("elseBranch");
-    IInteractionConstraint elseGuard = factory.createInteractionConstraint();
-    elseGuard.setConstraint("else");
-    elseOperand.setGuard(elseGuard);
-    altFragment.addOperand(elseOperand);
-
-    if (rootFrame != null) {
-      rootFrame.addCombinedFragment(altFragment);
-    }
-
-    IDiagramElement altFragmentShape =
-        createShape(diagramManager, sequenceDiagram, altFragment, 230, 180, 460, 160);
-    ensureOperandShape(
-        diagramManager, sequenceDiagram, altFragmentShape, positiveOperand, 230, 205, 460, 75);
-    ensureOperandShape(
-        diagramManager, sequenceDiagram, altFragmentShape, elseOperand, 230, 280, 460, 60);
-
-    // Async message inside operand 1: : OrderService -> notifier : EmailNotifier (y = 240)
-    IMessage sendNotificationMsg = factory.createMessage();
-    sendNotificationMsg.setName("sendNotification");
-    sendNotificationMsg.setAsynchronous(true);
-    attachEndpoints(sendNotificationMsg, orderServiceLifeline, notifierLifeline);
-    IActionTypeSend sendAction = factory.createActionTypeSend();
-    sendAction.setAsynchronous(true);
-    sendNotificationMsg.setActionType(sendAction);
-    positiveOperand.addMessage(sendNotificationMsg);
-    diagramManager.createConnector(
-        sequenceDiagram,
-        sendNotificationMsg,
-        orderServiceSeqShape,
-        notifierSeqShape,
-        new Point[] {new Point(330, 240), new Point(580, 240)});
-
-    // Reply message: : OrderService -> Customer (y = 380)
-    IMessage replyMsg = factory.createMessage();
-    replyMsg.setName("confirmed");
-    replyMsg.setAsynchronous(false);
-    attachEndpoints(replyMsg, orderServiceLifeline, customerInteractionActor);
-    IActionTypeReturn returnAction = factory.createActionTypeReturn();
-    returnAction.setAsynchronous(false);
-    replyMsg.setActionType(returnAction);
-    diagramManager.createConnector(
-        sequenceDiagram,
-        replyMsg,
-        orderServiceSeqShape,
-        customerSeqShape,
-        new Point[] {new Point(330, 380), new Point(100, 380)});
+        SampleSequenceFixtureBuilder.build(
+            diagramManager, factory, customerActor, orderService, placeOrderOp, emailNotifier);
 
     // Diagram 3: Use Case Diagram "System Use Cases"
     IDiagramUIModel useCaseDiagram =
@@ -745,7 +632,7 @@ public final class SampleFixtureGenerator {
     return item;
   }
 
-  private static IDiagramElement createShape(
+  static IDiagramElement createShape(
       DiagramManager diagramManager,
       IDiagramUIModel diagram,
       IModelElement model,
@@ -760,29 +647,7 @@ public final class SampleFixtureGenerator {
     return shape;
   }
 
-  private static void ensureOperandShape(
-      DiagramManager diagramManager,
-      IDiagramUIModel diagram,
-      IDiagramElement fragmentShape,
-      IInteractionOperand operand,
-      int x,
-      int y,
-      int width,
-      int height) {
-    IDiagramElement[] existing = operand.getDiagramElements();
-    if (existing != null && existing.length > 0) {
-      return;
-    }
-    IDiagramElement operandShape = diagramManager.createDiagramElement(diagram, operand);
-    if (operandShape != null) {
-      operandShape.setBounds(x, y, width, height);
-      if (fragmentShape != null && operandShape instanceof IShapeUIModel) {
-        fragmentShape.addChild((IShapeUIModel) operandShape);
-      }
-    }
-  }
-
-  private static void attachEndpoints(
+  static void attachEndpoints(
       IRelationship relationship, IModelElement fromElement, IModelElement toElement) {
     relationship.setFrom(fromElement);
     relationship.setTo(toElement);
@@ -862,6 +727,11 @@ public final class SampleFixtureGenerator {
       @Override
       public IInteractionActor createInteractionActor() {
         return delegate.createInteractionActor();
+      }
+
+      @Override
+      public IActivation createActivation() {
+        return delegate.createActivation();
       }
 
       @Override
@@ -1085,6 +955,8 @@ public final class SampleFixtureGenerator {
     IInteractionLifeLine createInteractionLifeLine();
 
     IInteractionActor createInteractionActor();
+
+    IActivation createActivation();
 
     ICombinedFragment createCombinedFragment();
 
