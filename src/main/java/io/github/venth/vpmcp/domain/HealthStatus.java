@@ -7,8 +7,19 @@ public final class HealthStatus {
   private final String status;
   private final boolean projectLoaded;
   private final String projectName;
+  private final String pluginVersion;
+  private final String vpVersion;
 
   public HealthStatus(String status, boolean projectLoaded, String projectName) {
+    this(status, projectLoaded, projectName, PluginMetadata.getPluginVersion(), null);
+  }
+
+  public HealthStatus(
+      String status,
+      boolean projectLoaded,
+      String projectName,
+      String pluginVersion,
+      String vpVersion) {
     Objects.requireNonNull(status, "status must not be null");
     if (status.isBlank()) {
       throw new IllegalArgumentException("status must not be blank");
@@ -16,6 +27,15 @@ public final class HealthStatus {
     this.status = status;
     this.projectLoaded = projectLoaded;
     this.projectName = Objects.requireNonNull(projectName, "projectName must not be null");
+    this.pluginVersion = normalizeOptional(pluginVersion);
+    this.vpVersion = normalizeOptional(vpVersion);
+  }
+
+  private static String normalizeOptional(String value) {
+    if (value == null || value.isBlank()) {
+      return null;
+    }
+    return value.trim();
   }
 
   public String getStatus() {
@@ -30,6 +50,14 @@ public final class HealthStatus {
     return projectName;
   }
 
+  public String getPluginVersion() {
+    return pluginVersion;
+  }
+
+  public String getVpVersion() {
+    return vpVersion;
+  }
+
   @Override
   public boolean equals(Object o) {
     if (this == o) {
@@ -41,12 +69,14 @@ public final class HealthStatus {
     HealthStatus that = (HealthStatus) o;
     return projectLoaded == that.projectLoaded
         && status.equals(that.status)
-        && projectName.equals(that.projectName);
+        && projectName.equals(that.projectName)
+        && Objects.equals(pluginVersion, that.pluginVersion)
+        && Objects.equals(vpVersion, that.vpVersion);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(status, projectLoaded, projectName);
+    return Objects.hash(status, projectLoaded, projectName, pluginVersion, vpVersion);
   }
 
   @Override
@@ -57,6 +87,10 @@ public final class HealthStatus {
         + projectLoaded
         + ", projectName='"
         + projectName
+        + "', pluginVersion='"
+        + pluginVersion
+        + "', vpVersion='"
+        + vpVersion
         + "'}";
   }
 }

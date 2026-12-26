@@ -132,6 +132,52 @@ class VpApiGatewayTest {
   }
 
   @Test
+  void shouldIncludePluginVersionAndSanitizedVpVersionInHealth() {
+    IProject project = new ProjectStubBuilder().nameSupplier(() -> "Demo").build();
+    VpApiGateway gateway =
+        new VpApiGateway(
+            new EdtExecutor(),
+            () -> stubProjectManager(project),
+            () -> null,
+            () -> null,
+            new VpProductMetadata(() -> "Standard", () -> "18.1\u0000"),
+            new TextSanitizer(),
+            VpApiGateway.MAX_EXPORT_IMAGE_BYTES);
+
+    HealthStatus status = gateway.getHealth();
+
+    assertThat(status.getPluginVersion())
+        .isEqualTo(io.github.venth.vpmcp.domain.PluginMetadata.getPluginVersion());
+    assertThat(status.getVpVersion()).isEqualTo("18.1");
+  }
+
+  @Test
+  void shouldOmitVpVersionInHealthWhenProductInfoThrowsOrIsBlank() {
+    VpApiGateway failingGateway =
+        new VpApiGateway(
+            new EdtExecutor(),
+            () -> stubProjectManager(null),
+            () -> null,
+            () -> null,
+            new VpProductMetadata(
+                () -> {
+                  throw new IllegalStateException("unavailable");
+                },
+                () -> {
+                  throw new IllegalStateException("unavailable");
+                }),
+            new TextSanitizer(),
+            VpApiGateway.MAX_EXPORT_IMAGE_BYTES);
+
+    HealthStatus status = failingGateway.getHealth();
+
+    assertThat(status.getStatus()).isEqualTo("ok");
+    assertThat(status.getPluginVersion())
+        .isEqualTo(io.github.venth.vpmcp.domain.PluginMetadata.getPluginVersion());
+    assertThat(status.getVpVersion()).isNull();
+  }
+
+  @Test
   void shouldListDiagramsOnSwingEdtWithSanitizationAndNullDefense() {
     AtomicBoolean listedOnEdt = new AtomicBoolean(false);
     IDiagramUIModel d1 =

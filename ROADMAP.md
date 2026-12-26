@@ -145,9 +145,9 @@ This document outlines the planned evolution of `vp-mcp-bridge` after the initia
 ### Package 6: One-Command Installation (Homebrew) & CLI Diagnostics + `v0.4.0` Release Gate
 - **Goal & Outcome:** Users install everything with one command (`brew install`) and self-diagnose setup with `doctor` — including ready-to-paste MCP client configuration output — without manual JDK/Maven/Go setup. The release gate adds a live AI + linter ergonomics check to catch misleading tool descriptions or error messages before tagging.
 - **Scope & Deliverables:**
-  - [ ] Go CLI subcommands `vp-mcp-bridge install-plugin` (supporting `--dry-run`, `--vp-dir`, and VP 18.1+ compatibility checks against the bundled plugin archive) and `vp-mcp-bridge doctor` (local installation, plugin version, loopback bridge health diagnostics, and ready-to-paste MCP client config output).
-  - [ ] Release packaging script producing the pre-compiled plugin bundle (`plugin.xml`, compiled JAR with `provided`-scoped VP API, compatibility manifest, checksums) alongside cross-compiled Go binaries for GitHub Releases and a Homebrew Tap formula (`brew install venth/tap/vp-mcp-bridge`).
-  - [ ] Release gate: bump active versions to `0.4.0`, update `CHANGELOG.md`, `README.md`, `ROADMAP.md`, and `docs/vp-18-quirks.md`, and pass all Maven, Go, Bash, and headless E2E quality gates.
+  - [x] Go CLI subcommands `vp-mcp-bridge install-plugin` (supporting `--dry-run`, `--vp-dir`, and VP 18.1+ compatibility checks against the bundled plugin archive) and `vp-mcp-bridge doctor` (local installation, plugin version, loopback bridge health diagnostics, and ready-to-paste MCP client config output).
+  - [x] Release packaging script producing the pre-compiled plugin bundle (`plugin.xml`, compiled JAR with `provided`-scoped VP API, compatibility manifest, checksums) alongside cross-compiled Go binaries for GitHub Releases and a Homebrew Tap formula (`brew install venth/tap/vp-mcp-bridge`).
+  - [x] Release gate: bump active versions to `0.4.0`, update `CHANGELOG.md`, `README.md`, `ROADMAP.md`, and `docs/vp-18-quirks.md`, and pass all Maven, Go, Bash, and headless E2E quality gates.
   - [ ] Live AI + `vp_validate_diagram` ergonomics check (2–3 realistic modeling-and-linting scenarios) recorded as part of the release gate.
 
 ---

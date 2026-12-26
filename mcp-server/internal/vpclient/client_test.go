@@ -31,31 +31,61 @@ func TestBaseURLFromEnv(t *testing.T) {
 }
 
 func TestClientHealth(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet || r.URL.Path != "/health" {
-			t.Errorf("unexpected request: %s %s", r.Method, r.URL.String())
+	t.Run("parses version metadata when present", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodGet || r.URL.Path != "/health" {
+				t.Errorf("unexpected request: %s %s", r.Method, r.URL.String())
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"status":        "ok",
+				"projectLoaded": true,
+				"projectName":   "Payments",
+				"pluginVersion": "0.4.0",
+				"vpVersion":     "18.1",
+			})
+		}))
+		defer srv.Close()
+
+		client, err := vpclient.NewClient(srv.URL, nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
 		}
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{
-			"status":        "ok",
-			"projectLoaded": true,
-			"projectName":   "Payments",
-		})
-	}))
-	defer srv.Close()
 
-	client, err := vpclient.NewClient(srv.URL, nil)
-	if err != nil {
-		t.Fatalf("NewClient failed: %v", err)
-	}
+		got, err := client.Health(context.Background())
+		if err != nil {
+			t.Fatalf("Health failed: %v", err)
+		}
+		if got.Status != "ok" || !got.ProjectLoaded || got.ProjectName != "Payments" ||
+			got.PluginVersion != "0.4.0" || got.VpVersion != "18.1" {
+			t.Fatalf("unexpected health status: %+v", got)
+		}
+	})
 
-	got, err := client.Health(context.Background())
-	if err != nil {
-		t.Fatalf("Health failed: %v", err)
-	}
-	if got.Status != "ok" || !got.ProjectLoaded || got.ProjectName != "Payments" {
-		t.Fatalf("unexpected health status: %+v", got)
-	}
+	t.Run("remains backward-compatible when version fields are absent", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"status":        "ok",
+				"projectLoaded": false,
+				"projectName":   "",
+			})
+		}))
+		defer srv.Close()
+
+		client, err := vpclient.NewClient(srv.URL, nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+
+		got, err := client.Health(context.Background())
+		if err != nil {
+			t.Fatalf("Health failed: %v", err)
+		}
+		if got.Status != "ok" || got.ProjectLoaded || got.PluginVersion != "" || got.VpVersion != "" {
+			t.Fatalf("unexpected health status: %+v", got)
+		}
+	})
 }
 
 func TestClientListDiagrams(t *testing.T) {

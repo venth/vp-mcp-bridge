@@ -27,8 +27,8 @@ func TestMCPSurfaceResourcesAndPromptsE2E(t *testing.T) {
 		if initRes == nil || initRes.ServerInfo == nil {
 			t.Fatalf("InitializeResult or ServerInfo is nil")
 		}
-		if initRes.ServerInfo.Version != "0.3.0" {
-			t.Fatalf("ServerInfo.Version = %q, want %q", initRes.ServerInfo.Version, "0.3.0")
+		if initRes.ServerInfo.Version != "0.4.0" {
+			t.Fatalf("ServerInfo.Version = %q, want %q", initRes.ServerInfo.Version, "0.4.0")
 		}
 
 		if expectReadOnly {

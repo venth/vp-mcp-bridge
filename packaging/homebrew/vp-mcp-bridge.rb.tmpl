@@ -1,0 +1,58 @@
+class VpMcpBridge < Formula
+  desc "Local MCP and loopback REST bridge for Visual Paradigm Desktop 18.1+"
+  homepage "https://github.com/venth/vp-mcp-bridge"
+  version "__VERSION__"
+  license "Apache-2.0"
+
+  on_macos do
+    on_arm do
+      url "https://github.com/venth/vp-mcp-bridge/releases/download/v__VERSION__/vp-mcp-bridge___VERSION___darwin_arm64.tar.gz"
+      sha256 "__SHA256_DARWIN_ARM64__"
+    end
+
+    on_intel do
+      url "https://github.com/venth/vp-mcp-bridge/releases/download/v__VERSION__/vp-mcp-bridge___VERSION___darwin_amd64.tar.gz"
+      sha256 "__SHA256_DARWIN_AMD64__"
+    end
+  end
+
+  on_linux do
+    on_arm do
+      url "https://github.com/venth/vp-mcp-bridge/releases/download/v__VERSION__/vp-mcp-bridge___VERSION___linux_arm64.tar.gz"
+      sha256 "__SHA256_LINUX_ARM64__"
+    end
+
+    on_intel do
+      url "https://github.com/venth/vp-mcp-bridge/releases/download/v__VERSION__/vp-mcp-bridge___VERSION___linux_amd64.tar.gz"
+      sha256 "__SHA256_LINUX_AMD64__"
+    end
+  end
+
+  resource "plugin" do
+    url "https://github.com/venth/vp-mcp-bridge/releases/download/v__VERSION__/vp-mcp-bridge-plugin-__VERSION__.tar.gz"
+    sha256 "__SHA256_PLUGIN__"
+  end
+
+  def install
+    bin.install "vp-mcp-bridge"
+    bin.install_symlink "vp-mcp-bridge" => "vp-mcp"
+
+    resource("plugin").stage do
+      pkgshare.install "plugin.xml", "vp-mcp-bridge.jar", "compatibility.json"
+    end
+  end
+
+  def caveats
+    <<~EOS
+      To install or upgrade the Visual Paradigm plugin (requires Visual Paradigm 18.1+):
+        vp-mcp-bridge install-plugin
+
+      Then restart Visual Paradigm Desktop if it is running, and verify your setup:
+        vp-mcp-bridge doctor
+    EOS
+  end
+
+  test do
+    assert_match "vp-mcp-bridge #{version}", shell_output("#{bin}/vp-mcp-bridge --version")
+  end
+end

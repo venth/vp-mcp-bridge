@@ -3,6 +3,9 @@ package io.github.venth.vpmcp.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.google.gson.Gson;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 
 class HealthStatusTest {
@@ -14,6 +17,38 @@ class HealthStatusTest {
     assertThat(health.getStatus()).isEqualTo("ok");
     assertThat(health.isProjectLoaded()).isTrue();
     assertThat(health.getProjectName()).isEqualTo("ArchitectureModel");
+    assertThat(health.getPluginVersion()).isEqualTo(PluginMetadata.getPluginVersion());
+    assertThat(health.getVpVersion()).isNull();
+  }
+
+  @Test
+  void shouldCreateHealthStatusWithExplicitVersionsAndNormalizeBlanks() {
+    HealthStatus health = new HealthStatus("ok", true, "Model", " 0.4.0 ", " 18.1 ");
+
+    assertThat(health.getPluginVersion()).isEqualTo("0.4.0");
+    assertThat(health.getVpVersion()).isEqualTo("18.1");
+
+    HealthStatus blankVersions = new HealthStatus("ok", false, "", "  ", "\t");
+    assertThat(blankVersions.getPluginVersion()).isNull();
+    assertThat(blankVersions.getVpVersion()).isNull();
+  }
+
+  @Test
+  void shouldSerializeVersionFieldsAndOmitNullVpVersion() {
+    Gson gson = new Gson();
+
+    HealthStatus withVp = new HealthStatus("ok", true, "Demo", "0.4.0", "18.1");
+    JsonObject withVpJson = JsonParser.parseString(gson.toJson(withVp)).getAsJsonObject();
+    assertThat(withVpJson.get("status").getAsString()).isEqualTo("ok");
+    assertThat(withVpJson.get("projectLoaded").getAsBoolean()).isTrue();
+    assertThat(withVpJson.get("projectName").getAsString()).isEqualTo("Demo");
+    assertThat(withVpJson.get("pluginVersion").getAsString()).isEqualTo("0.4.0");
+    assertThat(withVpJson.get("vpVersion").getAsString()).isEqualTo("18.1");
+
+    HealthStatus withoutVp = new HealthStatus("ok", false, "", "0.4.0", null);
+    JsonObject withoutVpJson = JsonParser.parseString(gson.toJson(withoutVp)).getAsJsonObject();
+    assertThat(withoutVpJson.get("pluginVersion").getAsString()).isEqualTo("0.4.0");
+    assertThat(withoutVpJson.has("vpVersion")).isFalse();
   }
 
   @Test

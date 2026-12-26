@@ -6,7 +6,7 @@
 
     <groupId>io.github.venth</groupId>
     <artifactId>vp-mcp-bridge</artifactId>
-    <version>0.3.0</version>
+    <version>0.4.0</version>
     <packaging>jar</packaging>
 
     <name>Visual Paradigm MCP &amp; REST Bridge</name>
@@ -91,6 +91,12 @@
     <build>
         <!-- Fixed JAR name keeps the build artifact aligned with plugin.xml -->
         <finalName>vp-mcp-bridge</finalName>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>true</filtering>
+            </resource>
+        </resources>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

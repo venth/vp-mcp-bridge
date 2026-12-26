@@ -1,11 +1,32 @@
 # vp-mcp-bridge
 
-A local loopback bridge and [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server for **Visual Paradigm Desktop** (tested with Visual Paradigm 18.1).
+A local loopback bridge and [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server for **Visual Paradigm Desktop 18.1+**, enabling AI assistants and architects to inspect, author, trace, and deterministically validate UML, BPMN 2.0, Requirements, and Test Case models directly inside Visual Paradigm.
 
 `vp-mcp-bridge` consists of two components:
 
-1. **Java Plugin (`vp-mcp-bridge.jar`)** — Runs inside Visual Paradigm Desktop, exposes a loopback-only (`127.0.0.1:19876`) JSON HTTP API, and marshals all Visual Paradigm Open API calls onto the Swing Event Dispatch Thread (EDT).
-2. **Go MCP Server (`bin/vp-mcp`)** — A stdio MCP server that translates MCP tool calls into HTTP requests to the local Visual Paradigm plugin.
+1. **Java Plugin (`vp-mcp-bridge.jar`)** — Runs inside Visual Paradigm Desktop, exposes a loopback-only (`127.0.0.1:19876`) JSON HTTP API marshaled onto the Swing Event Dispatch Thread (EDT), and provides one-click UML/BPMN diagram linting directly in the Visual Paradigm UI.
+2. **Go CLI & MCP Server (`vp-mcp-bridge`)** — Runs as a stdio MCP server by default (with `--read-only` support), and includes `install-plugin`, `doctor`, and `version` subcommands for turnkey setup and diagnostics.
+
+## Installation (Recommended: Homebrew)
+
+Requires **Visual Paradigm Desktop 18.1+**.
+
+```bash
+brew install venth/tap/vp-mcp-bridge
+vp-mcp-bridge install-plugin
+```
+
+1. **Restart Visual Paradigm Desktop** if it is currently running so it loads the newly installed plugin.
+2. Verify your installation and get a ready-to-paste MCP client configuration snippet:
+
+```bash
+vp-mcp-bridge doctor
+```
+
+> **Compatibility symlink:** Homebrew installs `vp-mcp-bridge` and also links `vp-mcp` -> `vp-mcp-bridge` for existing MCP client configurations.
+> **Dry run / custom paths:** `vp-mcp-bridge install-plugin` supports `--dry-run`, `--vp-dir`, `--plugins-dir`, and `--plugin-archive`, and replaces plugin files atomically so a running Visual Paradigm JVM is never corrupted.
+
+Prefer compiling locally? See [Build from Source](#build-from-source) below.
 
 ## Architecture Overview
 
@@ -13,35 +34,36 @@ A local loopback bridge and [Model Context Protocol (MCP)](https://modelcontextp
 MCP Client (IDE / CLI)
    │  stdio (MCP)
    ▼
-bin/vp-mcp (Go MCP Server)
+vp-mcp-bridge (Go CLI & MCP Server)
    │  HTTP over 127.0.0.1:19876 (loopback only, rejects Origin header)
    ▼
-vp-mcp-bridge.jar (Visual Paradigm Java Plugin)
+vp-mcp-bridge.jar (Visual Paradigm Java Plugin + UI Linter)
    │  Swing EDT (EdtExecutor)
    ▼
 Visual Paradigm Open API (active project repository & diagrams)
 ```
 
-## MCP Tools (27 Total: 12 Read-Only, 15 Write)
+## MCP Tools (28 Total: 13 Read-Only, 15 Write)
 
-### Read-Only Tools (12)
+### Read-Only Tools (13)
 
-All 12 read-only tools remain available in both default mode and `--read-only` / `VP_MCP_READ_ONLY` mode.
+All 13 read-only tools remain available in both default mode and `--read-only` / `VP_MCP_READ_ONLY` mode.
 
 | Tool | Description |
 | --- | --- |
-| `vp_health` | Check whether Visual Paradigm Desktop and the `vp-mcp-bridge` plugin are reachable and which project is currently open. |
+| `vp_health` | Check whether Visual Paradigm Desktop and the `vp-mcp-bridge` plugin are reachable, which project is currently open, and report running `pluginVersion` (and optional `vpVersion`). |
 | `vp_get_project_info` | Inspect active project metadata: name, backing file status (safe basename only), dirty/unsaved state, diagram count and counts by type, total model element count, and Visual Paradigm edition. |
 | `vp_list_packages` | Return a fast structural hierarchy of container elements (`Package`, `Model`, `Subsystem`) in the repository with optional `root_element_id` and `max_depth` (`1–20`, default `5`). |
 | `vp_get_model_tree` | Traverse the hierarchical model repository tree including off-diagram elements. Supports `root_element_id`, `max_depth` (`1–10`, default `3`), `types`, `off_diagram_only`, and `max_nodes` (`1–2000`, default `500`). |
 | `vp_find_orphan_elements` | Audit repository hygiene by finding model elements with zero diagram views (excluding VP internal metadata, relationships, structural sub-elements, and containers) and duplicate element names (`same_package` or `global` scope). |
 | `vp_get_traceability` | Traverse upstream and/or downstream traceability links (`transit` via VP Model Transitor and UML `trace` relationships) from `element_id` up to `max_depth` (`1–5`, default `1`) hops with cycle protection and `max_nodes` cap. |
 | `vp_list_diagrams` | List all diagrams (`id`, `name`, `type`) in the active Visual Paradigm project. |
-| `vp_get_active_diagram` | Read the semantic graph (`nodes`, containers via `parentId`, `edges`) of the currently open/active diagram. On BPMN 2.0 `BusinessProcessDiagram`, nodes and edges include lightweight `bpmn` metadata (task/event/gateway types, `loopType`, `collapsed` state, boundary event `attachedToId`, sequence/message flow conditions and `isDefault`). Supports optional `include_bounds` and `include_docs` flags (both `false` by default). |
-| `vp_get_diagram` | Read the semantic graph of a specific diagram by `diagram_id`. For `InteractionDiagram`, edges are sorted chronologically from top to bottom. For BPMN 2.0 `BusinessProcessDiagram`, nodes and edges include lightweight `bpmn` metadata while UML diagrams remain completely unchanged. Supports optional `include_bounds` and `include_docs`. |
-| `vp_get_element` | Read full details of a model element by `element_id` (name, `modelType`, `parentId`, `childIds`, stereotypes, cleaned documentation, semantic operation/attribute/message/combined-fragment/BPMN 2.0 details, optional 1-hop `traceability` summary when direct `transit`/`trace` links exist, `classifierId`, and by default resolved children, model relationships, where-used diagrams, sub-diagrams, tagged values, and use case scenarios/flows). |
+| `vp_get_active_diagram` | Read the semantic graph (`nodes`, containers via `parentId`, `edges`) of the currently open/active diagram with context-scoped notation metadata (`bpmn`, `activity`, `stateMachine`, `component`, `deployment`, `requirement`, `testCase`). Supports optional `include_bounds` and `include_docs` flags (both `false` by default). |
+| `vp_get_diagram` | Read the semantic graph of a specific diagram by `diagram_id`. For `InteractionDiagram`, edges are sorted chronologically from top to bottom. Includes context-scoped notation metadata (`bpmn`, `activity`, `stateMachine`, `component`, `deployment`, `requirement`, `testCase`) with zero cross-notation noise. Supports optional `include_bounds` and `include_docs`. |
+| `vp_get_element` | Read full details of a model element by `element_id` (name, `modelType`, `parentId`, `childIds`, stereotypes, cleaned documentation, structured UML/BPMN/Requirements/TestCase details, optional 1-hop `traceability` summary when direct `transit`/`trace` links exist, `classifierId`, and by default resolved children, model relationships, where-used diagrams, sub-diagrams, tagged values, and use case scenarios/flows). |
 | `vp_search_elements` | Search model elements across the entire project repository without opening diagrams. Supports `q` (name substring), `model_type`, `stereotype`, `limit` (`1–200`, default `50`), and `offset` pagination. |
 | `vp_export_diagram_image` | Export a diagram (`diagram_id`) as a visual image (`format`: `png` default or `svg`; optional `scale`: `0.25–4.0`, default `1.0`) for multimodal visual inspection without writing to arbitrary local paths. Returns MCP `ImageContent` (`image/png`) for PNG or SVG markup text for SVG. |
+| `vp_validate_diagram` | Run the deterministic built-in UML & BPMN 2.0 linter on `diagram_id` (with optional `min_severity`: `info`, `warning`, `error`), returning structured violations with rule ID, severity, affected element/shape IDs, architectural rationale, and remediation suggestion. Also available directly inside Visual Paradigm via **Tools -> Lint Active Diagram** and the diagram context menu. |
 
 ### Write Tools (15)
 
@@ -205,24 +227,24 @@ All MCP Prompts provide structured, strictly read-only inspection workflows grou
 
 ## Read-Only Mode
 
-To prevent any model or diagram modifications, start `vp-mcp` in read-only mode using either the CLI flag or environment variable:
+To prevent any model or diagram modifications, start `vp-mcp-bridge` in read-only mode using either the CLI flag or environment variable:
 
-- **CLI flag:** `./bin/vp-mcp --read-only`
+- **CLI flag:** `vp-mcp-bridge --read-only`
 - **Environment variable:** `VP_MCP_READ_ONLY=true` (or `VP_MCP_READ_ONLY=1`)
 
-In read-only mode, **write tools are not registered with the MCP server at all**—only the 12 read-only tools, 6 MCP resources/templates, and 3 MCP prompts are exposed.
+In read-only mode, **write tools are not registered with the MCP server at all**—only the 13 read-only tools (including `vp_validate_diagram`), 6 MCP resources/templates, and 3 MCP prompts are exposed.
 
 ## MCP Client Configuration
 
-Configure your MCP client (e.g., Claude Desktop, Cursor, Antigravity, or another stdio-compatible client) to launch `bin/vp-mcp`:
+Configure your MCP client (e.g., Claude Desktop, Cursor, Antigravity, or another stdio-compatible client) to launch `vp-mcp-bridge` (you can also run `vp-mcp-bridge doctor` to print this snippet):
 
 ### Standard Mode (Read & Write)
 
 ```json
 {
   "mcpServers": {
-    "vp-mcp": {
-      "command": "/path/to/vp-mcp",
+    "vp-mcp-bridge": {
+      "command": "vp-mcp-bridge",
       "env": {
         "VP_BRIDGE_URL": "http://127.0.0.1:19876"
       }
@@ -236,8 +258,8 @@ Configure your MCP client (e.g., Claude Desktop, Cursor, Antigravity, or another
 ```json
 {
   "mcpServers": {
-    "vp-mcp": {
-      "command": "/path/to/vp-mcp",
+    "vp-mcp-bridge": {
+      "command": "vp-mcp-bridge",
       "args": ["--read-only"],
       "env": {
         "VP_BRIDGE_URL": "http://127.0.0.1:19876"
@@ -276,13 +298,13 @@ cp .env.local.example .env.local
 | `VP_MCP_READ_ONLY` | Go MCP server | `false` | Set to `true` or `1` to disable all write tools (can be overridden by `--read-only`). |
 | `VP_MCP_PORT` / `VP_BRIDGE_PORT` | Java plugin | `19876` | Loopback port for the plugin HTTP server (or JVM property `-Dvp.bridge.port=...`). |
 
-## Prerequisites
+## Build from Source
+
+### Prerequisites
 
 - **JDK 17+** (Maven Wrapper `./mvnw` is included; plugin compiles for Java 11 bytecode compatibility)
 - **Go 1.24+**
-- **Visual Paradigm Desktop 18.1** (for `openapi.jar` at compile time and runtime plugin execution)
-
-## Building
+- **Visual Paradigm Desktop 18.1+** (for `openapi.jar` at compile time and runtime plugin execution)
 
 ### 1. Build and Verify the Java Plugin
 
@@ -306,20 +328,28 @@ This builds the shaded plugin JAR at `target/vp-mcp-bridge.jar` and runs unit te
 ./scripts/deploy-plugin.sh
 ```
 
-Restart Visual Paradigm Desktop after deploying, then verify the plugin is listening:
+Restart Visual Paradigm Desktop if it is running, then verify with `vp-mcp-bridge doctor` or:
 
 ```bash
 curl -s http://127.0.0.1:19876/health
 ```
 
-### 3. Build the Go MCP Server
+### 3. Build the Go CLI & MCP Server
 
 ```bash
 cd mcp-server
-go build -o ../bin/vp-mcp ./cmd/vp-mcp
+go build -o ../bin/vp-mcp-bridge ./cmd/vp-mcp-bridge
 ```
 
-### 4. Local VP Open API Index & Quirks (Developers)
+### 4. Package Release Archives & Homebrew Formula (Maintainers)
+
+```bash
+./scripts/package-release.sh
+```
+
+Produces `dist/v<version>/` containing the shaded plugin archive (`vp-mcp-bridge-plugin-<ver>.tar.gz`, verified free of `openapi.jar`), cross-compiled macOS/Linux CLI archives (`darwin`/`linux`, `arm64`/`amd64`), `checksums.txt`, and a rendered `vp-mcp-bridge.rb` Homebrew formula.
+
+### 5. Local VP Open API Index & Quirks (Developers)
 
 To inspect Visual Paradigm Open API signatures locally without repeatedly running `javap`, generate the gitignored `.vp-api-index/` from your local `openapi.jar`:
 
@@ -331,7 +361,7 @@ Verified Visual Paradigm 18.1 Open API quirks, headless CLI workarounds, and ada
 
 ## End-to-End (E2E) Tests
 
-The E2E suite exercises the real `bin/vp-mcp` stdio server against Visual Paradigm Desktop via `./scripts/run-e2e.sh`.
+The E2E suite exercises the real `bin/vp-mcp-bridge` stdio server against Visual Paradigm Desktop via `./scripts/run-e2e.sh`.
 
 ### Live Mode (Read-Only E2E)
 
@@ -381,7 +411,7 @@ To regenerate `test-fixtures/sample.vpp` cleanly from scratch (after deploying t
 
 The GitHub Actions workflow in [.github/workflows/ci.yml](.github/workflows/ci.yml) runs on every push and pull request with two jobs:
 
-- **Go MCP Server (`go`):** checks `gofmt`, runs `go vet ./...`, runs unit tests with the race detector (`go test -race -count=1 ./...`), builds the `vp-mcp` binary, and verifies E2E test compilation (`go vet -tags=e2e ./e2e/...` and `go test -tags=e2e -c ./e2e/...`).
+- **Go MCP Server (`go`):** checks `gofmt`, runs `go vet ./...`, runs unit tests with the race detector (`go test -race -count=1 ./...`), builds the `vp-mcp-bridge` binary, and verifies E2E test compilation (`go vet -tags=e2e ./e2e/...` and `go test -tags=e2e -c ./e2e/...`).
 - **Scripts & Repository Hygiene (`scripts-and-hygiene`):** checks shell script syntax (`bash -n scripts/*.sh`), runs `shellcheck -x -S error scripts/*.sh` when available, and verifies that local/proprietary files (`.vp-api-index`, `.env.local`) are not tracked in Git.
 
 > **Why the Java plugin build runs locally:** Compiling the Java plugin requires Visual Paradigm's proprietary `openapi.jar`, which cannot be redistributed on public CI runners. Run `./mvnw -B -q spotless:apply verify` and `./scripts/run-e2e.sh --headless` locally against your Visual Paradigm Desktop installation before opening a pull request.
@@ -396,7 +426,7 @@ The GitHub Actions workflow in [.github/workflows/ci.yml](.github/workflows/ci.y
 
 ## Roadmap
 
-Completed releases (`v0.1.0`, `v0.2.0`, `v0.3.0`) and upcoming priorities (remaining rich UML diagrams, requirements & test cases, built-in UML/BPMN 2.0 validator, physical ERD, ArchiMate, VP Decision Tables) are tracked in [ROADMAP.md](ROADMAP.md).
+Completed and in-progress releases (`v0.1.0`, `v0.2.0`, `v0.3.0`, and `v0.4.0` — Rich UML Activity/State/Component/Deployment, Requirements & Test Cases, deterministic UML/BPMN linter in MCP and Visual Paradigm UI, and turnkey Homebrew + CLI distribution) plus upcoming priorities (adapter modularization, model diffing, physical ERD, ArchiMate, VP Decision Tables) are tracked in [ROADMAP.md](ROADMAP.md).
 
 
 ## License & Disclaimer

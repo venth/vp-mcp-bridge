@@ -12,7 +12,7 @@ source "${SCRIPT_DIR}/_vp-env.sh"
 
 PROJECT_ROOT="${VP_REPO_ROOT}"
 MCP_DIR="${PROJECT_ROOT}/mcp-server"
-BIN_PATH="${PROJECT_ROOT}/bin/vp-mcp"
+BIN_PATH="${PROJECT_ROOT}/bin/vp-mcp-bridge"
 
 MODE="${VP_E2E_MODE:-live}"
 PROJECT_PATH="${VP_E2E_PROJECT:-}"
@@ -106,7 +106,7 @@ fi
 mkdir -p "${PROJECT_ROOT}/bin"
 (
   cd "${MCP_DIR}"
-  go build -o "${BIN_PATH}" ./cmd/vp-mcp
+  go build -o "${BIN_PATH}" ./cmd/vp-mcp-bridge
 )
 
 export VP_E2E_MODE="${MODE}"

@@ -182,6 +182,9 @@ class LoopbackHttpServerTest {
     assertThat(json.get("status").getAsString()).isEqualTo("ok");
     assertThat(json.get("projectLoaded").getAsBoolean()).isTrue();
     assertThat(json.get("projectName").getAsString()).isEqualTo("SystemArchitecture");
+    assertThat(json.get("pluginVersion").getAsString())
+        .isEqualTo(io.github.venth.vpmcp.domain.PluginMetadata.getPluginVersion());
+    assertThat(json.has("vpVersion")).isFalse();
   }
 
   @Test
