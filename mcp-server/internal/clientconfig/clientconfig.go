@@ -353,11 +353,15 @@ func Apply(opts ApplyOptions) (ApplyResult, error) {
 	}
 
 	if !opts.DryRun && mergeRes.Status != StatusUnchanged {
-		dir := filepath.Dir(opts.ConfigPath)
+		writePath, err := resolveWriteTarget(opts.ConfigPath)
+		if err != nil {
+			return ApplyResult{}, err
+		}
+		dir := filepath.Dir(writePath)
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return ApplyResult{}, fmt.Errorf("create config directory %s: %w", dir, err)
 		}
-		if err := fsutil.AtomicWriteFile(opts.ConfigPath, mode, func(w io.Writer) error {
+		if err := fsutil.AtomicWriteFile(writePath, mode, func(w io.Writer) error {
 			_, writeErr := w.Write(mergeRes.JSON)
 			return writeErr
 		}); err != nil {
@@ -372,6 +376,34 @@ func Apply(opts ApplyOptions) (ApplyResult, error) {
 		Status:     mergeRes.Status,
 		JSON:       mergeRes.JSON,
 	}, nil
+}
+
+func resolveWriteTarget(configPath string) (string, error) {
+	linfo, err := os.Lstat(configPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return configPath, nil
+		}
+		return "", fmt.Errorf("lstat config %s: %w", configPath, err)
+	}
+	if linfo.Mode()&os.ModeSymlink == 0 {
+		return configPath, nil
+	}
+	resolved, err := filepath.EvalSymlinks(configPath)
+	if err == nil {
+		return resolved, nil
+	}
+	if !os.IsNotExist(err) {
+		return "", fmt.Errorf("resolve symlink %s: %w", configPath, err)
+	}
+	linkTarget, readErr := os.Readlink(configPath)
+	if readErr != nil {
+		return "", fmt.Errorf("read symlink %s: %w", configPath, readErr)
+	}
+	if !filepath.IsAbs(linkTarget) {
+		linkTarget = filepath.Join(filepath.Dir(configPath), linkTarget)
+	}
+	return filepath.Clean(linkTarget), nil
 }
 
 func marshalPretty(v any) ([]byte, error) {
@@ -468,7 +500,7 @@ func joinOSPath(goos string, elems ...string) string {
 		}
 		return cleanOSPath(strings.Join(parts, `\`), goos)
 	}
-	return cleanOSPath(filepath.Join(elems...), goos)
+	return cleanOSPath(path.Join(elems...), goos)
 }
 
 func cleanOSPath(p, goos string) string {
@@ -483,6 +515,11 @@ func cleanOSPath(p, goos string) string {
 				return drive + `\`
 			}
 			return drive + strings.ReplaceAll(cleaned, "/", `\`)
+		}
+		// Preserve Windows UNC prefix (\\server\share\...) across path.Clean
+		if strings.HasPrefix(slash, "//") {
+			cleaned := path.Clean(slash[1:])
+			return `\` + strings.ReplaceAll(cleaned, "/", `\`)
 		}
 		return strings.ReplaceAll(path.Clean(slash), "/", `\`)
 	}

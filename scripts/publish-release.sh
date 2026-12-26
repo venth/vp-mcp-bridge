@@ -129,7 +129,7 @@ read_go_version() {
 ruby_supports_squiggly_heredoc() {
   local candidate="$1"
   [[ -x "${candidate}" ]] || return 1
-  "${candidate}" -c -e $'sample = <<~EOS\n  ok\nEOS' >/dev/null 2>&1
+  "${candidate}" --disable-gems -c -e $'sample = <<~EOS\n  ok\nEOS' >/dev/null 2>&1
 }
 
 resolve_portable_ruby() {
@@ -265,6 +265,29 @@ if [[ -n "${TAP_DIR}" ]]; then
   else
     echo "[OK]   Tap repository is clean (${TAP_DIR})"
   fi
+  TAP_BRANCH="$(git -C "${TAP_DIR}" rev-parse --abbrev-ref HEAD)"
+  if [[ "${TAP_BRANCH}" != "main" ]]; then
+    preflight_warn_or_fail "Tap repository branch is '${TAP_BRANCH}', expected 'main' (${TAP_DIR})."
+  else
+    echo "[OK]   Tap repository branch is main (${TAP_DIR})"
+  fi
+  if [[ "${DRY_RUN}" == "true" ]]; then
+    git -C "${TAP_DIR}" fetch origin main --quiet >/dev/null 2>&1 || \
+      echo "[DRY-RUN WARN] Could not fetch origin/main in tap repository (continuing with local refs)."
+  else
+    git -C "${TAP_DIR}" fetch origin main --quiet
+  fi
+  if git -C "${TAP_DIR}" rev-parse -q --verify "refs/remotes/origin/main" >/dev/null; then
+    TAP_HEAD_SHA="$(git -C "${TAP_DIR}" rev-parse HEAD)"
+    TAP_ORIGIN_MAIN_SHA="$(git -C "${TAP_DIR}" rev-parse refs/remotes/origin/main)"
+    if [[ "${TAP_HEAD_SHA}" != "${TAP_ORIGIN_MAIN_SHA}" ]]; then
+      preflight_warn_or_fail "Tap repository HEAD (${TAP_HEAD_SHA:0:7}) is not synchronized with origin/main (${TAP_ORIGIN_MAIN_SHA:0:7}) (${TAP_DIR})."
+    else
+      echo "[OK]   Tap repository HEAD matches origin/main (${TAP_HEAD_SHA:0:7})"
+    fi
+  else
+    preflight_warn_or_fail "Tap repository remote tracking ref origin/main does not exist (${TAP_DIR})."
+  fi
 fi
 
 # 8. Resolve Portable Ruby for Homebrew formula validation
@@ -341,7 +364,7 @@ if [[ ! -f "${FORMULA_RENDERED}" ]]; then
 fi
 
 echo "==> Validating rendered Homebrew formula syntax..."
-"${RUBY_BIN}" -c "${FORMULA_RENDERED}"
+"${RUBY_BIN}" --disable-gems -c "${FORMULA_RENDERED}"
 
 if [[ "${DRY_RUN}" == "true" ]]; then
   echo ""
@@ -361,18 +384,19 @@ if [[ "${DRY_RUN}" == "true" ]]; then
   echo "Planned real execution commands:"
   echo "  1. git -C \"${PROJECT_ROOT}\" tag -a \"${TAG}\" -m \"Release ${TAG}\""
   echo "  2. git -C \"${PROJECT_ROOT}\" push origin \"${TAG}\""
-  echo "  3. gh release create \"${TAG}\" --title \"${TAG}\" --generate-notes \\"
+  echo "  3. (cd \"${PROJECT_ROOT}\" && gh release create \"${TAG}\" --title \"${TAG}\" --generate-notes \\"
   for asset in "${RELEASE_ASSETS[@]}"; do
     echo "       \"${PROJECT_ROOT}/dist/${TAG}/$(basename "${asset}")\" \\"
   done
+  echo "     )"
   if [[ -n "${TAP_DIR}" ]]; then
     echo "  4. cp \"${PROJECT_ROOT}/dist/${TAG}/vp-mcp-bridge.rb\" \"${TAP_DIR}/Formula/vp-mcp-bridge.rb\""
-    echo "  5. \"${RUBY_BIN}\" -c \"${TAP_DIR}/Formula/vp-mcp-bridge.rb\""
+    echo "  5. \"${RUBY_BIN}\" --disable-gems -c \"${TAP_DIR}/Formula/vp-mcp-bridge.rb\""
     echo "  6. git -C \"${TAP_DIR}\" add Formula/vp-mcp-bridge.rb && git -C \"${TAP_DIR}\" commit -m \"vp-mcp-bridge ${VERSION}\" && git -C \"${TAP_DIR}\" push"
   else
     echo "  4. gh repo clone ${TAP_REPO_SLUG} <tmp-tap-dir> (fallback: git clone ${TAP_REPO_URL} <tmp-tap-dir>)"
     echo "  5. cp \"${PROJECT_ROOT}/dist/${TAG}/vp-mcp-bridge.rb\" <tmp-tap-dir>/Formula/vp-mcp-bridge.rb"
-    echo "  6. \"${RUBY_BIN}\" -c <tmp-tap-dir>/Formula/vp-mcp-bridge.rb"
+    echo "  6. \"${RUBY_BIN}\" --disable-gems -c <tmp-tap-dir>/Formula/vp-mcp-bridge.rb"
     echo "  7. git -C <tmp-tap-dir> add Formula/vp-mcp-bridge.rb && git -C <tmp-tap-dir> commit -m \"vp-mcp-bridge ${VERSION}\" && git -C <tmp-tap-dir> push"
   fi
   exit 0
@@ -384,7 +408,7 @@ git -C "${PROJECT_ROOT}" tag -a "${TAG}" -m "Release ${TAG}"
 git -C "${PROJECT_ROOT}" push origin "${TAG}"
 
 echo "==> Creating GitHub Release ${TAG}..."
-gh release create "${TAG}" --title "${TAG}" --generate-notes "${RELEASE_ASSETS[@]}"
+(cd "${PROJECT_ROOT}" && gh release create "${TAG}" --title "${TAG}" --generate-notes "${RELEASE_ASSETS[@]}")
 
 if [[ -z "${TAP_DIR}" ]]; then
   TAP_DIR="${TMP_WORK_DIR}/homebrew-tap"
@@ -400,7 +424,7 @@ TAP_FORMULA="${TAP_DIR}/Formula/vp-mcp-bridge.rb"
 cp "${FORMULA_RENDERED}" "${TAP_FORMULA}"
 
 echo "==> Re-validating tap formula syntax..."
-"${RUBY_BIN}" -c "${TAP_FORMULA}"
+"${RUBY_BIN}" --disable-gems -c "${TAP_FORMULA}"
 
 if [[ -z "$(git -C "${TAP_DIR}" status --porcelain -- Formula/vp-mcp-bridge.rb)" ]]; then
   echo "[OK]   Tap formula is already up to date; no commit needed."

@@ -26,14 +26,14 @@ func TestResolveConfigPath(t *testing.T) {
 		{
 			name:   "antigravity darwin",
 			client: "antigravity",
-			env:    clientconfig.PathEnv{GOOS: "darwin", HomeDir: "/Users/alice"},
-			want:   "/Users/alice/.gemini/config/mcp_config.json",
+			env:    clientconfig.PathEnv{GOOS: "darwin", HomeDir: "/mock-macos/alice"},
+			want:   "/mock-macos/alice/.gemini/config/mcp_config.json",
 		},
 		{
 			name:   "antigravity linux",
 			client: "antigravity",
-			env:    clientconfig.PathEnv{GOOS: "linux", HomeDir: "/home/alice"},
-			want:   "/home/alice/.gemini/config/mcp_config.json",
+			env:    clientconfig.PathEnv{GOOS: "linux", HomeDir: "/mock-linux/alice"},
+			want:   "/mock-linux/alice/.gemini/config/mcp_config.json",
 		},
 		{
 			name:   "antigravity windows",
@@ -45,14 +45,14 @@ func TestResolveConfigPath(t *testing.T) {
 		{
 			name:   "claude-desktop darwin",
 			client: "claude-desktop",
-			env:    clientconfig.PathEnv{GOOS: "darwin", HomeDir: "/Users/alice"},
-			want:   "/Users/alice/Library/Application Support/Claude/claude_desktop_config.json",
+			env:    clientconfig.PathEnv{GOOS: "darwin", HomeDir: "/mock-macos/alice"},
+			want:   "/mock-macos/alice/Library/Application Support/Claude/claude_desktop_config.json",
 		},
 		{
 			name:   "claude-desktop linux",
 			client: "claude-desktop",
-			env:    clientconfig.PathEnv{GOOS: "linux", HomeDir: "/home/alice"},
-			want:   "/home/alice/.config/Claude/claude_desktop_config.json",
+			env:    clientconfig.PathEnv{GOOS: "linux", HomeDir: "/mock-linux/alice"},
+			want:   "/mock-linux/alice/.config/Claude/claude_desktop_config.json",
 		},
 		{
 			name:   "claude-desktop windows",
@@ -69,21 +69,21 @@ func TestResolveConfigPath(t *testing.T) {
 		{
 			name:    "claude-desktop unsupported OS",
 			client:  "claude-desktop",
-			env:     clientconfig.PathEnv{GOOS: "freebsd", HomeDir: "/home/alice"},
+			env:     clientconfig.PathEnv{GOOS: "freebsd", HomeDir: "/mock-linux/alice"},
 			wantErr: "--config-path",
 		},
 		// claude-code
 		{
 			name:   "claude-code darwin default",
 			client: "claude-code",
-			env:    clientconfig.PathEnv{GOOS: "darwin", HomeDir: "/Users/alice"},
-			want:   "/Users/alice/.claude.json",
+			env:    clientconfig.PathEnv{GOOS: "darwin", HomeDir: "/mock-macos/alice"},
+			want:   "/mock-macos/alice/.claude.json",
 		},
 		{
 			name:   "claude-code linux default",
 			client: "claude-code",
-			env:    clientconfig.PathEnv{GOOS: "linux", HomeDir: "/home/alice"},
-			want:   "/home/alice/.claude.json",
+			env:    clientconfig.PathEnv{GOOS: "linux", HomeDir: "/mock-linux/alice"},
+			want:   "/mock-linux/alice/.claude.json",
 		},
 		{
 			name:   "claude-code windows default",
@@ -94,14 +94,14 @@ func TestResolveConfigPath(t *testing.T) {
 		{
 			name:   "claude-code CLAUDE_CONFIG_DIR override",
 			client: "claude-code",
-			env:    clientconfig.PathEnv{GOOS: "darwin", HomeDir: "/Users/alice", ClaudeConfigDir: "/opt/claude-cfg"},
+			env:    clientconfig.PathEnv{GOOS: "darwin", HomeDir: "/mock-macos/alice", ClaudeConfigDir: "/opt/claude-cfg"},
 			want:   "/opt/claude-cfg/.claude.json",
 		},
 		{
 			name:   "claude-code CLAUDE_CONFIG_DIR with tilde",
 			client: "claude-code",
-			env:    clientconfig.PathEnv{GOOS: "linux", HomeDir: "/home/alice", ClaudeConfigDir: "~/.claude-work"},
-			want:   "/home/alice/.claude-work/.claude.json",
+			env:    clientconfig.PathEnv{GOOS: "linux", HomeDir: "/mock-linux/alice", ClaudeConfigDir: "~/.claude-work"},
+			want:   "/mock-linux/alice/.claude-work/.claude.json",
 		},
 		{
 			name:   "claude-code windows CLAUDE_CONFIG_DIR override",
@@ -113,14 +113,14 @@ func TestResolveConfigPath(t *testing.T) {
 		{
 			name:   "cursor darwin",
 			client: "cursor",
-			env:    clientconfig.PathEnv{GOOS: "darwin", HomeDir: "/Users/alice"},
-			want:   "/Users/alice/.cursor/mcp.json",
+			env:    clientconfig.PathEnv{GOOS: "darwin", HomeDir: "/mock-macos/alice"},
+			want:   "/mock-macos/alice/.cursor/mcp.json",
 		},
 		{
 			name:   "cursor linux",
 			client: "cursor",
-			env:    clientconfig.PathEnv{GOOS: "linux", HomeDir: "/home/alice"},
-			want:   "/home/alice/.cursor/mcp.json",
+			env:    clientconfig.PathEnv{GOOS: "linux", HomeDir: "/mock-linux/alice"},
+			want:   "/mock-linux/alice/.cursor/mcp.json",
 		},
 		{
 			name:   "cursor windows",
@@ -133,15 +133,15 @@ func TestResolveConfigPath(t *testing.T) {
 			name:         "override absolute path",
 			client:       "cursor",
 			overridePath: "/tmp/custom/mcp.json",
-			env:          clientconfig.PathEnv{GOOS: "darwin", HomeDir: "/Users/alice"},
+			env:          clientconfig.PathEnv{GOOS: "darwin", HomeDir: "/mock-macos/alice"},
 			want:         "/tmp/custom/mcp.json",
 		},
 		{
 			name:         "override tilde path unix",
 			client:       "antigravity",
 			overridePath: "~/custom/mcp_config.json",
-			env:          clientconfig.PathEnv{GOOS: "darwin", HomeDir: "/Users/alice"},
-			want:         "/Users/alice/custom/mcp_config.json",
+			env:          clientconfig.PathEnv{GOOS: "darwin", HomeDir: "/mock-macos/alice"},
+			want:         "/mock-macos/alice/custom/mcp_config.json",
 		},
 		{
 			name:         "override tilde backslash path windows",
@@ -151,11 +151,38 @@ func TestResolveConfigPath(t *testing.T) {
 			want:         `C:\Users\alice\custom\mcp_config.json`,
 		},
 		{
+			name:         "override windows UNC path preserved",
+			client:       "cursor",
+			overridePath: `\\server\share\dir\mcp.json`,
+			env:          clientconfig.PathEnv{GOOS: "windows", HomeDir: `C:\Users\alice`},
+			want:         `\\server\share\dir\mcp.json`,
+		},
+		{
+			name:         "override windows UNC path cleaned preserves prefix",
+			client:       "cursor",
+			overridePath: `\\server\share\dir\..\out\mcp.json`,
+			env:          clientconfig.PathEnv{GOOS: "windows", HomeDir: `C:\Users\alice`},
+			want:         `\\server\share\out\mcp.json`,
+		},
+		{
+			name:   "windows UNC HomeDir preserves prefix",
+			client: "cursor",
+			env:    clientconfig.PathEnv{GOOS: "windows", HomeDir: `\\server\share\alice`},
+			want:   `\\server\share\alice\.cursor\mcp.json`,
+		},
+		{
 			name:         "override relative path resolved against WorkDir",
 			client:       "cursor",
 			overridePath: "configs/../out/mcp.json",
-			env:          clientconfig.PathEnv{GOOS: "linux", HomeDir: "/home/alice", WorkDir: "/work/repo"},
+			env:          clientconfig.PathEnv{GOOS: "linux", HomeDir: "/mock-linux/alice", WorkDir: "/work/repo"},
 			want:         "/work/repo/out/mcp.json",
+		},
+		{
+			name:         "posix path joins with forward slash regardless of host OS",
+			client:       "antigravity",
+			overridePath: "sub/dir/../mcp_config.json",
+			env:          clientconfig.PathEnv{GOOS: "linux", HomeDir: "/mock-linux/alice", WorkDir: "/work/repo"},
+			want:         "/work/repo/sub/mcp_config.json",
 		},
 		{
 			name:         "override tilde missing HomeDir",
@@ -168,13 +195,13 @@ func TestResolveConfigPath(t *testing.T) {
 		{
 			name:    "empty client",
 			client:  "",
-			env:     clientconfig.PathEnv{GOOS: "darwin", HomeDir: "/Users/alice"},
+			env:     clientconfig.PathEnv{GOOS: "darwin", HomeDir: "/mock-macos/alice"},
 			wantErr: "unsupported client",
 		},
 		{
 			name:    "unknown client",
 			client:  "vscode",
-			env:     clientconfig.PathEnv{GOOS: "darwin", HomeDir: "/Users/alice"},
+			env:     clientconfig.PathEnv{GOOS: "darwin", HomeDir: "/mock-macos/alice"},
 			wantErr: "unsupported client",
 		},
 	}
@@ -641,6 +668,92 @@ func TestApplyFilesystemIntegration(t *testing.T) {
 		}
 		if string(got) != corrupt {
 			t.Fatalf("malformed file was modified: got %q, want %q", string(got), corrupt)
+		}
+	})
+
+	t.Run("preserves symlink to existing config file", func(t *testing.T) {
+		tmp := t.TempDir()
+		targetDir := filepath.Join(tmp, "dotfiles")
+		if err := os.MkdirAll(targetDir, 0o755); err != nil {
+			t.Fatalf("mkdir targetDir: %v", err)
+		}
+		targetPath := filepath.Join(targetDir, "mcp.json")
+		if err := os.WriteFile(targetPath, []byte(`{}`), 0o600); err != nil {
+			t.Fatalf("write target: %v", err)
+		}
+		cfgPath := filepath.Join(tmp, "mcp.json")
+		if err := os.Symlink(targetPath, cfgPath); err != nil {
+			t.Fatalf("symlink: %v", err)
+		}
+
+		res, err := clientconfig.Apply(clientconfig.ApplyOptions{
+			Client:     clientconfig.ClientCursor,
+			ConfigPath: cfgPath,
+			Entry:      entry,
+		})
+		if err != nil {
+			t.Fatalf("Apply symlink update failed: %v", err)
+		}
+		if res.Status != clientconfig.StatusUpdate {
+			t.Fatalf("status = %q, want %q", res.Status, clientconfig.StatusUpdate)
+		}
+
+		linfo, err := os.Lstat(cfgPath)
+		if err != nil {
+			t.Fatalf("lstat cfgPath: %v", err)
+		}
+		if linfo.Mode()&os.ModeSymlink == 0 {
+			t.Fatalf("expected %s to remain a symlink, got mode %v", cfgPath, linfo.Mode())
+		}
+
+		targetBytes, err := os.ReadFile(targetPath)
+		if err != nil {
+			t.Fatalf("read targetPath: %v", err)
+		}
+		if !strings.Contains(string(targetBytes), `"vp-mcp-bridge"`) {
+			t.Fatalf("targetPath was not updated:\n%s", string(targetBytes))
+		}
+	})
+
+	t.Run("preserves dangling symlink by writing to its resolved target", func(t *testing.T) {
+		tmp := t.TempDir()
+		linkDir := filepath.Join(tmp, "client")
+		if err := os.MkdirAll(linkDir, 0o755); err != nil {
+			t.Fatalf("mkdir linkDir: %v", err)
+		}
+		relTarget := filepath.Join("..", "dotfiles", "mcp.json")
+		absTarget := filepath.Join(tmp, "dotfiles", "mcp.json")
+		cfgPath := filepath.Join(linkDir, "mcp.json")
+		if err := os.Symlink(relTarget, cfgPath); err != nil {
+			t.Fatalf("symlink: %v", err)
+		}
+
+		res, err := clientconfig.Apply(clientconfig.ApplyOptions{
+			Client:     clientconfig.ClientCursor,
+			ConfigPath: cfgPath,
+			Entry:      entry,
+		})
+		if err != nil {
+			t.Fatalf("Apply dangling symlink failed: %v", err)
+		}
+		if res.Status != clientconfig.StatusCreate {
+			t.Fatalf("status = %q, want %q", res.Status, clientconfig.StatusCreate)
+		}
+
+		linfo, err := os.Lstat(cfgPath)
+		if err != nil {
+			t.Fatalf("lstat cfgPath: %v", err)
+		}
+		if linfo.Mode()&os.ModeSymlink == 0 {
+			t.Fatalf("expected %s to remain a symlink, got mode %v", cfgPath, linfo.Mode())
+		}
+
+		targetBytes, err := os.ReadFile(absTarget)
+		if err != nil {
+			t.Fatalf("read absTarget: %v", err)
+		}
+		if !strings.Contains(string(targetBytes), `"vp-mcp-bridge"`) {
+			t.Fatalf("dangling symlink target was not created with config:\n%s", string(targetBytes))
 		}
 	})
 }
