@@ -35,7 +35,7 @@ class ArchitectureBoundaryTest {
           Map.entry("io/github/venth/vpmcp/adapter/BatchMutationExecutor.java", 4283),
           Map.entry("io/github/venth/vpmcp/adapter/VpApiGateway.java", 1425),
           Map.entry("io/github/venth/vpmcp/http/LoopbackHttpServer.java", 1415),
-          Map.entry("io/github/venth/vpmcp/adapter/SampleFixtureGenerator.java", 1167),
+          Map.entry("io/github/venth/vpmcp/adapter/SampleFixtureGenerator.java", 1039),
           Map.entry("io/github/venth/vpmcp/adapter/RepositoryNavigationService.java", 1163),
           Map.entry("io/github/venth/vpmcp/adapter/TraceabilityService.java", 996),
           Map.entry("io/github/venth/vpmcp/domain/ElementDetailsDto.java", 861),
