@@ -14,11 +14,24 @@ import (
 
 // VPInstallInfo describes a detected Visual Paradigm installation and its compatibility.
 type VPInstallInfo struct {
-	Detected   bool
-	Path       string
-	Version    string
-	Compatible bool
-	Explicit   bool
+	Detected     bool
+	Path         string
+	Version      string
+	VersionKnown bool
+	Compatible   bool
+	Explicit     bool
+}
+
+type parsedVersion struct {
+	major int
+	minor int
+	patch int
+}
+
+type vpCandidate struct {
+	info   VPInstallInfo
+	parsed parsedVersion
+	order  int
 }
 
 var (
@@ -28,33 +41,64 @@ var (
 
 // IsSupportedVPVersion checks whether version is >= 18.1.
 func IsSupportedVPVersion(version string) (bool, error) {
-	major, minor, err := parseMajorMinor(version)
+	pv, err := parseSemver(version)
 	if err != nil {
 		return false, err
 	}
-	if major > 18 {
-		return true, nil
-	}
-	if major == 18 && minor >= 1 {
-		return true, nil
-	}
-	return false, nil
+	return compareVersions(pv, parsedVersion{major: 18, minor: 1, patch: 0}) >= 0, nil
 }
 
-func parseMajorMinor(version string) (int, int, error) {
+func isVersionAtLeast(version string, min parsedVersion) bool {
+	pv, err := parseSemver(version)
+	if err != nil {
+		return false
+	}
+	return compareVersions(pv, min) >= 0
+}
+
+func compareVersions(a, b parsedVersion) int {
+	if a.major != b.major {
+		if a.major > b.major {
+			return 1
+		}
+		return -1
+	}
+	if a.minor != b.minor {
+		if a.minor > b.minor {
+			return 1
+		}
+		return -1
+	}
+	if a.patch != b.patch {
+		if a.patch > b.patch {
+			return 1
+		}
+		return -1
+	}
+	return 0
+}
+
+func parseSemver(version string) (parsedVersion, error) {
 	matches := versionNumberPattern.FindStringSubmatch(strings.TrimSpace(version))
 	if len(matches) < 3 {
-		return 0, 0, fmt.Errorf("cannot parse Visual Paradigm version %q", version)
+		return parsedVersion{}, fmt.Errorf("cannot parse Visual Paradigm version %q", version)
 	}
 	major, err := strconv.Atoi(matches[1])
 	if err != nil {
-		return 0, 0, fmt.Errorf("invalid major version in %q: %w", version, err)
+		return parsedVersion{}, fmt.Errorf("invalid major version in %q: %w", version, err)
 	}
 	minor, err := strconv.Atoi(matches[2])
 	if err != nil {
-		return 0, 0, fmt.Errorf("invalid minor version in %q: %w", version, err)
+		return parsedVersion{}, fmt.Errorf("invalid minor version in %q: %w", version, err)
 	}
-	return major, minor, nil
+	patch := 0
+	if len(matches) >= 4 && matches[3] != "" {
+		patch, err = strconv.Atoi(matches[3])
+		if err != nil {
+			return parsedVersion{}, fmt.Errorf("invalid patch version in %q: %w", version, err)
+		}
+	}
+	return parsedVersion{major: major, minor: minor, patch: patch}, nil
 }
 
 // DetectVP inspects explicitDir (or standard OS install locations) to locate Visual Paradigm
@@ -73,18 +117,46 @@ func DetectVP(env *Env, explicitDir string) (VPInstallInfo, error) {
 		if err != nil || !stat.IsDir() {
 			return VPInstallInfo{Explicit: true, Path: dir}, fmt.Errorf("Visual Paradigm directory does not exist: %s", dir)
 		}
-		return inspectVPDir(dir, true), nil
+		info, _ := inspectVPDir(dir, true)
+		return info, nil
 	}
 
-	candidates := detectVPCandidates(env)
-	for _, candidate := range candidates {
-		info, err := os.Stat(candidate)
-		if err == nil && info.IsDir() {
-			return inspectVPDir(candidate, false), nil
+	var found []vpCandidate
+	for _, candidate := range detectVPCandidates(env) {
+		stat, err := os.Stat(candidate)
+		if err == nil && stat.IsDir() {
+			info, pv := inspectVPDir(candidate, false)
+			found = append(found, vpCandidate{
+				info:   info,
+				parsed: pv,
+				order:  len(found),
+			})
 		}
 	}
+	if len(found) == 0 {
+		return VPInstallInfo{Detected: false}, nil
+	}
 
-	return VPInstallInfo{Detected: false}, nil
+	sort.SliceStable(found, func(i, j int) bool {
+		a, b := found[i], found[j]
+		if a.info.Compatible != b.info.Compatible {
+			return a.info.Compatible
+		}
+		if a.info.VersionKnown != b.info.VersionKnown {
+			return a.info.VersionKnown
+		}
+		if a.info.VersionKnown {
+			if cmp := compareVersions(a.parsed, b.parsed); cmp != 0 {
+				return cmp > 0
+			}
+		}
+		if (a.info.Version != "") != (b.info.Version != "") {
+			return a.info.Version != ""
+		}
+		return a.order < b.order
+	})
+
+	return found[0].info, nil
 }
 
 func detectVPCandidates(env *Env) []string {
@@ -126,21 +198,24 @@ func detectVPCandidates(env *Env) []string {
 	return out
 }
 
-func inspectVPDir(dir string, explicit bool) VPInstallInfo {
+func inspectVPDir(dir string, explicit bool) (VPInstallInfo, parsedVersion) {
 	info := VPInstallInfo{
 		Detected: true,
 		Path:     dir,
 		Explicit: explicit,
 	}
 
+	var pv parsedVersion
 	version := detectVPVersionFromDir(dir)
 	if version != "" {
 		info.Version = version
-		if ok, err := IsSupportedVPVersion(version); err == nil {
-			info.Compatible = ok
+		if parsed, err := parseSemver(version); err == nil {
+			pv = parsed
+			info.VersionKnown = true
+			info.Compatible = compareVersions(parsed, parsedVersion{major: 18, minor: 1, patch: 0}) >= 0
 		}
 	}
-	return info
+	return info, pv
 }
 
 func detectVPVersionFromDir(dir string) string {

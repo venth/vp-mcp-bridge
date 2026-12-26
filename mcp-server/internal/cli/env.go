@@ -20,6 +20,8 @@ const (
 	PluginXMLFile = "plugin.xml"
 	// PluginJARFile is the shaded plugin JAR filename.
 	PluginJARFile = "vp-mcp-bridge.jar"
+	// CompatibilityFile is the optional release metadata filename inside plugin bundles.
+	CompatibilityFile = "compatibility.json"
 
 	// EnvPluginArchive overrides the plugin bundle archive or directory location.
 	EnvPluginArchive = "VP_MCP_PLUGIN_ARCHIVE"

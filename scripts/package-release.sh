@@ -69,6 +69,17 @@ read_pom_version() {
   ' "${PROJECT_ROOT}/pom.xml"
 }
 
+read_plugin_xml_version() {
+  awk '
+    /<plugin([[:space:]>]|$)/ { in_plugin=1 }
+    in_plugin && match($0, /version="[^"]+"/) {
+      print substr($0, RSTART + 9, RLENGTH - 10)
+      exit
+    }
+    in_plugin && />/ { exit }
+  ' "${PROJECT_ROOT}/plugin.xml"
+}
+
 sha256_file() {
   local file="$1"
   if command -v sha256sum >/dev/null 2>&1; then
@@ -81,15 +92,37 @@ sha256_file() {
   fi
 }
 
-if [[ -z "${VERSION}" ]]; then
-  VERSION="$(read_pom_version)"
-fi
-if [[ -z "${VERSION}" ]]; then
-  echo "ERROR: Could not determine release version from pom.xml." >&2
+PLUGIN_XML="${PROJECT_ROOT}/plugin.xml"
+if [[ ! -f "${PLUGIN_XML}" ]]; then
+  echo "ERROR: Expected plugin.xml not found: ${PLUGIN_XML}" >&2
   exit 1
+fi
+
+POM_VERSION="$(read_pom_version)"
+if [[ -z "${POM_VERSION}" ]]; then
+  echo "ERROR: Could not determine project <version> from pom.xml." >&2
+  exit 1
+fi
+
+PLUGIN_XML_VERSION="$(read_plugin_xml_version)"
+if [[ -z "${PLUGIN_XML_VERSION}" ]]; then
+  echo "ERROR: Could not determine root version attribute from plugin.xml." >&2
+  exit 1
+fi
+
+if [[ -z "${VERSION}" ]]; then
+  VERSION="${POM_VERSION}"
 fi
 if [[ ! "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][A-Za-z0-9.]+)?$ ]]; then
   echo "ERROR: Invalid release version format: ${VERSION}" >&2
+  exit 1
+fi
+if [[ "${VERSION}" != "${POM_VERSION}" ]]; then
+  echo "ERROR: Version skew detected: release version '${VERSION}' differs from pom.xml <version>${POM_VERSION}</version>." >&2
+  exit 1
+fi
+if [[ "${VERSION}" != "${PLUGIN_XML_VERSION}" ]]; then
+  echo "ERROR: Version skew detected: release version '${VERSION}' differs from plugin.xml version=\"${PLUGIN_XML_VERSION}\"." >&2
   exit 1
 fi
 
@@ -107,6 +140,9 @@ if [[ ! -f "${TEMPLATE_FILE}" ]]; then
   exit 1
 fi
 
+vp_require_openapi_jar
+export VP_OPENAPI_JAR
+
 mkdir -p "${OUTPUT_DIR}"
 STAGE_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/vp-mcp-bridge-release.XXXXXX")"
 trap 'rm -rf "${STAGE_ROOT}"' EXIT
@@ -114,28 +150,24 @@ trap 'rm -rf "${STAGE_ROOT}"' EXIT
 echo "==> Building shaded Visual Paradigm plugin JAR..."
 (
   cd "${PROJECT_ROOT}"
-  ./mvnw -B -q clean package -DskipTests
+  ./mvnw -B -q "-Dvp.openapi.jar=${VP_OPENAPI_JAR}" clean package -DskipTests
 )
 
 PLUGIN_JAR="${PROJECT_ROOT}/target/vp-mcp-bridge.jar"
-PLUGIN_XML="${PROJECT_ROOT}/plugin.xml"
 
 if [[ ! -f "${PLUGIN_JAR}" ]]; then
   echo "ERROR: Expected shaded plugin JAR not found: ${PLUGIN_JAR}" >&2
   exit 1
 fi
-if [[ ! -f "${PLUGIN_XML}" ]]; then
-  echo "ERROR: Expected plugin.xml not found: ${PLUGIN_XML}" >&2
-  exit 1
-fi
 
 # Verify shaded JAR contains relocated Gson and NEVER bundles proprietary openapi.jar classes.
-JAR_ENTRIES="$(jar tf "${PLUGIN_JAR}")"
-if printf '%s\n' "${JAR_ENTRIES}" | grep -q '^com/vp/plugin/'; then
-  echo "ERROR: Refusing to package ${PLUGIN_JAR}: proprietary com/vp/plugin/ classes detected!" >&2
+JAR_ENTRIES_FILE="${STAGE_ROOT}/jar-entries.txt"
+jar tf "${PLUGIN_JAR}" > "${JAR_ENTRIES_FILE}"
+if grep -q '^com/vp/' "${JAR_ENTRIES_FILE}"; then
+  echo "ERROR: Refusing to package ${PLUGIN_JAR}: proprietary com/vp/ classes detected!" >&2
   exit 1
 fi
-if ! printf '%s\n' "${JAR_ENTRIES}" | grep -q '^io/github/venth/vpmcp/shaded/gson/'; then
+if ! grep -q '^io/github/venth/vpmcp/shaded/gson/' "${JAR_ENTRIES_FILE}"; then
   echo "ERROR: ${PLUGIN_JAR} does not appear to be the shaded JAR (missing relocated Gson)." >&2
   exit 1
 fi

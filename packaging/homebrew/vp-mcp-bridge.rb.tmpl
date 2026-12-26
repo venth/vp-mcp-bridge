@@ -38,7 +38,7 @@ class VpMcpBridge < Formula
     bin.install_symlink "vp-mcp-bridge" => "vp-mcp"
 
     resource("plugin").stage do
-      (share/"vp-mcp-bridge").install "plugin.xml", "vp-mcp-bridge.jar", "compatibility.json"
+      pkgshare.install "plugin.xml", "vp-mcp-bridge.jar", "compatibility.json"
     end
   end
 

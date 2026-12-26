@@ -3,6 +3,9 @@ package cli
 import (
 	"archive/tar"
 	"compress/gzip"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -129,14 +132,17 @@ func installFromDir(srcDir, targetDir string) (PluginXMLInfo, error) {
 	if err != nil {
 		return PluginXMLInfo{}, fmt.Errorf("invalid %s in %s: %w", PluginXMLFile, srcDir, err)
 	}
+	if err := verifyOptionalCompatibilityManifest(filepath.Join(srcDir, CompatibilityFile), jarSrc); err != nil {
+		return PluginXMLInfo{}, err
+	}
 
 	if err := os.MkdirAll(targetDir, 0o755); err != nil {
 		return PluginXMLInfo{}, fmt.Errorf("create target plugin directory %s: %w", targetDir, err)
 	}
-	if err := AtomicCopyFile(xmlSrc, filepath.Join(targetDir, PluginXMLFile), 0o644); err != nil {
+	if err := AtomicCopyFile(jarSrc, filepath.Join(targetDir, PluginJARFile), 0o644); err != nil {
 		return PluginXMLInfo{}, err
 	}
-	if err := AtomicCopyFile(jarSrc, filepath.Join(targetDir, PluginJARFile), 0o644); err != nil {
+	if err := AtomicCopyFile(xmlSrc, filepath.Join(targetDir, PluginXMLFile), 0o644); err != nil {
 		return PluginXMLInfo{}, err
 	}
 	return xmlInfo, nil
@@ -158,7 +164,7 @@ func installFromTarGz(archivePath, targetDir string) (PluginXMLInfo, error) {
 	}
 	defer gz.Close()
 
-	// Validate archive first and extract both required files into a private temp staging dir
+	// Validate archive first and extract required files into a private temp staging dir
 	// before touching targetDir.
 	stageDir, err := os.MkdirTemp("", "vp-mcp-bridge-stage-*")
 	if err != nil {
@@ -167,7 +173,7 @@ func installFromTarGz(archivePath, targetDir string) (PluginXMLInfo, error) {
 	defer os.RemoveAll(stageDir)
 
 	tr := tar.NewReader(gz)
-	var gotXML, gotJAR bool
+	var gotXML, gotJAR, gotCompat bool
 	for {
 		hdr, err := tr.Next()
 		if errors.Is(err, io.EOF) {
@@ -186,21 +192,35 @@ func installFromTarGz(archivePath, targetDir string) (PluginXMLInfo, error) {
 		}
 
 		base := path.Base(cleanName)
-		if base != PluginXMLFile && base != PluginJARFile {
+		if base != PluginXMLFile && base != PluginJARFile && base != CompatibilityFile {
 			continue
 		}
 		if hdr.Typeflag != tar.TypeReg {
 			return PluginXMLInfo{}, fmt.Errorf("plugin archive entry %q must be a regular file", hdr.Name)
 		}
 
-		destStage := filepath.Join(stageDir, base)
-		if err := writeLimitedFile(destStage, tr, base == PluginXMLFile); err != nil {
-			return PluginXMLInfo{}, fmt.Errorf("extract %s from %s: %w", base, archivePath, err)
-		}
-		if base == PluginXMLFile {
+		switch base {
+		case PluginXMLFile:
+			if gotXML {
+				return PluginXMLInfo{}, fmt.Errorf("duplicate %s entry in plugin archive %s", PluginXMLFile, archivePath)
+			}
 			gotXML = true
-		} else {
+		case PluginJARFile:
+			if gotJAR {
+				return PluginXMLInfo{}, fmt.Errorf("duplicate %s entry in plugin archive %s", PluginJARFile, archivePath)
+			}
 			gotJAR = true
+		case CompatibilityFile:
+			if gotCompat {
+				return PluginXMLInfo{}, fmt.Errorf("duplicate %s entry in plugin archive %s", CompatibilityFile, archivePath)
+			}
+			gotCompat = true
+		}
+
+		isSmallMetadata := base == PluginXMLFile || base == CompatibilityFile
+		destStage := filepath.Join(stageDir, base)
+		if err := writeLimitedFile(destStage, tr, isSmallMetadata); err != nil {
+			return PluginXMLInfo{}, fmt.Errorf("extract %s from %s: %w", base, archivePath, err)
 		}
 	}
 
@@ -215,18 +235,88 @@ func installFromTarGz(archivePath, targetDir string) (PluginXMLInfo, error) {
 	if err != nil {
 		return PluginXMLInfo{}, fmt.Errorf("invalid %s in archive %s: %w", PluginXMLFile, archivePath, err)
 	}
+	if err := verifyOptionalCompatibilityManifest(
+		filepath.Join(stageDir, CompatibilityFile),
+		filepath.Join(stageDir, PluginJARFile),
+	); err != nil {
+		return PluginXMLInfo{}, err
+	}
 
 	// Atomically replace target files using temp-file + sync + rename in targetDir.
+	// Commit vp-mcp-bridge.jar first and plugin.xml last so a failed JAR write never
+	// leaves a newer plugin.xml pointing at an older JAR.
 	if err := os.MkdirAll(targetDir, 0o755); err != nil {
 		return PluginXMLInfo{}, fmt.Errorf("create target plugin directory %s: %w", targetDir, err)
-	}
-	if err := AtomicCopyFile(filepath.Join(stageDir, PluginXMLFile), filepath.Join(targetDir, PluginXMLFile), 0o644); err != nil {
-		return PluginXMLInfo{}, err
 	}
 	if err := AtomicCopyFile(filepath.Join(stageDir, PluginJARFile), filepath.Join(targetDir, PluginJARFile), 0o644); err != nil {
 		return PluginXMLInfo{}, err
 	}
+	if err := AtomicCopyFile(filepath.Join(stageDir, PluginXMLFile), filepath.Join(targetDir, PluginXMLFile), 0o644); err != nil {
+		return PluginXMLInfo{}, err
+	}
 	return xmlInfo, nil
+}
+
+type compatibilityManifest struct {
+	PluginVersion string `json:"plugin_version"`
+	MinVPVersion  string `json:"min_vp_version"`
+	JarSHA256     string `json:"jar_sha256"`
+}
+
+func verifyOptionalCompatibilityManifest(compatPath, jarPath string) error {
+	info, err := os.Lstat(compatPath)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("stat %s: %w", compatPath, err)
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("%s must be a regular file", compatPath)
+	}
+
+	f, err := os.Open(compatPath)
+	if err != nil {
+		return fmt.Errorf("open %s: %w", compatPath, err)
+	}
+	defer f.Close()
+
+	var manifest compatibilityManifest
+	dec := json.NewDecoder(io.LimitReader(f, 1<<20))
+	if err := dec.Decode(&manifest); err != nil {
+		return fmt.Errorf("parse %s: %w", compatPath, err)
+	}
+
+	expectedHash := strings.ToLower(strings.TrimSpace(manifest.JarSHA256))
+	if expectedHash == "" {
+		return nil
+	}
+
+	actualHash, err := sha256FileHex(jarPath)
+	if err != nil {
+		return fmt.Errorf("compute SHA-256 of %s: %w", jarPath, err)
+	}
+	if actualHash != expectedHash {
+		return fmt.Errorf(
+			"%s jar_sha256 mismatch against %s: got %s, expected %s",
+			PluginJARFile, CompatibilityFile, actualHash, expectedHash,
+		)
+	}
+	return nil
+}
+
+func sha256FileHex(filePath string) (string, error) {
+	f, err := os.Open(filePath)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
 func safeArchiveEntryName(name string) (string, bool) {

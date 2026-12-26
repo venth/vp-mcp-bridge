@@ -58,8 +58,12 @@ func RunDoctor(args []string, env *Env, cliVersion string) int {
 		fmt.Fprintf(env.Stdout, "[FAIL] Visual Paradigm installation: %v\n", vpErr)
 	case !vpInfo.Detected:
 		fmt.Fprintf(env.Stdout, "[WARN] Visual Paradigm installation: not auto-detected (pass --vp-dir to verify %s+ compatibility)\n", MinVPVersion)
-	case vpInfo.Version == "":
-		fmt.Fprintf(env.Stdout, "[WARN] Visual Paradigm installation: found at %s, version unknown (requires %s+)\n", vpInfo.Path, MinVPVersion)
+	case !vpInfo.VersionKnown:
+		if vpInfo.Version != "" {
+			fmt.Fprintf(env.Stdout, "[WARN] Visual Paradigm installation: found at %s, version %q could not be parsed (requires %s+)\n", vpInfo.Path, vpInfo.Version, MinVPVersion)
+		} else {
+			fmt.Fprintf(env.Stdout, "[WARN] Visual Paradigm installation: found at %s, version unknown (requires %s+)\n", vpInfo.Path, MinVPVersion)
+		}
 	case !vpInfo.Compatible:
 		hardFailure = true
 		fmt.Fprintf(env.Stdout, "[FAIL] Visual Paradigm installation: version %s at %s is below minimum %s\n", vpInfo.Version, vpInfo.Path, MinVPVersion)
@@ -146,8 +150,19 @@ func RunDoctor(args []string, env *Env, cliVersion string) int {
 				bridgeURL, health.Status, runningVerLabel, vpVerSuffix,
 			)
 
-			// Explicit stale-running-plugin check
-			if onDiskVersion != "" && runningVer != onDiskVersion {
+			// Explicit stale-running-plugin check:
+			// When runningVer is empty (pre-0.4.0 bridge), only instruct the user to restart VP
+			// if on-disk plugin.xml is already >= 0.4.0. When on-disk is also < 0.4.0 (e.g. 0.3.0),
+			// the CLI-vs-disk mismatch warning above already directs them to run install-plugin.
+			staleRunning := false
+			if onDiskVersion != "" {
+				if runningVer == "" {
+					staleRunning = isVersionAtLeast(onDiskVersion, parsedVersion{major: 0, minor: 4, patch: 0})
+				} else if runningVer != onDiskVersion {
+					staleRunning = true
+				}
+			}
+			if staleRunning {
 				fmt.Fprintf(
 					env.Stdout,
 					"[WARN] Stale running plugin detected: on-disk plugin.xml is %s, but running bridge reports %s — restart Visual Paradigm to load the installed version.\n",
@@ -190,7 +205,7 @@ func RunDoctor(args []string, env *Env, cliVersion string) int {
 	// 5. Always print ready-to-paste MCP client JSON configuration snippet
 	fmt.Fprintln(env.Stdout, "")
 	fmt.Fprintln(env.Stdout, "MCP client configuration snippet (add \"args\": [\"--read-only\"] to disable write tools):")
-	fmt.Fprintln(env.Stdout, MCPClientConfigJSON())
+	fmt.Fprintln(env.Stdout, MCPClientConfigJSON(bridgeURL))
 
 	if hardFailure {
 		return 1
@@ -199,12 +214,21 @@ func RunDoctor(args []string, env *Env, cliVersion string) int {
 }
 
 // MCPClientConfigJSON returns a valid, ready-to-paste JSON snippet configuring vp-mcp-bridge.
-func MCPClientConfigJSON() string {
+// When bridgeURL is non-empty and differs from vpclient.DefaultBaseURL, an env block setting
+// VP_BRIDGE_URL is included.
+func MCPClientConfigJSON(bridgeURL string) string {
+	serverCfg := map[string]any{
+		"command": "vp-mcp-bridge",
+	}
+	trimmedURL := strings.TrimSpace(bridgeURL)
+	if trimmedURL != "" && trimmedURL != vpclient.DefaultBaseURL {
+		serverCfg["env"] = map[string]string{
+			vpclient.EnvBridgeURL: trimmedURL,
+		}
+	}
 	snippet := map[string]any{
 		"mcpServers": map[string]any{
-			"vp-mcp-bridge": map[string]any{
-				"command": "vp-mcp-bridge",
-			},
+			"vp-mcp-bridge": serverCfg,
 		},
 	}
 	b, _ := json.MarshalIndent(snippet, "", "  ")
