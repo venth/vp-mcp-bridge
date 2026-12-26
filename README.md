@@ -461,7 +461,7 @@ The GitHub Actions workflow in [.github/workflows/ci.yml](.github/workflows/ci.y
 
 ## Roadmap
 
-Completed and in-progress releases (`v0.1.0`, `v0.2.0`, `v0.3.0`, and `v0.4.0` — Rich UML Activity/State/Component/Deployment, Requirements & Test Cases, deterministic UML/BPMN linter in MCP and Visual Paradigm UI, and turnkey Homebrew + CLI distribution) plus upcoming priorities (adapter modularization, model diffing, physical ERD, ArchiMate, VP Decision Tables) are tracked in [ROADMAP.md](ROADMAP.md).
+Completed and in-progress releases (`v0.1.0`, `v0.2.0`, `v0.3.0`, `v0.4.0`, and `v0.4.1` — Rich UML Activity/State/Component/Deployment, Requirements & Test Cases, deterministic UML/BPMN linter in MCP and Visual Paradigm UI, turnkey Homebrew + `configure-client` CLI distribution, adapter modularization, and embedded `vp://guides/*` resources) plus upcoming priorities (model diffing, physical ERD, ArchiMate, VP Decision Tables) are tracked in [ROADMAP.md](ROADMAP.md).
 
 
 ## License & Disclaimer

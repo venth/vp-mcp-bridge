@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-26
+
+### Added
+- **One-Command MCP Client Configuration (`configure-client`)**: Added `vp-mcp-bridge configure-client --client <antigravity|claude-desktop|claude-code|cursor>` (with `--config-path`, `--dry-run`, `--read-only`, and `--bridge-url`) performing non-destructive atomic JSON merges, symlink-preserving writes, and absolute binary path resolution for macOS GUI clients.
+- **Contributor Setup & Automated Release Publishing**: Added `scripts/link-mcp.sh` to build the local Go binary and link it into Antigravity in one step, and `scripts/publish-release.sh` for end-to-end release pre-flight checks, packaging, Homebrew Portable Ruby (`--disable-gems`) formula validation, tagging, GitHub Releases, and `--tap-dir` Homebrew tap updates.
+- **Embedded Notation & Batching MCP Guides (`vp://guides/*`)**: Added 4 static embedded markdown resources (`vp://guides/bpmn`, `vp://guides/uml`, `vp://guides/requirements`, `vp://guides/batch-and-layout`, `text/markdown`, zero HTTP calls, available in both default and `--read-only` modes).
+
+### Changed
+- **Slimmer MCP Tool Schemas & Batching Nudges**: Reduced `tools/list` payload size by ~27.5% (`103.5 KB` -> `75.0 KB`, largest single tool `-52%`) by moving verbose notation examples into `vp://guides/*` and adding explicit `vp_batch_mutate` nudges to single-write tools (`vp_create_element`, `vp_add_node_to_diagram`, `vp_create_relationship`).
+- **Aligned Diagnostics & Client Documentation**: Aligned `vp-mcp-bridge doctor` config snippets with `configure-client` output and documented MCP client differences (such as Antigravity prompt handling and the direct `vp_validate_diagram` -> `vp_get_diagram` fallback workflow) in `README.md`.
+- **Adapter Modularization**: Split `VpWriteApiGateway` (`6,985` -> `330` lines across `adapter.write`) and `BatchMutationExecutor` (`4,280` -> `206` lines across `adapter.batch`) into cohesive per-notation delegates, removing both from `LEGACY_LINE_COUNT_RATCHET` and lowering the `SampleFixtureGenerator` ratchet (`1,167` -> `1,039`).
+
+### Fixed
+- **Sequence Diagram `Activation` `parentId` Export**: Resolved `InteractionDiagram` `Activation` `parentId` export in `vp_get_diagram` and `vp_get_active_diagram` via Visual Paradigm 18.1 ownership APIs (`PROP_ACTIVATIONS` and `IMessage` endpoint fallbacks, including model-less `IInteractionActor` activations), eliminating false-positive `UML-SEQ-001` linter warnings on real sequence diagrams; documented the quirk in `docs/vp-18-quirks.md`.
+
 ## [0.4.0] - 2026-12-26
 
 ### Added

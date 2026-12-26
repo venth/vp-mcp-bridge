@@ -80,8 +80,8 @@ func TestE2EStdioLifecycleAndReadOnlyWorkflow(t *testing.T) {
 		if !health.ProjectLoaded {
 			t.Fatalf("expected a loaded Visual Paradigm project for E2E tests, got projectLoaded=false")
 		}
-		if health.PluginVersion != "0.4.0" {
-			t.Fatalf("expected pluginVersion=%q, got %q", "0.4.0", health.PluginVersion)
+		if health.PluginVersion != "0.4.1" {
+			t.Fatalf("expected pluginVersion=%q, got %q", "0.4.1", health.PluginVersion)
 		}
 		t.Logf("vp_health reported pluginVersion=%q vpVersion=%q", health.PluginVersion, health.VpVersion)
 	})
