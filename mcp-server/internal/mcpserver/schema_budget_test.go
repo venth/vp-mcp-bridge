@@ -209,3 +209,43 @@ func TestActivationDiagramOnlyNoteInToolsAndServerInstructions(t *testing.T) {
 		}
 	}
 }
+
+func TestServerInstructionsReadOnlyVsReadWrite(t *testing.T) {
+	ts := httptest.NewServer(http.NotFoundHandler())
+	defer ts.Close()
+
+	client, err := vpclient.NewClient(ts.URL, ts.Client())
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+
+	rwSession, rwCleanup := connectInMemoryWithOptions(t, client, mcpserver.Options{ReadOnly: false})
+	defer rwCleanup()
+
+	rwInit := rwSession.InitializeResult()
+	if rwInit == nil {
+		t.Fatal("read-write InitializeResult() returned nil")
+	}
+	if !strings.Contains(rwInit.Instructions, "vp_batch_mutate") {
+		t.Errorf("read-write server Instructions should mention vp_batch_mutate, got: %s", rwInit.Instructions)
+	}
+	if !strings.Contains(rwInit.Instructions, "vp://guides/*") {
+		t.Errorf("read-write server Instructions should mention vp://guides/*, got: %s", rwInit.Instructions)
+	}
+
+	roSession, roCleanup := connectInMemoryWithOptions(t, client, mcpserver.Options{ReadOnly: true})
+	defer roCleanup()
+
+	roInit := roSession.InitializeResult()
+	if roInit == nil {
+		t.Fatal("read-only InitializeResult() returned nil")
+	}
+	if strings.Contains(roInit.Instructions, "vp_batch_mutate") {
+		t.Errorf("read-only server Instructions must omit vp_batch_mutate, got: %s", roInit.Instructions)
+	}
+	for _, wantSubstr := range []string{"vp://guides/*", "Activation", "InteractionDiagram"} {
+		if !strings.Contains(roInit.Instructions, wantSubstr) {
+			t.Errorf("read-only server Instructions missing %q, got: %s", wantSubstr, roInit.Instructions)
+		}
+	}
+}

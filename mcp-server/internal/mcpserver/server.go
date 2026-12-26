@@ -379,9 +379,11 @@ type BatchMutateInput struct {
 	Operations []BatchOperationInput `json:"operations" jsonschema:"Ordered list of 1-100 constructive operations."`
 }
 
-const serverInstructions = "Prefer vp_batch_mutate when creating or updating more than 2 elements/links. " +
-	"Read vp://guides/* resources (bpmn, uml, requirements, batch-and-layout) for detailed notation rules and examples. " +
-	"On InteractionDiagram, Activation nodes are diagram-level shapes only (not repository model elements); calling vp_get_element on an Activation returns 404."
+const (
+	serverWriteInstructions = "Prefer vp_batch_mutate when creating or updating more than 2 elements/links. "
+	serverBaseInstructions  = "Read vp://guides/* resources (bpmn, uml, requirements, batch-and-layout) for detailed notation rules and examples. " +
+		"On InteractionDiagram, Activation nodes are diagram-level shapes only (not repository model elements); calling vp_get_element on an Activation returns 404."
+)
 
 // New constructs an MCP server wired to the given Visual Paradigm HTTP bridge client.
 func New(client *vpclient.Client, version string, opts ...Options) *mcp.Server {
@@ -397,11 +399,16 @@ func New(client *vpclient.Client, version string, opts ...Options) *mcp.Server {
 		opt = opts[0]
 	}
 
+	instructions := serverBaseInstructions
+	if !opt.ReadOnly {
+		instructions = serverWriteInstructions + serverBaseInstructions
+	}
+
 	server := mcp.NewServer(&mcp.Implementation{
 		Name:    "vp-mcp-bridge",
 		Version: version,
 	}, &mcp.ServerOptions{
-		Instructions: serverInstructions,
+		Instructions: instructions,
 	})
 
 	readOnly := &mcp.ToolAnnotations{

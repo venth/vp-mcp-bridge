@@ -12,6 +12,8 @@ import com.vp.plugin.diagram.shape.IBPPoolUIModel;
 import com.vp.plugin.model.IBPPool;
 import com.vp.plugin.model.IBPSequenceFlow;
 import com.vp.plugin.model.IBPTask;
+import com.vp.plugin.model.IClass;
+import com.vp.plugin.model.IInteractionLifeLine;
 import com.vp.plugin.model.IModelElement;
 import com.vp.plugin.model.IProject;
 import com.vp.plugin.model.IProjectTransaction;
@@ -35,8 +37,10 @@ import io.github.venth.vpmcp.sanitizer.TextSanitizer;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class CaptionResetHelperTest {
@@ -338,6 +342,106 @@ class CaptionResetHelperTest {
   }
 
   @Test
+  void updateElementResetsCaptionsOnceForStereotypesAndBaseClassifierUpdates() {
+    TextSanitizer sanitizer = new TextSanitizer();
+    VpWriteSupport support = new VpWriteSupport(sanitizer);
+    VpWriteDtoAssembler assembler = newDtoAssembler(sanitizer, support);
+    ModelLabelResolver labelResolver = new ModelLabelResolver();
+
+    List<String> lifelineViewCalls = new ArrayList<>();
+    IDiagramElement lifelineView =
+        recordingElement(
+            IShapeUIModel.class, "sh-ll", "InteractionLifeLine", null, lifelineViewCalls);
+    IInteractionLifeLine lifeline =
+        modelProxy(
+            IInteractionLifeLine.class,
+            "ll-1",
+            "orderService",
+            "InteractionLifeLine",
+            new IDiagramElement[] {lifelineView});
+    IClass classifier =
+        modelProxy(IClass.class, "cls-1", "OrderService", "Class", new IDiagramElement[0]);
+
+    IProject project = projectProxy(Map.of(), Map.of("ll-1", lifeline, "cls-1", classifier));
+    ElementWriteDelegate delegate =
+        new ElementWriteDelegate(
+            new EdtExecutor(),
+            () -> project,
+            () -> null,
+            support,
+            assembler,
+            labelResolver,
+            new BpmnWriteValidator(support),
+            new ActivityStateWriteDelegate(support),
+            new ComponentDeploymentWriteDelegate(support),
+            new RequirementWriteDelegate(support),
+            new RichUmlWriteDelegate(support));
+
+    // Stereotype-only addition resets captions once
+    delegate.updateElement(
+        "ll-1",
+        new UpdateElementRequest(null, null, List.of("service"), List.of(), Map.of(), List.of()));
+    assertThat(lifelineViewCalls)
+        .containsExactly(
+            "resetCaption",
+            "resetCaptionSize",
+            "setRequestResetCaption(true)",
+            "setRequestResetCaptionSize(true)");
+
+    // Adding an already-present stereotype is a no-op and does not reset captions
+    lifelineViewCalls.clear();
+    delegate.updateElement(
+        "ll-1",
+        new UpdateElementRequest(null, null, List.of("service"), List.of(), Map.of(), List.of()));
+    assertThat(lifelineViewCalls).isEmpty();
+
+    // Stereotype-only removal resets captions once
+    delegate.updateElement(
+        "ll-1",
+        new UpdateElementRequest(null, null, List.of(), List.of("service"), Map.of(), List.of()));
+    assertThat(lifelineViewCalls)
+        .containsExactly(
+            "resetCaption",
+            "resetCaptionSize",
+            "setRequestResetCaption(true)",
+            "setRequestResetCaptionSize(true)");
+
+    // baseClassifierId-only update resets captions once
+    lifelineViewCalls.clear();
+    delegate.updateElement(
+        "ll-1",
+        new UpdateElementRequest(
+            null, null, List.of(), List.of(), Map.of(), List.of(), null, null, "cls-1"));
+    assertThat(lifelineViewCalls)
+        .containsExactly(
+            "resetCaption",
+            "resetCaptionSize",
+            "setRequestResetCaption(true)",
+            "setRequestResetCaptionSize(true)");
+
+    // Combined name + stereotype + baseClassifierId update resets captions only once
+    lifelineViewCalls.clear();
+    delegate.updateElement(
+        "ll-1",
+        new UpdateElementRequest(
+            "renamedLifeline",
+            null,
+            List.of("boundary"),
+            List.of(),
+            Map.of(),
+            List.of(),
+            null,
+            null,
+            ""));
+    assertThat(lifelineViewCalls)
+        .containsExactly(
+            "resetCaption",
+            "resetCaptionSize",
+            "setRequestResetCaption(true)",
+            "setRequestResetCaptionSize(true)");
+  }
+
+  @Test
   void layoutDiagramResetsCaptionsAfterLayoutAndSkipsPool() {
     TextSanitizer sanitizer = new TextSanitizer();
     VpWriteSupport support = new VpWriteSupport(sanitizer);
@@ -475,6 +579,8 @@ class CaptionResetHelperTest {
   private static <T extends IModelElement> T modelProxy(
       Class<T> iface, String id, String initialName, String modelType, IDiagramElement[] views) {
     String[] nameHolder = new String[] {initialName};
+    Set<String> stereotypes = new LinkedHashSet<>();
+    Object[] baseClassifier = new Object[1];
     return (T)
         Proxy.newProxyInstance(
             iface.getClassLoader(),
@@ -492,6 +598,21 @@ class CaptionResetHelperTest {
                   return modelType;
                 case "getDiagramElements":
                   return views;
+                case "hasStereotype":
+                  return stereotypes.contains(a[0]);
+                case "addStereotype":
+                  stereotypes.add((String) a[0]);
+                  return null;
+                case "removeStereotype":
+                  stereotypes.remove(a[0]);
+                  return null;
+                case "setBaseClassifier":
+                  baseClassifier[0] = a[0];
+                  return null;
+                case "getBaseClassifier":
+                  return baseClassifier[0] instanceof String ? baseClassifier[0] : null;
+                case "getBaseClassifierAsModel":
+                  return baseClassifier[0] instanceof IModelElement ? baseClassifier[0] : null;
                 case "toChildArray":
                   return new IModelElement[0];
                 case "toStereotypeModelArray":

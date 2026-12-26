@@ -521,7 +521,9 @@ func TestRegression_BpmnCaptions(t *testing.T) {
 		defer cleanCancel()
 		for _, alias := range []string{"flow_1", "flow_2", "flow_yes", "flow_no", "pool"} {
 			if id, ok := batch.Aliases[alias]; ok && id != "" {
-				_, _ = client.DeleteElement(cleanCtx, id, true)
+				if _, err := client.DeleteElement(cleanCtx, id, true); err != nil {
+					t.Logf("cleanup DeleteElement(%s=%s) failed: %v", alias, id, err)
+				}
 			}
 		}
 	})
@@ -737,7 +739,9 @@ func TestRegression_RequirementBounds(t *testing.T) {
 		defer cleanCancel()
 		for _, alias := range []string{"verify_rel", "derive_rel", "test_case", "child_req", "parent_req"} {
 			if id, ok := batch.Aliases[alias]; ok && id != "" {
-				_, _ = client.DeleteElement(cleanCtx, id, true)
+				if _, err := client.DeleteElement(cleanCtx, id, true); err != nil {
+					t.Logf("cleanup DeleteElement(%s=%s) failed: %v", alias, id, err)
+				}
 			}
 		}
 	})
@@ -760,6 +764,9 @@ func TestRegression_RequirementBounds(t *testing.T) {
 	}
 	t.Logf("Parent Requirement node bounds: x=%d y=%d width=%d height=%d",
 		reqBounds.X, reqBounds.Y, reqBounds.Width, reqBounds.Height)
+	if reqBounds.Height < 240 {
+		t.Errorf("expected parent Requirement node height >= 240, got %d", reqBounds.Height)
+	}
 
 	svgMarkup := callLiveToolText(t, ctx, session, "vp_export_diagram_image", map[string]any{
 		"diagram_id": diagID,
@@ -814,13 +821,14 @@ func TestRegression_RequirementBounds(t *testing.T) {
 	}
 	t.Logf("Matched parent Requirement shape <rect>: %+v", *shapeRect)
 
-	if kindText.HasY {
-		rectTop := shapeRect.Y
-		rectBottom := shapeRect.Y + shapeRect.Height
-		if kindText.Y < rectTop || kindText.Y > rectBottom {
-			t.Errorf("Requirement kind text %q at y=%.1f is outside shape vertical bounds [%.1f, %.1f]",
-				kindText.Text, kindText.Y, rectTop, rectBottom)
-		}
+	if !kindText.HasY {
+		t.Fatalf("Requirement kind text %q has no Y coordinate in SVG; cannot verify vertical bounds", kindText.Text)
+	}
+	rectTop := shapeRect.Y
+	rectBottom := shapeRect.Y + shapeRect.Height
+	if kindText.Y < rectTop || kindText.Y > rectBottom {
+		t.Errorf("Requirement kind text %q at y=%.1f is outside shape vertical bounds [%.1f, %.1f]",
+			kindText.Text, kindText.Y, rectTop, rectBottom)
 	}
 }
 
