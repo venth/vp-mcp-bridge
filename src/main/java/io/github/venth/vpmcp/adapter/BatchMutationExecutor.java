@@ -43,7 +43,9 @@ import com.vp.plugin.model.IUseCase;
 import io.github.venth.vpmcp.adapter.write.ActivityStateWriteDelegate;
 import io.github.venth.vpmcp.adapter.write.BpmnWriteValidator;
 import io.github.venth.vpmcp.adapter.write.ComponentDeploymentWriteDelegate;
+import io.github.venth.vpmcp.adapter.write.DiagramWriteDelegate;
 import io.github.venth.vpmcp.adapter.write.RequirementWriteDelegate;
+import io.github.venth.vpmcp.adapter.write.RichUmlWriteDelegate;
 import io.github.venth.vpmcp.adapter.write.VpElementInstantiator;
 import io.github.venth.vpmcp.adapter.write.VpParentAttachmentSupport;
 import io.github.venth.vpmcp.adapter.write.VpWriteSupport;
@@ -1765,7 +1767,7 @@ final class BatchMutationExecutor {
                     VpParentAttachmentSupport.syncDiagramContainment(
                         parentShape, null, shape.getModelElement());
                   }
-                  VpWriteApiGateway.removeDiagramElementView(diagram, shape);
+                  DiagramWriteDelegate.removeDiagramElementView(diagram, shape);
                   return null;
                 });
           }
@@ -1898,7 +1900,7 @@ final class BatchMutationExecutor {
                 VpWriteSupport.inTransaction(
                     project,
                     () -> {
-                      VpWriteApiGateway.removeDiagramElementView(diagram, connector);
+                      DiagramWriteDelegate.removeDiagramElementView(diagram, connector);
                       return null;
                     });
               }
@@ -1961,7 +1963,7 @@ final class BatchMutationExecutor {
               VpWriteSupport.inTransaction(
                   project,
                   () -> {
-                    VpWriteApiGateway.removeDiagramElementView(diagram, shape);
+                    DiagramWriteDelegate.removeDiagramElementView(diagram, shape);
                     return null;
                   });
             }
@@ -2294,7 +2296,7 @@ final class BatchMutationExecutor {
             spec.getMultiplicity(),
             spec.getInitialValue(),
             spec.getIsStatic());
-    VpWriteApiGateway.validateAttributeSpec(probe);
+    RichUmlWriteDelegate.validateAttributeSpec(probe);
   }
 
   private void validateOperationSpecWithRefs(
@@ -2356,7 +2358,7 @@ final class BatchMutationExecutor {
             spec.getIsStatic(),
             spec.getIsAbstract(),
             sanitizedParams);
-    VpWriteApiGateway.validateOperationSpec(probe);
+    RichUmlWriteDelegate.validateOperationSpec(probe);
   }
 
   private String validateOptionalTypeRef(
@@ -2402,7 +2404,7 @@ final class BatchMutationExecutor {
       throw new VpNotFoundException(
           "Type element not found for " + fieldName + ": " + ref.literalId);
     }
-    if (!VpWriteApiGateway.isSupportedTypeElement(elem)) {
+    if (!RichUmlWriteDelegate.isSupportedTypeElement(elem)) {
       throw new VpValidationException(
           fieldName
               + " must reference a Class, Interface, DataType, Component, or Actor, got: "
@@ -2424,7 +2426,7 @@ final class BatchMutationExecutor {
       return;
     }
     if (rawBaseClassifierId.isEmpty()) {
-      VpWriteApiGateway.validateBaseClassifierId("", allowEmptyDetach);
+      RichUmlWriteDelegate.validateBaseClassifierId("", allowEmptyDetach);
       return;
     }
     ResolvedRef ref =
@@ -2450,7 +2452,7 @@ final class BatchMutationExecutor {
     if (elem == null) {
       throw new VpNotFoundException("Base classifier not found: " + ref.literalId);
     }
-    if (!VpWriteApiGateway.isSupportedTypeElement(elem)) {
+    if (!RichUmlWriteDelegate.isSupportedTypeElement(elem)) {
       throw new VpValidationException(
           "base_classifier_id must reference a Class, Interface, DataType, Component, or Actor,"
               + " got: "
@@ -3272,7 +3274,7 @@ final class BatchMutationExecutor {
           throw new VpNotFoundException(
               "Type element not found for component.type_id: " + typeRef.literalId);
         }
-        if (!VpWriteApiGateway.isSupportedTypeElement(target)) {
+        if (!RichUmlWriteDelegate.isSupportedTypeElement(target)) {
           throw new VpValidationException(
               "component.type_id must reference a Class, Interface, Component, Actor, or DataType,"
                   + " got: "

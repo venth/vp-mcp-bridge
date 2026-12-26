@@ -63,8 +63,8 @@ public final class TraceabilityService {
   public static final int MIN_MAX_NODES = 1;
   public static final int MAX_MAX_NODES = 1000;
 
-  static final String PROP_TRANSIT_FROM = "transitFrom";
-  static final String PROP_TRANSIT_TO = "transitTo";
+  public static final String PROP_TRANSIT_FROM = "transitFrom";
+  public static final String PROP_TRANSIT_TO = "transitTo";
 
   private final TextSanitizer sanitizer;
   private final ModelLabelResolver labelResolver;
@@ -412,7 +412,7 @@ public final class TraceabilityService {
     return Optional.of(new ElementTraceabilityDto(upstream, downstream));
   }
 
-  List<IModelElement> resolveTransitNeighbors(
+  public List<IModelElement> resolveTransitNeighbors(
       IProject project, IModelElement element, String propertyName) {
     if (element == null) {
       return List.of();
@@ -457,7 +457,7 @@ public final class TraceabilityService {
     return new ArrayList<>(resolved.values());
   }
 
-  static String readRawTransitString(IModelElement element, String propertyName) {
+  public static String readRawTransitString(IModelElement element, String propertyName) {
     boolean isFrom = PROP_TRANSIT_FROM.equals(propertyName);
     try {
       if (element instanceof IHasChildrenBaseModelElement) {
@@ -549,7 +549,7 @@ public final class TraceabilityService {
     return modelType;
   }
 
-  boolean isTraceRelationship(ISimpleRelationship rel) {
+  public boolean isTraceRelationship(ISimpleRelationship rel) {
     if (rel == null) {
       return false;
     }

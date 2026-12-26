@@ -8,6 +8,7 @@ import com.vp.plugin.model.IDeploymentSpecification;
 import com.vp.plugin.model.IModelElement;
 import com.vp.plugin.model.INode;
 import com.vp.plugin.model.IPort;
+import com.vp.plugin.model.IProject;
 import io.github.venth.vpmcp.domain.AttributeSpec;
 import io.github.venth.vpmcp.domain.ComponentElementSpec;
 import io.github.venth.vpmcp.domain.DeploymentElementSpec;
@@ -409,5 +410,13 @@ public final class ComponentDeploymentWriteDelegate {
         depSpec.setExecutionLocation(spec.getExecutionLocation());
       }
     }
+  }
+
+  public IModelElement resolveOptionalPortTypeElement(
+      IProject project, ComponentElementSpec spec, RichUmlWriteDelegate richUmlWriteDelegate) {
+    if (spec == null || spec.getTypeId() == null || spec.getTypeId().isEmpty()) {
+      return null;
+    }
+    return richUmlWriteDelegate.resolveTypeElement(project, spec.getTypeId(), "component.typeId");
   }
 }

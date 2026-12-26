@@ -31,7 +31,6 @@ class ArchitectureBoundaryTest {
    */
   private static final Map<String, Integer> LEGACY_LINE_COUNT_RATCHET =
       Map.ofEntries(
-          Map.entry("io/github/venth/vpmcp/adapter/VpWriteApiGateway.java", 2660),
           Map.entry("io/github/venth/vpmcp/adapter/BatchMutationExecutor.java", 4283),
           Map.entry("io/github/venth/vpmcp/adapter/VpApiGateway.java", 1425),
           Map.entry("io/github/venth/vpmcp/http/LoopbackHttpServer.java", 1415),
