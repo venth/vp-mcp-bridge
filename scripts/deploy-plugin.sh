@@ -49,11 +49,24 @@ fi
 
 DEST_DIR="${TARGET_PLUGINS_DIR}/${PLUGIN_FOLDER_NAME}"
 
-mkdir -p "${DEST_DIR}"
-cp "${PLUGIN_XML}" "${DEST_DIR}/plugin.xml"
-cp "${PLUGIN_JAR}" "${DEST_DIR}/vp-mcp-bridge.jar"
+atomic_copy() {
+  local src="$1"
+  local dest="$2"
+  local dest_dir dest_base tmp_file
+  dest_dir="$(dirname "${dest}")"
+  dest_base="$(basename "${dest}")"
+  tmp_file="$(mktemp "${dest_dir}/.${dest_base}.XXXXXX")"
+  if ! cp "${src}" "${tmp_file}" || ! chmod 0644 "${tmp_file}" || ! mv -f "${tmp_file}" "${dest}"; then
+    rm -f "${tmp_file}"
+    return 1
+  fi
+}
 
-echo "Deployed VP MCP Bridge plugin to: ${DEST_DIR}"
+mkdir -p "${DEST_DIR}"
+atomic_copy "${PLUGIN_XML}" "${DEST_DIR}/plugin.xml"
+atomic_copy "${PLUGIN_JAR}" "${DEST_DIR}/vp-mcp-bridge.jar"
+
+echo "Deployed VP MCP Bridge plugin atomically to: ${DEST_DIR}"
 echo "  - ${DEST_DIR}/plugin.xml"
 echo "  - ${DEST_DIR}/vp-mcp-bridge.jar"
-echo "Restart Visual Paradigm and verify with: curl -i ${VP_E2E_BASE_URL%/}/health"
+echo "Restart Visual Paradigm if it is currently running, then verify with: curl -i ${VP_E2E_BASE_URL%/}/health"
