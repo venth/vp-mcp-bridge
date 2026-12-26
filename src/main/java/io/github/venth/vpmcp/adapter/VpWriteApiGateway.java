@@ -192,7 +192,19 @@ public final class VpWriteApiGateway implements VpWriteGateway {
             this::requireDiagramManager,
             this::requireModelElementFactory,
             this.support);
-    this.batchMutationExecutor = new BatchMutationExecutor(this);
+    this.batchMutationExecutor =
+        new BatchMutationExecutor(
+            this,
+            this.edtExecutor,
+            this::requireActiveProject,
+            this::requireModelElementFactory,
+            this.support,
+            this.bpmnWriteValidator,
+            this.activityStateWriteDelegate,
+            this.componentDeploymentWriteDelegate,
+            this.requirementWriteDelegate,
+            this.traceabilityWriteDelegate,
+            stateMachineDetailExtractor);
   }
 
   @Override

@@ -137,7 +137,7 @@ public final class StateMachineDetailExtractor {
     return null;
   }
 
-  static String resolveTransitionKind(int kind) {
+  public static String resolveTransitionKind(int kind) {
     switch (kind) {
       case ITransition2.KIND_INTERNAL:
         return "internal";
@@ -185,7 +185,7 @@ public final class StateMachineDetailExtractor {
     return false;
   }
 
-  String extractBehaviorText(IModelElement behavior) {
+  public String extractBehaviorText(IModelElement behavior) {
     if (behavior == null) {
       return null;
     }
@@ -207,7 +207,7 @@ public final class StateMachineDetailExtractor {
     return null;
   }
 
-  String extractTransitionTrigger(ITransition2 transition) {
+  public String extractTransitionTrigger(ITransition2 transition) {
     List<String> names = new ArrayList<>();
     ITrigger[] triggers2 = transition.toTriggers2Array();
     if (triggers2 != null && triggers2.length > 0) {
@@ -241,7 +241,7 @@ public final class StateMachineDetailExtractor {
     return names.isEmpty() ? null : String.join(", ", names);
   }
 
-  String extractTransitionGuard(ITransition2 transition) {
+  public String extractTransitionGuard(ITransition2 transition) {
     IConstraintElement guard = transition.getGuard();
     if (guard == null) {
       return null;
