@@ -35,6 +35,7 @@ final class DiagramLintContext {
           "containment",
           "text",
           "freehand",
+          "diagramoverview",
           "bptextannotation",
           "bpgroup",
           // BPMN events & gateways
@@ -85,7 +86,7 @@ final class DiagramLintContext {
   private static final Set<String> ACTIVITY_CONTROL_KINDS =
       Set.of("initial", "activity_final", "flow_final", "decision", "merge", "fork", "join");
 
-  private static final Set<String> NOTE_ANCHOR_TYPES = Set.of("anchor", "noteanchor");
+  private static final Set<String> NOTE_ANCHOR_TYPES = Set.of("anchor", "noteanchor", "notelink");
 
   private final DiagramGraph diagram;
   private final Map<String, NodeDto> nodeById;

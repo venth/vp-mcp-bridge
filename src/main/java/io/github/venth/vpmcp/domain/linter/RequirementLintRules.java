@@ -154,10 +154,12 @@ final class RequirementLintRules {
                     "Requirement",
                     "Leaf Requirement "
                         + DiagramLintContext.displayLabel(req)
-                        + " has no visible Verify, Satisfy, or RQTrace link on this diagram.",
+                        + " has no visible Verify, Satisfy, RQTrace, or RQRefine link on this"
+                        + " diagram.",
                     "Leaf requirements are typically traced to realizing design elements"
-                        + " (Satisfy / RQTrace) or verification TestCases (Verify); note that"
-                        + " traceability links may still exist in the repository off-diagram.",
+                        + " (Satisfy / RQTrace / RQRefine) or verification TestCases (Verify);"
+                        + " note that traceability links may still exist in the repository"
+                        + " off-diagram.",
                     "Check repository-level traceability (e.g., vp_get_traceability) or place"
                         + " the satisfying Component/Class or verifying TestCase and link it"
                         + " on this RequirementDiagram."));
@@ -172,6 +174,6 @@ final class RequirementLintRules {
   }
 
   private static boolean isTraceabilityEdge(EdgeDto edge) {
-    return DiagramLintContext.hasType(edge, "Verify", "Satisfy", "RQTrace", "Trace");
+    return DiagramLintContext.hasType(edge, "Verify", "Satisfy", "RQTrace", "Trace", "RQRefine");
   }
 }

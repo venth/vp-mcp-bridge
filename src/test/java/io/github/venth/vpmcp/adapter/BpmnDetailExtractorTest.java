@@ -45,8 +45,15 @@ import com.vp.plugin.model.IClass;
 import io.github.venth.vpmcp.domain.BpmnDetailsDto;
 import io.github.venth.vpmcp.domain.BpmnEdgeSummaryDto;
 import io.github.venth.vpmcp.domain.BpmnNodeSummaryDto;
+import io.github.venth.vpmcp.domain.DiagramGraph;
+import io.github.venth.vpmcp.domain.EdgeDto;
+import io.github.venth.vpmcp.domain.NodeDto;
+import io.github.venth.vpmcp.domain.linter.DiagramLinter;
+import io.github.venth.vpmcp.domain.linter.DiagramValidationResultDto;
 import java.lang.reflect.Proxy;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class BpmnDetailExtractorTest {
@@ -281,6 +288,148 @@ class BpmnDetailExtractorTest {
     BpmnDetailsDto endTermDetails = extractor.extractDetails(endTerminate).orElseThrow();
     assertThat(endTermDetails.getEventTrigger()).contains("terminate");
     assertThat(endTermDetails.getThrowing()).contains(true);
+  }
+
+  @Test
+  void shouldNotTreatInFlowIntermediateEventInsideExpandedSubProcessAsBoundaryEvent() {
+    IBPSubProcess subProcess =
+        stub(IBPSubProcess.class, Map.of("getId", "sp-1", "getName", "Expanded Sub"));
+    IBPSubProcessUIModel subProcessShape =
+        stub(IBPSubProcessUIModel.class, Map.of("getModelElement", subProcess, "isExpanded", true));
+
+    // In-flow intermediate event inside expanded SubProcess: getTarget() == null, getParent() == sp
+    IBPIntermediateEvent inFlowEvent =
+        stub(
+            IBPIntermediateEvent.class,
+            Map.of(
+                "getId",
+                "ev-inflow",
+                "getParent",
+                subProcess,
+                "getTrigger",
+                stub(IBPTimerTrigger.class)));
+    IShapeUIModel inFlowShape = stub(IShapeUIModel.class, Map.of("getParent", subProcessShape));
+
+    BpmnDetailsDto inFlowDetails = extractor.extractDetails(inFlowEvent).orElseThrow();
+    assertThat(inFlowDetails.getAttachedToId()).isEmpty();
+
+    BpmnNodeSummaryDto inFlowSummary =
+        extractor.extractNodeSummary(inFlowEvent, inFlowShape).orElseThrow();
+    assertThat(inFlowSummary.getAttachedToId()).isEmpty();
+
+    // Pipe extracted summary into DiagramLinter to confirm BPMN-008 is NOT falsely triggered.
+    DiagramGraph diagram =
+        new DiagramGraph(
+            "d-sp-inflow",
+            "Expanded SubProcess In-Flow Event",
+            "BusinessProcessDiagram",
+            "",
+            List.of(
+                new NodeDto(
+                    "sh-sp",
+                    "sp-1",
+                    "Expanded Sub",
+                    "BPSubProcess",
+                    "BPSubProcess",
+                    "",
+                    List.of(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    List.of(),
+                    extractor.extractNodeSummary(subProcess, subProcessShape)),
+                new NodeDto(
+                    "sh-start",
+                    "m-start",
+                    "Start",
+                    "BPStartEvent",
+                    "BPStartEvent",
+                    "sh-sp",
+                    List.of(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    List.of(),
+                    Optional.of(BpmnNodeSummaryDto.event("start", "none", null, false, null))),
+                new NodeDto(
+                    "sh-inflow",
+                    "ev-inflow",
+                    "Wait 5m",
+                    "BPIntermediateEvent",
+                    "BPIntermediateEvent",
+                    "sh-sp",
+                    List.of(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    List.of(),
+                    Optional.of(inFlowSummary)),
+                new NodeDto(
+                    "sh-end",
+                    "m-end",
+                    "End",
+                    "BPEndEvent",
+                    "BPEndEvent",
+                    "sh-sp",
+                    List.of(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    List.of(),
+                    Optional.of(BpmnNodeSummaryDto.event("end", "none", null, null, null)))),
+            List.of(
+                new EdgeDto(
+                    "sf-1",
+                    "msf-1",
+                    "",
+                    "BPSequenceFlow",
+                    "BPSequenceFlow",
+                    "sh-start",
+                    "sh-inflow",
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.of(BpmnEdgeSummaryDto.sequenceFlow("none", null, false))),
+                new EdgeDto(
+                    "sf-2",
+                    "msf-2",
+                    "",
+                    "BPSequenceFlow",
+                    "BPSequenceFlow",
+                    "sh-inflow",
+                    "sh-end",
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.of(BpmnEdgeSummaryDto.sequenceFlow("none", null, false)))));
+
+    DiagramValidationResultDto result = DiagramLinter.validate(diagram);
+    assertThat(result.getViolations()).filteredOn(v -> "BPMN-008".equals(v.getRuleId())).isEmpty();
+
+    // Genuine boundary event attached to IBPSubProcess via getTarget() still resolves attachedToId.
+    IBPIntermediateEvent subBoundary =
+        stub(
+            IBPIntermediateEvent.class,
+            Map.of(
+                "getId",
+                "ev-boundary",
+                "getTarget",
+                subProcess,
+                "getParent",
+                subProcess,
+                "getTrigger",
+                stub(IBPTimerTrigger.class, Map.of("isCancelActivity", false))));
+    assertThat(extractor.extractDetails(subBoundary).orElseThrow().getAttachedToId())
+        .contains("sp-1");
+    assertThat(
+            extractor.extractNodeSummary(subBoundary, inFlowShape).orElseThrow().getAttachedToId())
+        .contains("sp-1");
   }
 
   @Test
