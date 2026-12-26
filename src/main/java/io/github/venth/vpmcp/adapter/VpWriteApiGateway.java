@@ -3,10 +3,6 @@ package io.github.venth.vpmcp.adapter;
 import com.vp.plugin.ApplicationManager;
 import com.vp.plugin.DiagramManager;
 import com.vp.plugin.ProjectManager;
-import com.vp.plugin.diagram.IDiagramElement;
-import com.vp.plugin.diagram.IDiagramUIModel;
-import com.vp.plugin.diagram.IShapeUIModel;
-import com.vp.plugin.model.IModelElement;
 import com.vp.plugin.model.IProject;
 import com.vp.plugin.model.IRelationship;
 import com.vp.plugin.model.factory.IModelElementFactory;
@@ -25,12 +21,9 @@ import io.github.venth.vpmcp.adapter.write.VpModelElementFactory;
 import io.github.venth.vpmcp.adapter.write.VpModelElementFactoryBridge;
 import io.github.venth.vpmcp.adapter.write.VpWriteDtoAssembler;
 import io.github.venth.vpmcp.adapter.write.VpWriteSupport;
-import io.github.venth.vpmcp.domain.ActivityElementSpec;
 import io.github.venth.vpmcp.domain.AddDiagramNodeRequest;
 import io.github.venth.vpmcp.domain.BatchMutateRequest;
 import io.github.venth.vpmcp.domain.BatchMutateResultDto;
-import io.github.venth.vpmcp.domain.BpmnElementSpec;
-import io.github.venth.vpmcp.domain.ComponentElementSpec;
 import io.github.venth.vpmcp.domain.CreateCombinedFragmentRequest;
 import io.github.venth.vpmcp.domain.CreateDiagramRequest;
 import io.github.venth.vpmcp.domain.CreateElementRequest;
@@ -41,7 +34,6 @@ import io.github.venth.vpmcp.domain.CreatedCombinedFragmentDto;
 import io.github.venth.vpmcp.domain.CreatedRelationshipDto;
 import io.github.venth.vpmcp.domain.DeleteTraceabilityLinkRequest;
 import io.github.venth.vpmcp.domain.DeleteTraceabilityLinkResultDto;
-import io.github.venth.vpmcp.domain.DeploymentElementSpec;
 import io.github.venth.vpmcp.domain.DiagramElementRemovalDto;
 import io.github.venth.vpmcp.domain.DiagramLayoutResultDto;
 import io.github.venth.vpmcp.domain.DiagramSummary;
@@ -51,10 +43,7 @@ import io.github.venth.vpmcp.domain.LayoutDiagramRequest;
 import io.github.venth.vpmcp.domain.LinkSubdiagramRequest;
 import io.github.venth.vpmcp.domain.NodeDto;
 import io.github.venth.vpmcp.domain.ProjectSaveResultDto;
-import io.github.venth.vpmcp.domain.RequirementElementSpec;
-import io.github.venth.vpmcp.domain.StateMachineElementSpec;
 import io.github.venth.vpmcp.domain.SubdiagramLinkDto;
-import io.github.venth.vpmcp.domain.TestCaseElementSpec;
 import io.github.venth.vpmcp.domain.UpdateDiagramElementRequest;
 import io.github.venth.vpmcp.domain.UpdateElementRequest;
 import io.github.venth.vpmcp.ports.VpConflictException;
@@ -303,10 +292,6 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     return combinedFragmentWriteDelegate.createCombinedFragment(request);
   }
 
-  <T> T supplyOnEdt(Supplier<T> supplier) {
-    return edtExecutor.supply(supplier);
-  }
-
   IProject requireActiveProject() {
     ProjectManager pm = projectManagerSupplier.get();
     IProject project = pm != null ? pm.getProject() : null;
@@ -332,68 +317,8 @@ public final class VpWriteApiGateway implements VpWriteGateway {
     return factory;
   }
 
-  IModelElement findModelElementById(IProject project, String elementId) {
-    return support.findModelElementById(project, elementId);
-  }
-
-  IDiagramElement findDiagramElementById(IDiagramUIModel diagram, String targetId) {
-    return support.findDiagramElementById(diagram, targetId);
-  }
-
-  boolean wouldCreateReparentCycle(
-      IShapeUIModel shape, String shapeId, IShapeUIModel targetParent) {
-    return support.wouldCreateReparentCycle(shape, shapeId, targetParent);
-  }
-
   String sanitizePlain(String input) {
     return support.sanitizePlain(input);
-  }
-
-  void removeTransitLink(
-      IProject project,
-      IModelElement source,
-      IModelElement target,
-      String sourceId,
-      String targetId) {
-    traceabilityWriteDelegate.removeTransitLink(project, source, target, sourceId, targetId);
-  }
-
-  void validateSequenceFlowEndpoints(IModelElement fromElement, IModelElement toElement) {
-    bpmnWriteValidator.validateSequenceFlowEndpoints(fromElement, toElement);
-  }
-
-  void validateMessageFlowEndpoints(IModelElement fromElement, IModelElement toElement) {
-    bpmnWriteValidator.validateMessageFlowEndpoints(fromElement, toElement);
-  }
-
-  void validateBpmnSpecForTargetElement(BpmnElementSpec spec, IModelElement element) {
-    bpmnWriteValidator.validateBpmnSpecForTargetElement(spec, element);
-  }
-
-  void validateActivitySpecForTargetElement(
-      ActivityElementSpec spec, IModelElement element, boolean allowClearGuard) {
-    activityStateWriteDelegate.validateActivitySpecForTargetElement(spec, element, allowClearGuard);
-  }
-
-  void validateStateMachineSpecForTargetElement(
-      StateMachineElementSpec spec, IModelElement element) {
-    activityStateWriteDelegate.validateStateMachineSpecForTargetElement(spec, element);
-  }
-
-  void validateComponentSpecForTargetElement(ComponentElementSpec spec, IModelElement element) {
-    componentDeploymentWriteDelegate.validateComponentSpecForTargetElement(spec, element);
-  }
-
-  void validateDeploymentSpecForTargetElement(DeploymentElementSpec spec, IModelElement element) {
-    componentDeploymentWriteDelegate.validateDeploymentSpecForTargetElement(spec, element);
-  }
-
-  void validateRequirementSpecForTargetElement(RequirementElementSpec spec, IModelElement element) {
-    requirementWriteDelegate.validateRequirementSpecForTargetElement(spec, element);
-  }
-
-  void validateTestCaseSpecForTargetElement(TestCaseElementSpec spec, IModelElement element) {
-    requirementWriteDelegate.validateTestCaseSpecForTargetElement(spec, element);
   }
 
   static void applyActivityFlowGuard(
