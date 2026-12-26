@@ -148,16 +148,26 @@ This document outlines the planned evolution of `vp-mcp-bridge` after the initia
   - [x] Go CLI subcommands `vp-mcp-bridge install-plugin` (supporting `--dry-run`, `--vp-dir`, and VP 18.1+ compatibility checks against the bundled plugin archive) and `vp-mcp-bridge doctor` (local installation, plugin version, loopback bridge health diagnostics, and ready-to-paste MCP client config output).
   - [x] Release packaging script producing the pre-compiled plugin bundle (`plugin.xml`, compiled JAR with `provided`-scoped VP API, compatibility manifest, checksums) alongside cross-compiled Go binaries for GitHub Releases and a Homebrew Tap formula (`brew install venth/tap/vp-mcp-bridge`).
   - [x] Release gate: bump active versions to `0.4.0`, update `CHANGELOG.md`, `README.md`, `ROADMAP.md`, and `docs/vp-18-quirks.md`, and pass all Maven, Go, Bash, and headless E2E quality gates.
-  - [ ] Live AI + `vp_validate_diagram` ergonomics check (2–3 realistic modeling-and-linting scenarios) recorded as part of the release gate.
+  - [x] Live AI + `vp_validate_diagram` ergonomics check (2–3 realistic modeling-and-linting scenarios) recorded as part of the release gate — verified 2026-12-26 (3/3 pass): BPMN 2.0 two-pool collaboration with expanded sub-process (`11` rules, `0/0/0`, single 62-op `vp_batch_mutate`), UML State Machine with composite state and guards (`6` rules, `0/0/0`, `filteredCount: 0`), and read-only review on a real `InteractionDiagram` (`5` rules, `0/0/0`, unnamed `reply` messages accepted without false positives). Published as `v0.4.0` via GitHub Releases and `venth/homebrew-tap`.
 
 ---
 
-## v0.4.1 — Adapter Modularization & Maintenance Hygiene (Planned)
+## v0.4.1 — Adapter Modularization, Client DX & AI Ergonomics (Planned)
 
-**Milestone Goal:** Keep the codebase easy to extend for new notations by paying down adapter size debt, with no user-visible behavior change.
+**Milestone Goal:** Pay down adapter size debt so future notations stay easy to add, streamline local and end-user MCP client setup, and apply concrete ergonomics and release-automation lessons from the `v0.4.0` release gate.
 
+### Architecture & Maintenance Hygiene
 - [ ] Split oversized adapter classes (`VpWriteApiGateway`, `BatchMutationExecutor`) into per-notation delegates registered by thin coordinators, and lower the `ArchitectureBoundaryTest` line-count ratchet accordingly.
-- [ ] Follow-up MCP schema slimming and `vp://guides/*` resources, guided by findings from the `v0.4.0` live AI + linter ergonomics check.
+- [ ] Investigate `InteractionDiagram` `Activation` `parentId` export in `vp_get_diagram` (observed as `""` on real VP 18.1 diagrams during `v0.4.0` P6b review).
+
+### AI Ergonomics & MCP Surface (guided by `v0.4.0` P6b findings)
+- [ ] Follow-up MCP schema slimming and `vp://guides/*` resources, including explicit `vp_batch_mutate` nudging in single-write tool descriptions (`vp_create_element`, `vp_add_node_to_diagram`, `vp_create_relationship`) to avoid 30+ sequential calls on multi-element diagrams.
+- [ ] Document MCP client differences in `README.md` (e.g., clients such as Antigravity not auto-exposing MCP Prompts like `vp_review_diagram`, and the direct `vp_validate_diagram` -> `vp_get_diagram` fallback workflow).
+
+### Client DX & Release Automation
+- [ ] Add `vp-mcp-bridge configure-client --client <antigravity|claude-desktop|claude-code|cursor>` (with `--config-path`, `--dry-run`, `--read-only`, and `--bridge-url`) performing non-destructive atomic JSON merges and resolving the absolute binary path (e.g., `/opt/homebrew/bin/vp-mcp-bridge`) for macOS GUI clients.
+- [ ] Add an idempotent contributor helper `scripts/link-mcp.sh` to build the local Go binary and atomically link it in `~/.gemini/config/mcp_config.json` after cloning.
+- [ ] Add `scripts/publish-release.sh` (pre-flight checks, `--dry-run`, tagging, `gh release create`, and `venth/homebrew-tap` updates) validating the rendered Homebrew formula with Homebrew's Portable Ruby (`$(brew --repository)/Library/Homebrew/vendor/portable-ruby/current/bin/ruby`) and falling back to `/usr/bin/ruby` so legacy RVM rubies in `PATH` do not fail on `<<~EOS`.
 
 ---
 
