@@ -214,6 +214,7 @@ public final class DiagramWriteDelegate {
                   diagramManager.layout(diagram, mapLayoutConstant(layoutType));
                 }
 
+                CaptionResetHelper.resetCaptionsOnDiagram(diagram);
                 IDiagramElement[] elements = diagram.toDiagramElementArray();
                 int elementCount = elements != null ? elements.length : 0;
                 return new DiagramLayoutResultDto(

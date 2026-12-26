@@ -175,6 +175,7 @@ public final class ElementWriteDelegate {
               () -> {
                 if (request.getName() != null) {
                   element.setName(request.getName());
+                  CaptionResetHelper.resetCaptionsForModelElement(element);
                 }
                 if (request.getDocumentation() != null) {
                   element.setDocumentation(request.getDocumentation());

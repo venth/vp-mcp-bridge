@@ -263,6 +263,7 @@ public final class RelationshipWriteDelegate {
                     throw new VpConflictException(
                         "Unable to create connector on diagram " + diagramId);
                   }
+                  CaptionResetHelper.resetCaption(connector);
                   connectorId = support.sanitizePlain(connector.getId());
                 }
 
