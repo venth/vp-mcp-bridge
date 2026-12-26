@@ -148,6 +148,30 @@ func TestDispatchSubcommand(t *testing.T) {
 		}
 	})
 
+	t.Run("configure-client help exits 0", func(t *testing.T) {
+		var stdout, stderr bytes.Buffer
+		env := &cli.Env{Stdout: &stdout, Stderr: &stderr}
+		handled, code := dispatchSubcommand([]string{"configure-client", "--help"}, env)
+		if !handled || code != 0 {
+			t.Fatalf("got handled=%v code=%d, want true, 0", handled, code)
+		}
+		if !strings.Contains(stdout.String(), "configure-client") {
+			t.Fatalf("expected usage in stdout, got %q", stdout.String())
+		}
+	})
+
+	t.Run("configure-client missing --client exits 2", func(t *testing.T) {
+		var stdout, stderr bytes.Buffer
+		env := &cli.Env{Stdout: &stdout, Stderr: &stderr}
+		handled, code := dispatchSubcommand([]string{"configure-client"}, env)
+		if !handled || code != 2 {
+			t.Fatalf("got handled=%v code=%d, want true, 2", handled, code)
+		}
+		if !strings.Contains(stderr.String(), "--client is required") {
+			t.Fatalf("unexpected stderr: %q", stderr.String())
+		}
+	})
+
 	t.Run("unknown subcommand exits 2", func(t *testing.T) {
 		var stdout, stderr bytes.Buffer
 		env := &cli.Env{Stdout: &stdout, Stderr: &stderr}

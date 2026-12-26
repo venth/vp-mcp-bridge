@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -12,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/venth/vp-mcp-bridge/mcp-server/internal/clientconfig"
 	"github.com/venth/vp-mcp-bridge/mcp-server/internal/vpclient"
 )
 
@@ -203,9 +203,16 @@ func RunDoctor(args []string, env *Env, cliVersion string) int {
 	}
 
 	// 5. Always print ready-to-paste MCP client JSON configuration snippet
+	commandPath, cmdErr := clientconfig.ResolveExecutablePath(env.Executable)
+	if cmdErr != nil {
+		commandPath = clientconfig.ServerName
+	}
 	fmt.Fprintln(env.Stdout, "")
 	fmt.Fprintln(env.Stdout, "MCP client configuration snippet (add \"args\": [\"--read-only\"] to disable write tools):")
-	fmt.Fprintln(env.Stdout, MCPClientConfigJSON(bridgeURL))
+	fmt.Fprintln(env.Stdout, MCPClientConfigJSONForCommand(commandPath, bridgeURL))
+	fmt.Fprintln(env.Stdout, "")
+	fmt.Fprintln(env.Stdout, "To configure a client automatically, run:")
+	fmt.Fprintf(env.Stdout, "  vp-mcp-bridge configure-client --client <%s>\n", strings.Join(clientconfig.SupportedClients, "|"))
 
 	if hardFailure {
 		return 1
@@ -213,26 +220,28 @@ func RunDoctor(args []string, env *Env, cliVersion string) int {
 	return 0
 }
 
-// MCPClientConfigJSON returns a valid, ready-to-paste JSON snippet configuring vp-mcp-bridge.
-// When bridgeURL is non-empty and differs from vpclient.DefaultBaseURL, an env block setting
-// VP_BRIDGE_URL is included.
+// MCPClientConfigJSON returns a valid, ready-to-paste JSON snippet configuring vp-mcp-bridge
+// using the default command name "vp-mcp-bridge".
 func MCPClientConfigJSON(bridgeURL string) string {
-	serverCfg := map[string]any{
-		"command": "vp-mcp-bridge",
+	return MCPClientConfigJSONForCommand(clientconfig.ServerName, bridgeURL)
+}
+
+// MCPClientConfigJSONForCommand returns the formatted MCP client JSON snippet using the
+// shared clientconfig builder so doctor output matches configure-client output.
+func MCPClientConfigJSONForCommand(commandPath, bridgeURL string) string {
+	targetURL := strings.TrimSpace(bridgeURL)
+	if _, err := clientconfig.ValidateBridgeURL(targetURL); err != nil {
+		targetURL = vpclient.DefaultBaseURL
 	}
-	trimmedURL := strings.TrimSpace(bridgeURL)
-	if trimmedURL != "" && trimmedURL != vpclient.DefaultBaseURL {
-		serverCfg["env"] = map[string]string{
-			vpclient.EnvBridgeURL: trimmedURL,
-		}
+	entry, err := clientconfig.BuildServerEntry(commandPath, targetURL, false)
+	if err != nil {
+		entry, _ = clientconfig.BuildServerEntry(clientconfig.ServerName, vpclient.DefaultBaseURL, false)
 	}
-	snippet := map[string]any{
-		"mcpServers": map[string]any{
-			"vp-mcp-bridge": serverCfg,
-		},
+	b, err := clientconfig.FormatSnippet(entry)
+	if err != nil {
+		return ""
 	}
-	b, _ := json.MarshalIndent(snippet, "", "  ")
-	return string(b)
+	return strings.TrimSuffix(string(b), "\n")
 }
 
 func printDoctorUsage(w io.Writer) {
