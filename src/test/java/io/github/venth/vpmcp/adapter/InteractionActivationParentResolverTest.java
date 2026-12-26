@@ -267,6 +267,87 @@ class InteractionActivationParentResolverTest {
     assertThat(resolver.resolveParentId("", "s-no-model", "Activation", null, "")).isEqualTo("");
   }
 
+  @Test
+  void resolvesModelLessActivationShapeViaMessageConnectorEndpointAndPreservesPrecedence() {
+    IModelElement actor = modelStub("m-actor");
+    IActivation innerAct = activationStub("m-act-inner", null);
+    IActivation outerAct = activationStub("m-act-outer", null, innerAct);
+    IInteractionLifeLine lifeline = lifelineStub("m-ll-1", outerAct);
+
+    IShapeUIModel actorShape = shapeStub("s-actor", "InteractionActor", actor);
+    IShapeUIModel llShape = shapeStub("s-ll-1", "InteractionLifeLine", lifeline);
+    IShapeUIModel modelLessFromAct = shapeStub("s-act-actor-from", "Activation", null);
+    IShapeUIModel modelLessToAct = shapeStub("s-act-actor-to", "Activation", null);
+    IShapeUIModel outerActShape = shapeStub("s-act-outer", "Activation", outerAct);
+    IShapeUIModel innerActShape = shapeStub("s-act-inner", "Activation", innerAct);
+
+    // 1. Actor model-less activation via getFrom()
+    IMessage callMsg = messageStub(actor, null, null, lifeline, null, null);
+    IConnectorUIModel callConn = connectorStub(callMsg, modelLessFromAct, innerActShape);
+    // 2. Actor model-less activation via getToEnd().getModelElement()
+    IMessage replyMsg = messageStub(lifeline, null, null, null, null, endStub(actor));
+    IConnectorUIModel replyConn = connectorStub(replyMsg, innerActShape, modelLessToAct);
+    // 3. Self-parent attempt via connector endpoint shape (msg.getFrom() maps to same shape id)
+    IShapeUIModel selfShape = shapeStub("s-self", "Activation", modelStub("m-self"));
+    IMessage selfMsg = messageStub(modelStub("m-self"), null, null, lifeline, null, null);
+    IConnectorUIModel selfConn = connectorStub(selfMsg, selfShape, llShape);
+
+    List<IShapeUIModel> ordered =
+        List.of(
+            actorShape,
+            llShape,
+            modelLessFromAct,
+            modelLessToAct,
+            outerActShape,
+            innerActShape,
+            selfShape);
+    Set<String> exported =
+        Set.of(
+            "s-actor",
+            "s-ll-1",
+            "s-act-actor-from",
+            "s-act-actor-to",
+            "s-act-outer",
+            "s-act-inner",
+            "s-self");
+    Map<String, String> modelToShape =
+        Map.of(
+            "m-actor",
+            "s-actor",
+            "m-ll-1",
+            "s-ll-1",
+            "m-act-outer",
+            "s-act-outer",
+            "m-act-inner",
+            "s-act-inner",
+            "m-self",
+            "s-self");
+    IDiagramUIModel diagram =
+        diagramStub(
+            IDiagramTypeConstants.DIAGRAM_TYPE_INTERACTION_DIAGRAM,
+            new IConnectorUIModel[] {callConn, replyConn, selfConn});
+
+    InteractionActivationParentResolver resolver =
+        InteractionActivationParentResolver.forDiagram(
+            diagram, ordered, exported, modelToShape, SANITIZE);
+
+    // Model-less Activation shapes resolve via connector endpoint fallback
+    assertThat(resolver.resolveParentId("", "s-act-actor-from", "Activation", null, ""))
+        .isEqualTo("s-actor");
+    assertThat(resolver.resolveParentId("", "s-act-actor-to", "Activation", null, ""))
+        .isEqualTo("s-actor");
+    // Nested Activation ownership still takes precedence over connector endpoint fallback
+    assertThat(resolver.resolveParentId("", "s-act-inner", "Activation", innerAct, "m-act-inner"))
+        .isEqualTo("s-act-outer");
+    assertThat(resolver.resolveParentId("", "s-act-outer", "Activation", outerAct, "m-act-outer"))
+        .isEqualTo("s-ll-1");
+    // Self-parenting via connector endpoint shape is rejected
+    assertThat(
+            resolver.resolveParentId(
+                "", "s-self", "Activation", selfShape.getModelElement(), "m-self"))
+        .isEqualTo("");
+  }
+
   private static IActivation activationStub(
       String id, Map<String, IActivation[]> nestedMap, IActivation... children) {
     return (IActivation)
@@ -392,14 +473,27 @@ class InteractionActivationParentResolverTest {
   }
 
   private static IConnectorUIModel connectorStub(IModelElement model) {
+    return connectorStub(model, null, null);
+  }
+
+  private static IConnectorUIModel connectorStub(
+      IModelElement model, IShapeUIModel fromShape, IShapeUIModel toShape) {
     return (IConnectorUIModel)
         Proxy.newProxyInstance(
             IConnectorUIModel.class.getClassLoader(),
             new Class<?>[] {IConnectorUIModel.class},
-            (p, m, a) ->
-                "getModelElement".equals(m.getName())
-                    ? model
-                    : defaultValue(p, m.getName(), a, m.getReturnType()));
+            (p, m, a) -> {
+              switch (m.getName()) {
+                case "getModelElement":
+                  return model;
+                case "getFromShape":
+                  return fromShape;
+                case "getToShape":
+                  return toShape;
+                default:
+                  return defaultValue(p, m.getName(), a, m.getReturnType());
+              }
+            });
   }
 
   private static IDiagramUIModel diagramStub(String type, IConnectorUIModel[] connectors) {

@@ -19,19 +19,22 @@ import java.util.function.UnaryOperator;
 final class InteractionActivationParentResolver {
 
   private static final InteractionActivationParentResolver NO_OP =
-      new InteractionActivationParentResolver(false, Set.of(), Map.of());
+      new InteractionActivationParentResolver(false, Set.of(), Map.of(), Map.of());
 
   private final boolean active;
   private final Set<String> exportedShapeIds;
   private final Map<String, String> parentShapeByActivationModelId;
+  private final Map<String, String> parentShapeByActivationShapeId;
 
   private InteractionActivationParentResolver(
       boolean active,
       Set<String> exportedShapeIds,
-      Map<String, String> parentShapeByActivationModelId) {
+      Map<String, String> parentShapeByActivationModelId,
+      Map<String, String> parentShapeByActivationShapeId) {
     this.active = active;
     this.exportedShapeIds = exportedShapeIds;
     this.parentShapeByActivationModelId = parentShapeByActivationModelId;
+    this.parentShapeByActivationShapeId = parentShapeByActivationShapeId;
   }
 
   static InteractionActivationParentResolver forDiagram(
@@ -94,11 +97,17 @@ final class InteractionActivationParentResolver {
           continue;
         }
         IMessage msg = (IMessage) connector.getModelElement();
-        registerMessageEndpoint(
-            msg.getFromActivation(),
+        IModelElement fromEndpoint =
             msg.getFrom() != null
                 ? msg.getFrom()
-                : (msg.getFromEnd() != null ? msg.getFromEnd().getModelElement() : null),
+                : (msg.getFromEnd() != null ? msg.getFromEnd().getModelElement() : null);
+        IModelElement toEndpoint =
+            msg.getTo() != null
+                ? msg.getTo()
+                : (msg.getToEnd() != null ? msg.getToEnd().getModelElement() : null);
+        registerMessageEndpoint(
+            msg.getFromActivation(),
+            fromEndpoint,
             exportedShapeIds,
             modelElementIdToShapeId,
             byActivationModelId,
@@ -106,18 +115,31 @@ final class InteractionActivationParentResolver {
             sanitizer);
         registerMessageEndpoint(
             msg.getToActivation(),
-            msg.getTo() != null
-                ? msg.getTo()
-                : (msg.getToEnd() != null ? msg.getToEnd().getModelElement() : null),
+            toEndpoint,
             exportedShapeIds,
             modelElementIdToShapeId,
             byActivationModelId,
             byActivationShapeId,
             sanitizer);
+        registerMessageEndpointShape(
+            connector.getFromShape(),
+            fromEndpoint,
+            exportedShapeIds,
+            modelElementIdToShapeId,
+            byActivationShapeId,
+            sanitizer);
+        registerMessageEndpointShape(
+            connector.getToShape(),
+            toEndpoint,
+            exportedShapeIds,
+            modelElementIdToShapeId,
+            byActivationShapeId,
+            sanitizer);
       }
     }
 
-    return new InteractionActivationParentResolver(true, exportedShapeIds, byActivationModelId);
+    return new InteractionActivationParentResolver(
+        true, exportedShapeIds, byActivationModelId, byActivationShapeId);
   }
 
   String resolveParentId(
@@ -141,6 +163,12 @@ final class InteractionActivationParentResolver {
         modelElementId != null && !modelElementId.isEmpty()
             ? parentShapeByActivationModelId.get(modelElementId)
             : null;
+    if (resolved == null || resolved.isEmpty()) {
+      resolved =
+          shapeId != null && !shapeId.isEmpty()
+              ? parentShapeByActivationShapeId.get(shapeId)
+              : null;
+    }
     if (resolved != null && !resolved.isEmpty() && !resolved.equals(shapeId)) {
       return resolved;
     }
@@ -194,6 +222,38 @@ final class InteractionActivationParentResolver {
         byActivationModelId,
         byActivationShapeId,
         sanitizer);
+  }
+
+  private static void registerMessageEndpointShape(
+      IShapeUIModel endpointShape,
+      IModelElement resolvedEndpoint,
+      Set<String> exportedShapeIds,
+      Map<String, String> modelElementIdToShapeId,
+      Map<String, String> byActivationShapeId,
+      UnaryOperator<String> sanitizer) {
+    if (endpointShape == null || resolvedEndpoint == null) {
+      return;
+    }
+    boolean isActivation =
+        endpointShape.getModelElement() instanceof IActivation
+            || "Activation".equals(sanitize(sanitizer, endpointShape.getShapeType()));
+    if (!isActivation) {
+      return;
+    }
+    String actShapeId = sanitize(sanitizer, endpointShape.getId());
+    String endpointId = sanitize(sanitizer, resolvedEndpoint.getId());
+    if (actShapeId.isEmpty() || endpointId.isEmpty()) {
+      return;
+    }
+    String ownerShapeId = modelElementIdToShapeId.get(endpointId);
+    if (ownerShapeId == null
+        || ownerShapeId.isEmpty()
+        || !exportedShapeIds.contains(ownerShapeId)
+        || byActivationShapeId.containsKey(actShapeId)
+        || wouldCreateCycle(actShapeId, ownerShapeId, byActivationShapeId)) {
+      return;
+    }
+    byActivationShapeId.put(actShapeId, ownerShapeId);
   }
 
   private static void registerCandidate(
