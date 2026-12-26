@@ -388,10 +388,10 @@ func extractJSONSnippet(t *testing.T, output string) map[string]any {
 	if idx < 0 {
 		t.Fatalf("JSON snippet not found in output:\n%s", output)
 	}
-	raw := strings.TrimSpace(output[idx:])
 	var parsed map[string]any
-	if err := json.Unmarshal([]byte(raw), &parsed); err != nil {
-		t.Fatalf("invalid JSON snippet (%v):\n%s", err, raw)
+	dec := json.NewDecoder(strings.NewReader(output[idx:]))
+	if err := dec.Decode(&parsed); err != nil {
+		t.Fatalf("invalid JSON snippet (%v):\n%s", err, output[idx:])
 	}
 	return parsed
 }
@@ -432,6 +432,8 @@ func TestDoctorHealthyMatch(t *testing.T) {
 
 	var stdout, stderr bytes.Buffer
 	env := newTestEnv(t, &stdout, &stderr)
+	wantExe := filepath.Join(tmp, "bin", "vp-mcp-bridge")
+	env.Executable = func() (string, error) { return wantExe, nil }
 
 	code := cli.RunDoctor([]string{
 		"--vp-dir", vpApp,
@@ -451,6 +453,7 @@ func TestDoctorHealthyMatch(t *testing.T) {
 		"vpVersion=18.1",
 		"vp_edition=Visual Paradigm Standard",
 		"CheckoutArchitecture",
+		"vp-mcp-bridge configure-client --client <antigravity|claude-desktop|claude-code|cursor>",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("doctor output missing %q:\n%s", want, out)
@@ -466,8 +469,12 @@ func TestDoctorHealthyMatch(t *testing.T) {
 		t.Fatalf("mcpServers missing in snippet: %+v", snippet)
 	}
 	entry, ok := servers["vp-mcp-bridge"].(map[string]any)
-	if !ok || entry["command"] != "vp-mcp-bridge" {
-		t.Fatalf("unexpected mcpServers.vp-mcp-bridge entry: %+v", servers)
+	if !ok || entry["command"] != wantExe {
+		t.Fatalf("unexpected mcpServers.vp-mcp-bridge entry (want command=%q): %+v", wantExe, servers)
+	}
+	envMap, ok := entry["env"].(map[string]any)
+	if !ok || envMap["VP_BRIDGE_URL"] != srv.URL {
+		t.Fatalf("expected env.VP_BRIDGE_URL=%q, got: %+v", srv.URL, entry)
 	}
 }
 
@@ -948,7 +955,7 @@ func TestInstallBundleRejectsDuplicateAndSymlinkTarEntries(t *testing.T) {
 	})
 }
 
-func TestDoctorMCPConfigSnippetIncludesCustomBridgeURLOnlyWhenNonDefault(t *testing.T) {
+func TestDoctorMCPConfigSnippetMatchesConfigureClientFormat(t *testing.T) {
 	tmp := t.TempDir()
 	vpApp := createMacVPApp(t, tmp, "18.1")
 	pluginsRoot := filepath.Join(tmp, "plugins")
@@ -961,25 +968,43 @@ func TestDoctorMCPConfigSnippetIncludesCustomBridgeURLOnlyWhenNonDefault(t *test
 	customURL := srv.URL
 	srv.Close()
 
-	// 1. Custom --bridge-url -> snippet must include env.VP_BRIDGE_URL
+	exePath := filepath.Join(tmp, "opt", "bin", "vp-mcp-bridge")
+
+	// 1. Custom --bridge-url -> doctor snippet matches configure-client --dry-run JSON exactly.
 	var customOut, customErr bytes.Buffer
 	env := newTestEnv(t, &customOut, &customErr)
+	env.Executable = func() (string, error) { return exePath, nil }
 	_ = cli.RunDoctor([]string{
 		"--vp-dir", vpApp,
 		"--plugins-dir", pluginsRoot,
 		"--bridge-url", customURL,
 	}, env, "0.4.0")
 
-	customSnippet := extractJSONSnippet(t, customOut.String())
-	customEntry := customSnippet["mcpServers"].(map[string]any)["vp-mcp-bridge"].(map[string]any)
-	envMap, ok := customEntry["env"].(map[string]any)
-	if !ok || envMap["VP_BRIDGE_URL"] != customURL {
-		t.Fatalf("expected env.VP_BRIDGE_URL=%q in custom snippet, got: %+v", customURL, customEntry)
+	var cfgOut, cfgErr bytes.Buffer
+	cfgEnv := newTestEnv(t, &cfgOut, &cfgErr)
+	cfgEnv.Executable = func() (string, error) { return exePath, nil }
+	cfgCode := cli.RunConfigureClient([]string{
+		"--client", "cursor",
+		"--config-path", filepath.Join(tmp, "does-not-exist", "mcp.json"),
+		"--bridge-url", customURL,
+		"--dry-run",
+	}, cfgEnv)
+	if cfgCode != 0 {
+		t.Fatalf("configure-client dry-run failed: %d stderr=%s", cfgCode, cfgErr.String())
 	}
 
-	// 2. Default bridge URL -> snippet must omit env
+	customSnippet := extractJSONSnippet(t, customOut.String())
+	cfgSnippet := extractJSONSnippet(t, cfgOut.String())
+	docJSON, _ := json.Marshal(customSnippet)
+	cfgJSON, _ := json.Marshal(cfgSnippet)
+	if string(docJSON) != string(cfgJSON) {
+		t.Fatalf("doctor snippet does not match configure-client snippet:\ndoctor: %s\ncfg:    %s", docJSON, cfgJSON)
+	}
+
+	// 2. Default bridge URL -> snippet still includes absolute command and env.VP_BRIDGE_URL.
 	var defaultOut, defaultErr bytes.Buffer
 	defaultEnv := newTestEnv(t, &defaultOut, &defaultErr)
+	defaultEnv.Executable = func() (string, error) { return exePath, nil }
 	_ = cli.RunDoctor([]string{
 		"--vp-dir", vpApp,
 		"--plugins-dir", pluginsRoot,
@@ -988,17 +1013,130 @@ func TestDoctorMCPConfigSnippetIncludesCustomBridgeURLOnlyWhenNonDefault(t *test
 
 	defaultSnippet := extractJSONSnippet(t, defaultOut.String())
 	defaultEntry := defaultSnippet["mcpServers"].(map[string]any)["vp-mcp-bridge"].(map[string]any)
-	if _, hasEnv := defaultEntry["env"]; hasEnv {
-		t.Fatalf("expected no env block for default bridge URL, got: %+v", defaultEntry)
+	if defaultEntry["command"] != exePath {
+		t.Fatalf("expected absolute command %q, got %+v", exePath, defaultEntry["command"])
+	}
+	envMap, ok := defaultEntry["env"].(map[string]any)
+	if !ok || envMap["VP_BRIDGE_URL"] != "http://127.0.0.1:19876" {
+		t.Fatalf("expected env.VP_BRIDGE_URL=%q, got: %+v", vpclient.DefaultBaseURL, defaultEntry)
 	}
 
 	// 3. Direct MCPClientConfigJSON unit assertions
-	if strings.Contains(cli.MCPClientConfigJSON(vpclient.DefaultBaseURL), "VP_BRIDGE_URL") {
-		t.Fatalf("MCPClientConfigJSON(DefaultBaseURL) should omit VP_BRIDGE_URL")
+	if !strings.Contains(cli.MCPClientConfigJSON(vpclient.DefaultBaseURL), `"VP_BRIDGE_URL": "http://127.0.0.1:19876"`) {
+		t.Fatalf("MCPClientConfigJSON(DefaultBaseURL) missing VP_BRIDGE_URL:\n%s", cli.MCPClientConfigJSON(vpclient.DefaultBaseURL))
 	}
 	if !strings.Contains(cli.MCPClientConfigJSON("http://127.0.0.1:29876"), `"VP_BRIDGE_URL": "http://127.0.0.1:29876"`) {
 		t.Fatalf("MCPClientConfigJSON(custom) missing VP_BRIDGE_URL:\n%s", cli.MCPClientConfigJSON("http://127.0.0.1:29876"))
 	}
+}
+
+func TestRunConfigureClient(t *testing.T) {
+	t.Run("flag validation errors return exit code 2", func(t *testing.T) {
+		cases := []struct {
+			name string
+			args []string
+		}{
+			{"missing client", nil},
+			{"empty client", []string{"--client", ""}},
+			{"unknown client", []string{"--client", "emacs"}},
+			{"invalid bridge url scheme", []string{"--client", "cursor", "--bridge-url", "ftp://127.0.0.1:19876"}},
+			{"invalid bridge url empty host", []string{"--client", "cursor", "--bridge-url", "http://:19876"}},
+			{"unknown flag", []string{"--client", "cursor", "--nope"}},
+			{"unexpected positional arg", []string{"--client", "cursor", "extra"}},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				var stdout, stderr bytes.Buffer
+				env := newTestEnv(t, &stdout, &stderr)
+				if code := cli.RunConfigureClient(tc.args, env); code != 2 {
+					t.Fatalf("expected exit 2, got %d (stdout=%q stderr=%q)", code, stdout.String(), stderr.String())
+				}
+			})
+		}
+	})
+
+	t.Run("help exits 0", func(t *testing.T) {
+		var stdout, stderr bytes.Buffer
+		env := newTestEnv(t, &stdout, &stderr)
+		if code := cli.RunConfigureClient([]string{"--help"}, env); code != 0 {
+			t.Fatalf("expected exit 0, got %d", code)
+		}
+		if !strings.Contains(stdout.String(), "configure-client") {
+			t.Fatalf("expected usage in stdout: %q", stdout.String())
+		}
+	})
+
+	t.Run("dry-run, create, unchanged, update read-only, malformed error", func(t *testing.T) {
+		tmp := t.TempDir()
+		cfgPath := filepath.Join(tmp, "sub", "mcp_config.json")
+		exePath := filepath.Join(tmp, "bin", "vp-mcp-bridge")
+
+		run := func(args ...string) (int, string, string) {
+			var out, errBuf bytes.Buffer
+			env := newTestEnv(t, &out, &errBuf)
+			env.Executable = func() (string, error) { return exePath, nil }
+			code := cli.RunConfigureClient(args, env)
+			return code, out.String(), errBuf.String()
+		}
+
+		// dry-run
+		code, out, errStr := run("--client", "antigravity", "--config-path", cfgPath, "--dry-run")
+		if code != 0 {
+			t.Fatalf("dry-run exit=%d stderr=%s", code, errStr)
+		}
+		if !strings.Contains(out, "Planned status: create") {
+			t.Fatalf("missing planned status create:\n%s", out)
+		}
+		if _, err := os.Stat(cfgPath); !os.IsNotExist(err) {
+			t.Fatalf("dry-run created config file")
+		}
+
+		// create
+		code, out, errStr = run("--client", "antigravity", "--config-path", cfgPath)
+		if code != 0 {
+			t.Fatalf("create exit=%d stderr=%s", code, errStr)
+		}
+		if !strings.Contains(out, "Status: create") || !strings.Contains(out, "restart or reload antigravity") {
+			t.Fatalf("unexpected create output:\n%s", out)
+		}
+
+		// unchanged
+		code, out, errStr = run("--client", "antigravity", "--config-path", cfgPath)
+		if code != 0 {
+			t.Fatalf("unchanged exit=%d stderr=%s", code, errStr)
+		}
+		if !strings.Contains(out, "Status: unchanged") {
+			t.Fatalf("unexpected unchanged output:\n%s", out)
+		}
+
+		// update with --read-only and custom --bridge-url
+		code, out, errStr = run("--client", "antigravity", "--config-path", cfgPath, "--read-only", "--bridge-url", "http://127.0.0.1:29876")
+		if code != 0 {
+			t.Fatalf("update exit=%d stderr=%s", code, errStr)
+		}
+		if !strings.Contains(out, "Status: update") {
+			t.Fatalf("unexpected update output:\n%s", out)
+		}
+		data, err := os.ReadFile(cfgPath)
+		if err != nil {
+			t.Fatalf("read updated config: %v", err)
+		}
+		if !strings.Contains(string(data), `"--read-only"`) || !strings.Contains(string(data), `"http://127.0.0.1:29876"`) {
+			t.Fatalf("unexpected config content:\n%s", data)
+		}
+
+		// malformed existing file returns exit 1 and does not modify file
+		corruptPath := filepath.Join(tmp, "bad.json")
+		_ = os.WriteFile(corruptPath, []byte("{bad"), 0o644)
+		code, _, errStr = run("--client", "cursor", "--config-path", corruptPath)
+		if code != 1 {
+			t.Fatalf("expected exit 1 on malformed JSON, got %d (stderr=%s)", code, errStr)
+		}
+		gotBad, _ := os.ReadFile(corruptPath)
+		if string(gotBad) != "{bad" {
+			t.Fatalf("malformed file modified: %q", string(gotBad))
+		}
+	})
 }
 
 func TestDoctorDoesNotEmitStaleRestartWarningWhenOnDiskPluginIsAlsoPre040(t *testing.T) {
