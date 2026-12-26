@@ -278,7 +278,7 @@ final class DiagramLintContext {
     if (!trimmed.isEmpty()) {
       return "'" + trimmed + "'";
     }
-    return "[" + node.getId() + "]";
+    return "(unnamed)";
   }
 
   static String displayLabel(EdgeDto edge) {
@@ -286,6 +286,6 @@ final class DiagramLintContext {
     if (!trimmed.isEmpty()) {
       return "'" + trimmed + "'";
     }
-    return "[" + edge.getId() + "]";
+    return "(unnamed)";
   }
 }

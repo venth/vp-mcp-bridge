@@ -226,7 +226,7 @@ final class ClassDiagramLintRules {
 
   private static String formatVertexLabel(NodeDto node) {
     String trimmed = node.getName().trim();
-    return trimmed.isEmpty() ? "[" + node.getId() + "]" : trimmed;
+    return trimmed.isEmpty() ? "Unnamed " + DiagramLintContext.effectiveType(node) : trimmed;
   }
 
   private static List<List<String>> computeTarjanSccs(Map<String, Set<String>> adj) {

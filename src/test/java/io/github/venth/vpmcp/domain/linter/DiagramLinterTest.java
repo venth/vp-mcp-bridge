@@ -381,6 +381,9 @@ class DiagramLinterTest {
       assertThat(gen001.get(0).getSeverity()).isEqualTo("warning");
       assertThat(gen001.get(0).getDiagramElementId()).contains("s-cls-blank");
       assertThat(gen001.get(0).getModelElementId()).contains("m-cls-blank");
+      assertThat(gen001.get(0).getMessage())
+          .isEqualTo("Unnamed Class has a blank name.")
+          .doesNotContain("s-cls-blank");
     }
 
     @Test
@@ -410,6 +413,9 @@ class DiagramLinterTest {
       assertThat(gen002.get(0).getSeverity()).isEqualTo("warning");
       assertThat(gen002.get(0).getDiagramElementId()).contains("s-2");
       assertThat(gen002.get(0).getModelElementId()).contains("m-2");
+      assertThat(gen002.get(0).getMessage())
+          .contains("Duplicate Class name 'orderservice'")
+          .doesNotContain("s-1");
     }
 
     @Test
@@ -438,6 +444,13 @@ class DiagramLinterTest {
       assertThat(gen003)
           .extracting(v -> v.getDiagramElementId().orElse(""))
           .containsExactlyInAnyOrder("e-missing-to", "e-ghost-node");
+      assertThat(gen003)
+          .allSatisfy(
+              v ->
+                  assertThat(v.getMessage())
+                      .doesNotContain("e-missing-to")
+                      .doesNotContain("e-ghost-node")
+                      .doesNotContain("s-nonexistent"));
     }
   }
 
@@ -1356,6 +1369,35 @@ class DiagramLinterTest {
               v -> {
                 assertThat(v.getSeverity()).isEqualTo("info");
                 assertThat(v.getDiagramElementId()).contains("msg-2");
+                assertThat(v.getModelElementId()).contains("mm-2");
+                assertThat(v.getMessage())
+                    .isEqualTo(
+                        "Unnamed Message (: OrderService -> client) has a blank name and no bound"
+                            + " operation.")
+                    .doesNotContain("msg-2");
+              });
+
+      // Fallback wording when endpoints are unnamed/missing.
+      DiagramGraph unnamedEndpointsSeq =
+          new DiagramGraph(
+              "d-seq-unnamed",
+              "Unnamed Endpoints",
+              "InteractionDiagram",
+              "",
+              List.of(
+                  node("ll-a", "mll-a", "", "InteractionLifeLine", ""),
+                  node("ll-b", "mll-b", "", "InteractionLifeLine", "")),
+              List.of(messageEdge("msg-raw-99", "mm-raw-99", "", "ll-a", "ll-b", null, null)));
+      DiagramValidationResultDto unnamedRes = DiagramLinter.validate(unnamedEndpointsSeq);
+      assertThat(unnamedRes.getViolations())
+          .filteredOn(v -> "UML-SEQ-002".equals(v.getRuleId()))
+          .singleElement()
+          .satisfies(
+              v -> {
+                assertThat(v.getDiagramElementId()).contains("msg-raw-99");
+                assertThat(v.getMessage())
+                    .isEqualTo("Unnamed Message has a blank name and no bound operation.")
+                    .doesNotContain("msg-raw-99");
               });
     }
 

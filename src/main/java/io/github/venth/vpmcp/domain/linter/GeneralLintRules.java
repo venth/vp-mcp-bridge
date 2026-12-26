@@ -46,7 +46,7 @@ final class GeneralLintRules {
                     CATEGORY,
                     node,
                     type,
-                    type + " element [" + node.getId() + "] has a blank name.",
+                    "Unnamed " + type + " has a blank name.",
                     "Named model elements communicate domain intent and traceability across"
                         + " views; leaving a semantic element unnamed creates ambiguity in"
                         + " reviews, code/spec generation, and search.",
@@ -125,11 +125,9 @@ final class GeneralLintRules {
                         + type
                         + " name '"
                         + duplicate.getName().trim()
-                        + "' on diagram (conflicts with '"
-                        + canonical.getName().trim()
-                        + "' ["
-                        + canonical.getId()
-                        + "]).",
+                        + "' on diagram (conflicts with another "
+                        + type
+                        + " with the same name).",
                     "Multiple distinct model elements of the same type sharing an identical"
                         + " name on one diagram confuse readers and often indicate an accidental"
                         + " duplicate model element instead of a reused master view.",
@@ -174,25 +172,25 @@ final class GeneralLintRules {
               endpointDetail =
                   src.isEmpty()
                       ? "its source ('from') endpoint"
-                      : "a missing source endpoint '" + src + "'";
+                      : "a missing source ('from') endpoint";
             } else {
               endpointDetail =
-                  tgt.isEmpty()
-                      ? "its target ('to') endpoint"
-                      : "a missing target endpoint '" + tgt + "'";
+                  tgt.isEmpty() ? "its target ('to') endpoint" : "a missing target ('to') endpoint";
             }
+            String effectiveType = type.isEmpty() ? "Connector" : type;
+            String edgeName = edge.getName().trim();
+            String connectorLabel =
+                edgeName.isEmpty()
+                    ? "Unnamed " + effectiveType
+                    : effectiveType + " '" + edgeName + "'";
             out.add(
                 DiagramViolationDto.forEdge(
                     "GEN-003",
                     ValidationSeverity.ERROR,
                     CATEGORY,
                     edge,
-                    type.isEmpty() ? "Connector" : type,
-                    "Dangling connector "
-                        + DiagramLintContext.displayLabel(edge)
-                        + " references "
-                        + endpointDetail
-                        + ".",
+                    effectiveType,
+                    connectorLabel + " is dangling and references " + endpointDetail + ".",
                     "Every semantic connector on a diagram must attach to valid source and"
                         + " target diagram views; dangling connectors break graph traversal and"
                         + " make the relationship invalid.",
