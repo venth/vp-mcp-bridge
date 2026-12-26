@@ -40,6 +40,15 @@ import com.vp.plugin.model.ITestCase;
 import com.vp.plugin.model.ITestCaseStep;
 import com.vp.plugin.model.ITransition2;
 import com.vp.plugin.model.IUseCase;
+import io.github.venth.vpmcp.adapter.write.ActivityStateWriteDelegate;
+import io.github.venth.vpmcp.adapter.write.BpmnWriteValidator;
+import io.github.venth.vpmcp.adapter.write.ComponentDeploymentWriteDelegate;
+import io.github.venth.vpmcp.adapter.write.DiagramWriteDelegate;
+import io.github.venth.vpmcp.adapter.write.RequirementWriteDelegate;
+import io.github.venth.vpmcp.adapter.write.RichUmlWriteDelegate;
+import io.github.venth.vpmcp.adapter.write.VpElementInstantiator;
+import io.github.venth.vpmcp.adapter.write.VpParentAttachmentSupport;
+import io.github.venth.vpmcp.adapter.write.VpWriteSupport;
 import io.github.venth.vpmcp.domain.ActivityDetailsDto;
 import io.github.venth.vpmcp.domain.ActivityElementSpec;
 import io.github.venth.vpmcp.domain.ActivityNodeSummaryDto;
@@ -391,8 +400,7 @@ final class BatchMutationExecutor {
     if (name == null || name.isBlank()) {
       throw phase1Error("validation_error", "name is required", stepIndex, op, dryRun);
     }
-    VpWriteApiGateway.validateOptionalName(name);
-    VpWriteApiGateway.validateOptionalDocumentation(documentation);
+    VpWriteSupport.validateOptionalNameAndDocumentation(name, documentation);
     return new AliasMeta(BatchAliasKind.DIAGRAM, normalized, null);
   }
 
@@ -405,7 +413,7 @@ final class BatchMutationExecutor {
       Map<String, Integer> allDeclaredAliasSteps,
       boolean dryRun) {
     String rawModelType = readOptionalString(params, "model_type");
-    String normalizedType = VpWriteApiGateway.normalizeElementType(rawModelType);
+    String normalizedType = VpElementInstantiator.normalizeElementType(rawModelType);
     String name = readOptionalString(params, "name");
     String parentId = readOptionalString(params, "parent_id");
     String documentation = readOptionalString(params, "documentation");
@@ -421,9 +429,8 @@ final class BatchMutationExecutor {
     RequirementElementSpec rawRequirement = readOptionalRequirementSpec(params, "requirement");
     TestCaseElementSpec rawTestCase = readOptionalTestCaseSpec(params, "test_case");
 
-    VpWriteApiGateway.validateOptionalName(name);
-    VpWriteApiGateway.validateOptionalDocumentation(documentation);
-    VpWriteApiGateway.validateNonBlankList(stereotypes, "stereotypes");
+    VpWriteSupport.validateOptionalNameAndDocumentation(name, documentation);
+    VpWriteSupport.validateNonBlankList(stereotypes, "stereotypes");
 
     if (rawAttr != null && !"Attribute".equals(normalizedType)) {
       throw new VpValidationException(
@@ -473,7 +480,8 @@ final class BatchMutationExecutor {
         declared,
         allDeclaredAliasSteps,
         dryRun);
-    VpWriteApiGateway.validateStateMachineSpecForModelType(rawStateMachine, normalizedType);
+    ActivityStateWriteDelegate.validateStateMachineSpecForModelType(
+        rawStateMachine, normalizedType);
     validateComponentSpecWithRefs(
         project,
         rawComponent,
@@ -484,9 +492,10 @@ final class BatchMutationExecutor {
         declared,
         allDeclaredAliasSteps,
         dryRun);
-    VpWriteApiGateway.validateDeploymentSpecForModelType(rawDeployment, normalizedType);
-    VpWriteApiGateway.validateRequirementSpecForModelType(rawRequirement, normalizedType);
-    VpWriteApiGateway.validateTestCaseSpecForModelType(rawTestCase, normalizedType);
+    ComponentDeploymentWriteDelegate.validateDeploymentSpecForModelType(
+        rawDeployment, normalizedType);
+    RequirementWriteDelegate.validateRequirementSpecForModelType(rawRequirement, normalizedType);
+    RequirementWriteDelegate.validateTestCaseSpecForModelType(rawTestCase, normalizedType);
 
     boolean requiresUmlTypedParent =
         "Attribute".equals(normalizedType) || "Operation".equals(normalizedType);
@@ -600,12 +609,11 @@ final class BatchMutationExecutor {
       throw new VpValidationException("At least one field must be provided for update");
     }
 
-    VpWriteApiGateway.validateOptionalName(name);
-    VpWriteApiGateway.validateOptionalDocumentation(documentation);
-    VpWriteApiGateway.validateNonBlankList(addStereotypes, "add_stereotypes");
-    VpWriteApiGateway.validateNonBlankList(removeStereotypes, "remove_stereotypes");
-    VpWriteApiGateway.validateTaggedValues(setTaggedValues);
-    VpWriteApiGateway.validateNonBlankList(removeTaggedValues, "remove_tagged_values");
+    VpWriteSupport.validateOptionalNameAndDocumentation(name, documentation);
+    VpWriteSupport.validateNonBlankList(addStereotypes, "add_stereotypes");
+    VpWriteSupport.validateNonBlankList(removeStereotypes, "remove_stereotypes");
+    VpWriteSupport.validateTaggedValues(setTaggedValues);
+    VpWriteSupport.validateNonBlankList(removeTaggedValues, "remove_tagged_values");
     validateAttributeSpecWithRefs(
         project, rawAttr, stepIndex, op, declared, allDeclaredAliasSteps, dryRun);
     validateOperationSpecWithRefs(
@@ -656,10 +664,11 @@ final class BatchMutationExecutor {
       }
       if (rawStateMachine != null) {
         if ("Transition2".equals(targetType)) {
-          VpWriteApiGateway.validateStateMachineSpecForRelationshipType(
+          ActivityStateWriteDelegate.validateStateMachineSpecForRelationshipType(
               rawStateMachine, targetType);
         } else {
-          VpWriteApiGateway.validateStateMachineSpecForModelType(rawStateMachine, targetType);
+          ActivityStateWriteDelegate.validateStateMachineSpecForModelType(
+              rawStateMachine, targetType);
         }
       }
       if (rawComponent != null) {
@@ -674,15 +683,10 @@ final class BatchMutationExecutor {
             allDeclaredAliasSteps,
             dryRun);
       }
-      if (rawDeployment != null) {
-        VpWriteApiGateway.validateDeploymentSpecForModelType(rawDeployment, targetType);
-      }
-      if (rawRequirement != null) {
-        VpWriteApiGateway.validateRequirementSpecForModelType(rawRequirement, targetType);
-      }
-      if (rawTestCase != null) {
-        VpWriteApiGateway.validateTestCaseSpecForModelType(rawTestCase, targetType);
-      }
+      ComponentDeploymentWriteDelegate.validateDeploymentSpecForModelType(
+          rawDeployment, targetType);
+      RequirementWriteDelegate.validateRequirementSpecForModelType(rawRequirement, targetType);
+      RequirementWriteDelegate.validateTestCaseSpecForModelType(rawTestCase, targetType);
     } else {
       IModelElement element = gateway.findModelElementById(project, targetRef.literalId);
       if (element == null) {
@@ -991,7 +995,7 @@ final class BatchMutationExecutor {
       boolean dryRun) {
     String rawRelType = readOptionalString(params, "relationship_type");
     String relType = CreateRelationshipRequest.normalizeRelationshipType(rawRelType);
-    if (relType == null || !VpWriteApiGateway.ALLOWED_RELATIONSHIP_TYPES.contains(relType)) {
+    if (relType == null || !VpElementInstantiator.ALLOWED_RELATIONSHIP_TYPES.contains(relType)) {
       throw new VpValidationException("Unsupported relationship_type: " + rawRelType);
     }
 
@@ -1011,9 +1015,8 @@ final class BatchMutationExecutor {
     StateMachineElementSpec stateMachineSpec =
         readOptionalStateMachineSpec(params, "state_machine");
 
-    VpWriteApiGateway.validateOptionalName(name);
-    VpWriteApiGateway.validateOptionalDocumentation(documentation);
-    VpWriteApiGateway.validateNonBlankList(stereotypes, "stereotypes");
+    VpWriteSupport.validateOptionalNameAndDocumentation(name, documentation);
+    VpWriteSupport.validateNonBlankList(stereotypes, "stereotypes");
 
     boolean hasDiagramId = diagramId != null && !diagramId.isBlank();
     boolean hasFromShapeId = fromShapeId != null && !fromShapeId.isBlank();
@@ -1076,13 +1079,14 @@ final class BatchMutationExecutor {
     }
 
     if (bpmnSpec != null) {
-      VpWriteApiGateway.validateBpmnSpecForRelationshipType(bpmnSpec, relType);
+      BpmnWriteValidator.validateBpmnSpecForRelationshipType(bpmnSpec, relType);
     }
     if (activitySpec != null) {
-      VpWriteApiGateway.validateActivitySpecForRelationshipType(activitySpec, relType);
+      ActivityStateWriteDelegate.validateActivitySpecForRelationshipType(activitySpec, relType);
     }
     if (stateMachineSpec != null) {
-      VpWriteApiGateway.validateStateMachineSpecForRelationshipType(stateMachineSpec, relType);
+      ActivityStateWriteDelegate.validateStateMachineSpecForRelationshipType(
+          stateMachineSpec, relType);
     }
     if (guard != null
         && activitySpec != null
@@ -1231,8 +1235,7 @@ final class BatchMutationExecutor {
     List<String> coveredLifelineIds = readCoveredLifelineIds(params);
     String documentation = readOptionalString(params, "documentation");
 
-    VpWriteApiGateway.validateOptionalName(name);
-    VpWriteApiGateway.validateOptionalDocumentation(documentation);
+    VpWriteSupport.validateOptionalNameAndDocumentation(name, documentation);
     if (!CreateCombinedFragmentRequest.isSupportedOperator(operator)) {
       throw new VpValidationException("Unsupported operator: " + operator);
     }
@@ -1241,9 +1244,9 @@ final class BatchMutationExecutor {
     }
     for (CombinedFragmentOperandSpec operandSpec : operands) {
       if (operandSpec.getName() != null
-          && operandSpec.getName().length() > VpWriteApiGateway.MAX_NAME_LENGTH) {
+          && operandSpec.getName().length() > VpWriteSupport.MAX_NAME_LENGTH) {
         throw new VpValidationException(
-            "operand name must not exceed " + VpWriteApiGateway.MAX_NAME_LENGTH + " characters");
+            "operand name must not exceed " + VpWriteSupport.MAX_NAME_LENGTH + " characters");
       }
     }
     if (width != null && width <= 0) {
@@ -1394,8 +1397,7 @@ final class BatchMutationExecutor {
                 + " support link documentation)");
       }
     } else {
-      VpWriteApiGateway.validateOptionalName(name);
-      VpWriteApiGateway.validateOptionalDocumentation(documentation);
+      VpWriteSupport.validateOptionalNameAndDocumentation(name, documentation);
     }
 
     ResolvedRef sourceRef =
@@ -1583,7 +1585,7 @@ final class BatchMutationExecutor {
           IDiagramUIModel target =
               createdDiagram != null ? createdDiagram : project.getDiagramById(diagramId);
           if (target != null) {
-            VpWriteApiGateway.inTransaction(
+            VpWriteSupport.inTransaction(
                 project,
                 () -> {
                   target.delete();
@@ -1621,10 +1623,10 @@ final class BatchMutationExecutor {
         warnings -> {
           IModelElement elem = gateway.findModelElementById(project, elementId);
           if (elem != null) {
-            VpWriteApiGateway.inTransaction(
+            VpWriteSupport.inTransaction(
                 project,
                 () -> {
-                  VpWriteApiGateway.deleteBehavioralSubElements(elem);
+                  ActivityStateWriteDelegate.deleteBehavioralSubElements(elem);
                   elem.delete();
                   return null;
                 });
@@ -1756,20 +1758,16 @@ final class BatchMutationExecutor {
           }
           IDiagramElement shape = gateway.findDiagramElementById(diagram, shapeId);
           if (shape != null) {
-            VpWriteApiGateway.inTransaction(
+            VpWriteSupport.inTransaction(
                 project,
                 () -> {
                   IDiagramElement parentShape =
                       shape instanceof IShapeUIModel ? ((IShapeUIModel) shape).getParent() : null;
                   if (parentShape != null) {
-                    VpWriteApiGateway.syncActivityPartitionContainment(
-                        parentShape, null, shape.getModelElement());
-                    VpWriteApiGateway.syncStructuralContainment(
-                        parentShape, null, shape.getModelElement());
-                    VpWriteApiGateway.syncRequirementContainment(
+                    VpParentAttachmentSupport.syncDiagramContainment(
                         parentShape, null, shape.getModelElement());
                   }
-                  VpWriteApiGateway.removeDiagramElementView(diagram, shape);
+                  DiagramWriteDelegate.removeDiagramElementView(diagram, shape);
                   return null;
                 });
           }
@@ -1837,7 +1835,7 @@ final class BatchMutationExecutor {
             return;
           }
           IShapeUIModel shape = (IShapeUIModel) raw;
-          VpWriteApiGateway.inTransaction(
+          VpWriteSupport.inTransaction(
               project,
               () -> {
                 if (snapshot.parentChangeRequested) {
@@ -1848,11 +1846,7 @@ final class BatchMutationExecutor {
                   if (snapshot.oldParent != null && currentParent != snapshot.oldParent) {
                     snapshot.oldParent.addChild(shape);
                   }
-                  VpWriteApiGateway.syncActivityPartitionContainment(
-                      currentParent, snapshot.oldParent, shape.getModelElement());
-                  VpWriteApiGateway.syncStructuralContainment(
-                      currentParent, snapshot.oldParent, shape.getModelElement());
-                  VpWriteApiGateway.syncRequirementContainment(
+                  VpParentAttachmentSupport.syncDiagramContainment(
                       currentParent, snapshot.oldParent, shape.getModelElement());
                 }
                 if (snapshot.boundsChanged) {
@@ -1903,10 +1897,10 @@ final class BatchMutationExecutor {
             if (diagram != null) {
               IDiagramElement connector = gateway.findDiagramElementById(diagram, connectorId);
               if (connector != null) {
-                VpWriteApiGateway.inTransaction(
+                VpWriteSupport.inTransaction(
                     project,
                     () -> {
-                      VpWriteApiGateway.removeDiagramElementView(diagram, connector);
+                      DiagramWriteDelegate.removeDiagramElementView(diagram, connector);
                       return null;
                     });
               }
@@ -1914,7 +1908,7 @@ final class BatchMutationExecutor {
           }
           IModelElement rel = gateway.findModelElementById(project, relId);
           if (rel != null) {
-            VpWriteApiGateway.inTransaction(
+            VpWriteSupport.inTransaction(
                 project,
                 () -> {
                   if (rel instanceof IBPMessageFlow) {
@@ -1925,7 +1919,7 @@ final class BatchMutationExecutor {
                       msg.delete();
                     }
                   }
-                  VpWriteApiGateway.deleteBehavioralSubElements(rel);
+                  ActivityStateWriteDelegate.deleteBehavioralSubElements(rel);
                   rel.delete();
                   return null;
                 });
@@ -1966,17 +1960,17 @@ final class BatchMutationExecutor {
           if (diagram != null && shapeId != null && !shapeId.isEmpty()) {
             IDiagramElement shape = gateway.findDiagramElementById(diagram, shapeId);
             if (shape != null) {
-              VpWriteApiGateway.inTransaction(
+              VpWriteSupport.inTransaction(
                   project,
                   () -> {
-                    VpWriteApiGateway.removeDiagramElementView(diagram, shape);
+                    DiagramWriteDelegate.removeDiagramElementView(diagram, shape);
                     return null;
                   });
             }
           }
           IModelElement fragment = gateway.findModelElementById(project, elementId);
           if (fragment != null) {
-            VpWriteApiGateway.inTransaction(
+            VpWriteSupport.inTransaction(
                 project,
                 () -> {
                   fragment.delete();
@@ -2009,7 +2003,7 @@ final class BatchMutationExecutor {
               IModelElement elem = gateway.findModelElementById(project, elementId);
               IDiagramUIModel diag = project.getDiagramById(diagramId);
               if (elem != null && diag != null) {
-                VpWriteApiGateway.inTransaction(
+                VpWriteSupport.inTransaction(
                     project,
                     () -> {
                       elem.removeSubDiagram(diag);
@@ -2053,7 +2047,7 @@ final class BatchMutationExecutor {
               IModelElement source = gateway.findModelElementById(project, sourceId);
               IModelElement target = gateway.findModelElementById(project, targetId);
               if (source != null && target != null) {
-                VpWriteApiGateway.inTransaction(
+                VpWriteSupport.inTransaction(
                     project,
                     () -> {
                       gateway.removeTransitLink(project, source, target, sourceId, targetId);
@@ -2067,7 +2061,7 @@ final class BatchMutationExecutor {
             warnings -> {
               IModelElement rel = gateway.findModelElementById(project, relId);
               if (rel != null) {
-                VpWriteApiGateway.inTransaction(
+                VpWriteSupport.inTransaction(
                     project,
                     () -> {
                       rel.delete();
@@ -2302,7 +2296,7 @@ final class BatchMutationExecutor {
             spec.getMultiplicity(),
             spec.getInitialValue(),
             spec.getIsStatic());
-    VpWriteApiGateway.validateAttributeSpec(probe);
+    RichUmlWriteDelegate.validateAttributeSpec(probe);
   }
 
   private void validateOperationSpecWithRefs(
@@ -2364,7 +2358,7 @@ final class BatchMutationExecutor {
             spec.getIsStatic(),
             spec.getIsAbstract(),
             sanitizedParams);
-    VpWriteApiGateway.validateOperationSpec(probe);
+    RichUmlWriteDelegate.validateOperationSpec(probe);
   }
 
   private String validateOptionalTypeRef(
@@ -2410,7 +2404,7 @@ final class BatchMutationExecutor {
       throw new VpNotFoundException(
           "Type element not found for " + fieldName + ": " + ref.literalId);
     }
-    if (!VpWriteApiGateway.isSupportedTypeElement(elem)) {
+    if (!RichUmlWriteDelegate.isSupportedTypeElement(elem)) {
       throw new VpValidationException(
           fieldName
               + " must reference a Class, Interface, DataType, Component, or Actor, got: "
@@ -2432,7 +2426,7 @@ final class BatchMutationExecutor {
       return;
     }
     if (rawBaseClassifierId.isEmpty()) {
-      VpWriteApiGateway.validateBaseClassifierId("", allowEmptyDetach);
+      RichUmlWriteDelegate.validateBaseClassifierId("", allowEmptyDetach);
       return;
     }
     ResolvedRef ref =
@@ -2458,7 +2452,7 @@ final class BatchMutationExecutor {
     if (elem == null) {
       throw new VpNotFoundException("Base classifier not found: " + ref.literalId);
     }
-    if (!VpWriteApiGateway.isSupportedTypeElement(elem)) {
+    if (!RichUmlWriteDelegate.isSupportedTypeElement(elem)) {
       throw new VpValidationException(
           "base_classifier_id must reference a Class, Interface, DataType, Component, or Actor,"
               + " got: "
@@ -2504,7 +2498,7 @@ final class BatchMutationExecutor {
         if (host == null) {
           throw new VpNotFoundException("Attached host element not found: " + hostRef.literalId);
         }
-        if (!VpWriteApiGateway.isBoundaryHost(host)) {
+        if (!BpmnWriteValidator.isBoundaryHost(host)) {
           throw new VpValidationException(
               "bpmn.attached_to_id must reference a BPTask, BPSubProcess, or BPCallActivity, got: "
                   + gateway.sanitizePlain(host.getModelType()));
@@ -2533,14 +2527,14 @@ final class BatchMutationExecutor {
             spec.getIsDefault(),
             spec.getMessageName());
 
-    VpWriteApiGateway.validateBpmnSpecEnums(probe);
+    BpmnWriteValidator.validateBpmnSpecEnums(probe);
     if (literalTarget != null) {
       gateway.validateBpmnSpecForTargetElement(probe, literalTarget);
     } else if (normalizedModelType != null) {
       if (isUpdate
           && ("BPSequenceFlow".equals(normalizedModelType)
               || "BPMessageFlow".equals(normalizedModelType))) {
-        VpWriteApiGateway.validateBpmnSpecForRelationshipType(probe, normalizedModelType);
+        BpmnWriteValidator.validateBpmnSpecForRelationshipType(probe, normalizedModelType);
       } else if (isUpdate && "BPIntermediateEvent".equals(normalizedModelType)) {
         // Allow empty attached_to_id detach on update of an earlier-created BPIntermediateEvent.
         BpmnElementSpec createCheckProbe =
@@ -2564,9 +2558,9 @@ final class BatchMutationExecutor {
                     probe.getIsDefault(),
                     probe.getMessageName())
                 : probe;
-        VpWriteApiGateway.validateBpmnSpecForModelType(createCheckProbe, normalizedModelType);
+        BpmnWriteValidator.validateBpmnSpecForModelType(createCheckProbe, normalizedModelType);
       } else {
-        VpWriteApiGateway.validateBpmnSpecForModelType(probe, normalizedModelType);
+        BpmnWriteValidator.validateBpmnSpecForModelType(probe, normalizedModelType);
       }
     }
   }
@@ -2614,14 +2608,15 @@ final class BatchMutationExecutor {
       if (isUpdate
           && ("ControlFlow".equals(normalizedModelType)
               || "ObjectFlow".equals(normalizedModelType))) {
-        VpWriteApiGateway.validateActivitySpecForRelationshipType(probe, normalizedModelType);
+        ActivityStateWriteDelegate.validateActivitySpecForRelationshipType(
+            probe, normalizedModelType);
       } else if (isUpdate
           && "ActivityPartition".equals(normalizedModelType)
           && "".equals(sanitizedRepresentsId)) {
-        VpWriteApiGateway.validateActivitySpecForModelType(
+        ActivityStateWriteDelegate.validateActivitySpecForModelType(
             new ActivityElementSpec(probe.getGuard(), null), normalizedModelType);
       } else {
-        VpWriteApiGateway.validateActivitySpecForModelType(probe, normalizedModelType);
+        ActivityStateWriteDelegate.validateActivitySpecForModelType(probe, normalizedModelType);
       }
     }
   }
@@ -2667,7 +2662,7 @@ final class BatchMutationExecutor {
           "Requirement parent cannot be a UseCase; use an RQRefine relationship"
               + " (UseCase -> Requirement) instead");
     } else if ("ActivityPartition".equals(parentType)) {
-      if (!VpWriteApiGateway.ACTIVITY_PARTITION_CONTAINABLE_TYPES.contains(childType)) {
+      if (!VpElementInstantiator.ACTIVITY_PARTITION_CONTAINABLE_TYPES.contains(childType)) {
         throw new VpValidationException("ActivityPartition cannot contain " + childType);
       }
     } else if (NO_CHILDREN_MODEL_TYPES.contains(parentType)) {
@@ -2720,7 +2715,7 @@ final class BatchMutationExecutor {
           "Requirement parent cannot be a UseCase; use an RQRefine relationship"
               + " (UseCase -> Requirement) instead");
     } else if (parent instanceof IActivityPartition) {
-      if (!VpWriteApiGateway.ACTIVITY_PARTITION_CONTAINABLE_TYPES.contains(childType)) {
+      if (!VpElementInstantiator.ACTIVITY_PARTITION_CONTAINABLE_TYPES.contains(childType)) {
         throw new VpValidationException("ActivityPartition cannot contain " + childType);
       }
     } else if (parent instanceof INoChildrenBaseModelElement) {
@@ -2976,7 +2971,7 @@ final class BatchMutationExecutor {
 
   private void restoreElementSnapshot(
       IProject project, IModelElement element, ElementSnapshot snap) {
-    VpWriteApiGateway.inTransaction(
+    VpWriteSupport.inTransaction(
         project,
         () -> {
           if (snap.nameChanging) {
@@ -3036,12 +3031,12 @@ final class BatchMutationExecutor {
             if (element instanceof IActivityPartition) {
               ((IActivityPartition) element).setRepresents(snap.oldPartitionRepresents);
             } else if (snap.oldActivityGuard != null) {
-              VpWriteApiGateway.applyActivityFlowGuard(
+              ActivityStateWriteDelegate.applyActivityFlowGuard(
                   element, snap.oldActivityGuard, gateway.requireModelElementFactory());
             }
           }
           if (snap.stateMachineChanging && snap.oldStateMachineSpec != null) {
-            VpWriteApiGateway.applyStateMachineSpec(
+            ActivityStateWriteDelegate.applyStateMachineSpec(
                 element, snap.oldStateMachineSpec, gateway.requireModelElementFactory());
           }
           if (snap.componentChanging) {
@@ -3085,12 +3080,13 @@ final class BatchMutationExecutor {
           if (snap.requirementChanging
               && snap.oldRequirementSpec != null
               && element instanceof IRequirement) {
-            VpWriteApiGateway.applyRequirementSpec((IRequirement) element, snap.oldRequirementSpec);
+            RequirementWriteDelegate.applyRequirementSpec(
+                (IRequirement) element, snap.oldRequirementSpec);
           }
           if (snap.testCaseChanging && element instanceof ITestCase) {
             ITestCase tc = (ITestCase) element;
             if (snap.oldTestCaseSteps != null) {
-              VpWriteApiGateway.applyTestCaseSpec(
+              RequirementWriteDelegate.applyTestCaseSpec(
                   tc,
                   new TestCaseElementSpec(snap.oldTestCaseSteps),
                   gateway.requireModelElementFactory());
@@ -3278,7 +3274,7 @@ final class BatchMutationExecutor {
           throw new VpNotFoundException(
               "Type element not found for component.type_id: " + typeRef.literalId);
         }
-        if (!VpWriteApiGateway.isSupportedTypeElement(target)) {
+        if (!RichUmlWriteDelegate.isSupportedTypeElement(target)) {
           throw new VpValidationException(
               "component.type_id must reference a Class, Interface, Component, Actor, or DataType,"
                   + " got: "
@@ -3300,7 +3296,8 @@ final class BatchMutationExecutor {
     if (literalElement != null) {
       gateway.validateComponentSpecForTargetElement(probe, literalElement);
     } else {
-      VpWriteApiGateway.validateComponentSpecForModelType(probe, normalizedModelType);
+      ComponentDeploymentWriteDelegate.validateComponentSpecForModelType(
+          probe, normalizedModelType);
     }
   }
 
