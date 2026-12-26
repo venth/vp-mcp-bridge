@@ -6,7 +6,6 @@ import com.vp.plugin.ExportDiagramAsImageOption;
 import com.vp.plugin.ExportDiagramAsImageResult;
 import com.vp.plugin.ModelConvertionManager;
 import com.vp.plugin.ProjectManager;
-import com.vp.plugin.VPProductInfo;
 import com.vp.plugin.diagram.IBaseDiagramElement;
 import com.vp.plugin.diagram.IConnectorUIModel;
 import com.vp.plugin.diagram.IDiagramElement;
@@ -59,6 +58,7 @@ import io.github.venth.vpmcp.domain.NodeDto;
 import io.github.venth.vpmcp.domain.OperationDetailsDto;
 import io.github.venth.vpmcp.domain.OrphanAuditResultDto;
 import io.github.venth.vpmcp.domain.PackageListDto;
+import io.github.venth.vpmcp.domain.PluginMetadata;
 import io.github.venth.vpmcp.domain.ProjectInfoDto;
 import io.github.venth.vpmcp.domain.RequirementDetailsDto;
 import io.github.venth.vpmcp.domain.RequirementNodeSummaryDto;
@@ -108,7 +108,7 @@ public final class VpApiGateway implements VpGateway {
   private final Supplier<ProjectManager> projectManagerSupplier;
   private final Supplier<DiagramManager> diagramManagerSupplier;
   private final Supplier<ModelConvertionManager> modelConvertionManagerSupplier;
-  private final Supplier<String> vpEditionSupplier;
+  private final VpProductMetadata vpProductMetadata;
   private final TextSanitizer textSanitizer;
   private final ModelLabelResolver modelLabelResolver;
   private final SemanticDetailExtractor semanticDetailExtractor;
@@ -139,14 +139,7 @@ public final class VpApiGateway implements VpGateway {
           ApplicationManager appManager = ApplicationManager.instance();
           return appManager != null ? appManager.getModelConvertionManager() : null;
         },
-        () -> {
-          ApplicationManager appManager = ApplicationManager.instance();
-          if (appManager == null) {
-            return null;
-          }
-          VPProductInfo info = appManager.getProductInfo();
-          return info != null ? info.getName() : null;
-        },
+        new VpProductMetadata(),
         new TextSanitizer(),
         MAX_EXPORT_IMAGE_BYTES);
   }
@@ -193,7 +186,7 @@ public final class VpApiGateway implements VpGateway {
         projectManagerSupplier,
         diagramManagerSupplier,
         modelConvertionManagerSupplier,
-        () -> null,
+        new VpProductMetadata(() -> null, () -> null),
         textSanitizer,
         maxExportImageBytes);
   }
@@ -203,7 +196,7 @@ public final class VpApiGateway implements VpGateway {
       Supplier<ProjectManager> projectManagerSupplier,
       Supplier<DiagramManager> diagramManagerSupplier,
       Supplier<ModelConvertionManager> modelConvertionManagerSupplier,
-      Supplier<String> vpEditionSupplier,
+      VpProductMetadata vpProductMetadata,
       TextSanitizer textSanitizer,
       long maxExportImageBytes) {
     if (maxExportImageBytes <= 0L) {
@@ -217,8 +210,8 @@ public final class VpApiGateway implements VpGateway {
     this.modelConvertionManagerSupplier =
         Objects.requireNonNull(
             modelConvertionManagerSupplier, "modelConvertionManagerSupplier must not be null");
-    this.vpEditionSupplier =
-        Objects.requireNonNull(vpEditionSupplier, "vpEditionSupplier must not be null");
+    this.vpProductMetadata =
+        Objects.requireNonNull(vpProductMetadata, "vpProductMetadata must not be null");
     this.textSanitizer = Objects.requireNonNull(textSanitizer, "textSanitizer must not be null");
     this.modelLabelResolver = new ModelLabelResolver();
     this.semanticDetailExtractor = new SemanticDetailExtractor(this.textSanitizer);
@@ -242,11 +235,14 @@ public final class VpApiGateway implements VpGateway {
     return edtExecutor.supply(
         () -> {
           IProject project = resolveActiveProject();
+          String rawVpVersion = vpProductMetadata.readVersion();
+          String vpVersion = rawVpVersion != null ? sanitizePlain(rawVpVersion) : null;
+          String pluginVersion = PluginMetadata.getPluginVersion();
           if (project == null) {
-            return new HealthStatus("ok", false, "");
+            return new HealthStatus("ok", false, "", pluginVersion, vpVersion);
           }
           String safeProjectName = sanitizePlain(project.getName());
-          return new HealthStatus("ok", true, safeProjectName);
+          return new HealthStatus("ok", true, safeProjectName, pluginVersion, vpVersion);
         });
   }
 
@@ -255,13 +251,8 @@ public final class VpApiGateway implements VpGateway {
     return edtExecutor.supply(
         () -> {
           IProject project = resolveActiveProject();
-          String edition = null;
-          try {
-            edition = vpEditionSupplier.get();
-          } catch (RuntimeException ignored) {
-            // Best-effort optional VP edition lookup
-          }
-          return repositoryNavigationService.getProjectInfo(project, edition);
+          return repositoryNavigationService.getProjectInfo(
+              project, vpProductMetadata.readEdition());
         });
   }
 

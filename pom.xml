@@ -91,6 +91,12 @@
     <build>
         <!-- Fixed JAR name keeps the build artifact aligned with plugin.xml -->
         <finalName>vp-mcp-bridge</finalName>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>true</filtering>
+            </resource>
+        </resources>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
