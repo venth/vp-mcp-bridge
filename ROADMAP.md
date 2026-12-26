@@ -152,22 +152,22 @@ This document outlines the planned evolution of `vp-mcp-bridge` after the initia
 
 ---
 
-## v0.4.1 — Adapter Modularization, Client DX & AI Ergonomics (Planned)
+## v0.4.1 — Adapter Modularization, Client DX & AI Ergonomics (Completed)
 
 **Milestone Goal:** Pay down adapter size debt so future notations stay easy to add, streamline local and end-user MCP client setup, and apply concrete ergonomics and release-automation lessons from the `v0.4.0` release gate.
 
 ### Architecture & Maintenance Hygiene
-- [ ] Split oversized adapter classes (`VpWriteApiGateway`, `BatchMutationExecutor`) into per-notation delegates registered by thin coordinators, and lower the `ArchitectureBoundaryTest` line-count ratchet accordingly.
-- [ ] Investigate `InteractionDiagram` `Activation` `parentId` export in `vp_get_diagram` (observed as `""` on real VP 18.1 diagrams during `v0.4.0` P6b review).
+- [x] Split oversized adapter classes (`VpWriteApiGateway`, `BatchMutationExecutor`) into per-notation delegates registered by thin coordinators, and lower the `ArchitectureBoundaryTest` line-count ratchet accordingly.
+- [x] Investigate `InteractionDiagram` `Activation` `parentId` export in `vp_get_diagram` (observed as `""` on real VP 18.1 diagrams during `v0.4.0` P6b review).
 
 ### AI Ergonomics & MCP Surface (guided by `v0.4.0` P6b findings)
-- [ ] Follow-up MCP schema slimming and `vp://guides/*` resources, including explicit `vp_batch_mutate` nudging in single-write tool descriptions (`vp_create_element`, `vp_add_node_to_diagram`, `vp_create_relationship`) to avoid 30+ sequential calls on multi-element diagrams.
-- [ ] Document MCP client differences in `README.md` (e.g., clients such as Antigravity not auto-exposing MCP Prompts like `vp_review_diagram`, and the direct `vp_validate_diagram` -> `vp_get_diagram` fallback workflow).
+- [x] Follow-up MCP schema slimming and `vp://guides/*` resources, including explicit `vp_batch_mutate` nudging in single-write tool descriptions (`vp_create_element`, `vp_add_node_to_diagram`, `vp_create_relationship`) to avoid 30+ sequential calls on multi-element diagrams.
+- [x] Document MCP client differences in `README.md` (e.g., clients such as Antigravity not auto-exposing MCP Prompts like `vp_review_diagram`, and the direct `vp_validate_diagram` -> `vp_get_diagram` fallback workflow).
 
 ### Client DX & Release Automation
-- [ ] Add `vp-mcp-bridge configure-client --client <antigravity|claude-desktop|claude-code|cursor>` (with `--config-path`, `--dry-run`, `--read-only`, and `--bridge-url`) performing non-destructive atomic JSON merges and resolving the absolute binary path (e.g., `/opt/homebrew/bin/vp-mcp-bridge`) for macOS GUI clients.
-- [ ] Add an idempotent contributor helper `scripts/link-mcp.sh` to build the local Go binary and atomically link it in `~/.gemini/config/mcp_config.json` after cloning.
-- [ ] Add `scripts/publish-release.sh` (pre-flight checks, `--dry-run`, tagging, `gh release create`, and `venth/homebrew-tap` updates) validating the rendered Homebrew formula with Homebrew's Portable Ruby (`$(brew --repository)/Library/Homebrew/vendor/portable-ruby/current/bin/ruby`) and falling back to `/usr/bin/ruby` so legacy RVM rubies in `PATH` do not fail on `<<~EOS`.
+- [x] Add `vp-mcp-bridge configure-client --client <antigravity|claude-desktop|claude-code|cursor>` (with `--config-path`, `--dry-run`, `--read-only`, and `--bridge-url`) performing non-destructive atomic JSON merges and resolving the absolute binary path (e.g., `/opt/homebrew/bin/vp-mcp-bridge`) for macOS GUI clients.
+- [x] Add an idempotent contributor helper `scripts/link-mcp.sh` to build the local Go binary and atomically link it in `~/.gemini/config/mcp_config.json` after cloning.
+- [x] Add `scripts/publish-release.sh` (pre-flight checks, `--dry-run`, tagging, `gh release create`, and `venth/homebrew-tap` updates) validating the rendered Homebrew formula with Homebrew's Portable Ruby (`$(brew --repository)/Library/Homebrew/vendor/portable-ruby/current/bin/ruby`) and falling back to `/usr/bin/ruby` so legacy RVM rubies in `PATH` do not fail on `<<~EOS`.
 
 ---
 
