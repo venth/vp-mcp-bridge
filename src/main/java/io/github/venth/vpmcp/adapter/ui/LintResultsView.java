@@ -3,26 +3,26 @@ package io.github.venth.vpmcp.adapter.ui;
 import com.vp.plugin.ApplicationManager;
 import com.vp.plugin.ViewManager;
 import io.github.venth.vpmcp.adapter.VpPluginRuntime;
+import io.github.venth.vpmcp.adapter.ui.LintResultsTableSupport.SeverityChoice;
 import io.github.venth.vpmcp.domain.linter.DiagramValidationResultDto;
 import io.github.venth.vpmcp.domain.linter.DiagramViolationDto;
 import io.github.venth.vpmcp.domain.linter.ValidationSeverity;
 import java.awt.BorderLayout;
-import java.awt.Color;
-import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.Rectangle;
+import java.awt.event.ActionEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
+import javax.swing.Action;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
@@ -30,7 +30,6 @@ import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
-import javax.swing.table.DefaultTableCellRenderer;
 
 /**
  * Non-blocking Visual Paradigm bottom message pane displaying deterministic linter violations,
@@ -41,11 +40,6 @@ public final class LintResultsView {
 
   public static final String PANE_ID = "io.github.venth.vpmcp.linter.pane";
   public static final String PANE_TITLE = "VP MCP Linter";
-
-  private static final Color COLOR_VALID = new Color(0x1B, 0x6E, 0x2D);
-  private static final Color COLOR_ERROR = new Color(0xB0, 0x00, 0x20);
-  private static final Color COLOR_WARNING = new Color(0x9A, 0x5B, 0x00);
-  private static final Color COLOR_INFO = new Color(0x2B, 0x5C, 0x8F);
 
   private static final Object SESSION_LOCK = new Object();
   private static LintResultsView activeView;
@@ -61,6 +55,8 @@ public final class LintResultsView {
   private final JLabel statusBadgeLabel;
   private final JLabel summaryLabel;
   private final JComboBox<SeverityChoice> severityCombo;
+  private final JButton prevButton;
+  private final JButton nextButton;
   private final JButton closeButton;
   private final JSplitPane splitPane;
   private final JTable table;
@@ -71,8 +67,6 @@ public final class LintResultsView {
   private String currentDiagramId;
   private ValidationSeverity currentMinSeverity = ValidationSeverity.INFO;
   private boolean updatingUi;
-  private int lastSelectedRow = -1;
-  private int selectedRowBeforePress = -1;
 
   LintResultsView(LintUiService lintService, DiagramNavigator navigator) {
     this(
@@ -119,6 +113,16 @@ public final class LintResultsView {
             });
     this.severityCombo.addActionListener(e -> onSeverityChanged());
 
+    this.prevButton = new JButton("\u2191");
+    this.prevButton.setToolTipText("Previous violation");
+    this.prevButton.setEnabled(false);
+    this.prevButton.addActionListener(e -> selectRelativeRow(-1));
+
+    this.nextButton = new JButton("\u2193");
+    this.nextButton.setToolTipText("Next violation");
+    this.nextButton.setEnabled(false);
+    this.nextButton.addActionListener(e -> selectRelativeRow(1));
+
     JButton revalidateButton = new JButton("Re-validate");
     revalidateButton.addActionListener(e -> revalidateCurrentDiagram());
 
@@ -136,6 +140,8 @@ public final class LintResultsView {
     leftInfo.add(summaryLabel);
 
     JPanel rightControls = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 2));
+    rightControls.add(this.prevButton);
+    rightControls.add(this.nextButton);
     rightControls.add(new JLabel("Min Severity:"));
     rightControls.add(severityCombo);
     rightControls.add(revalidateButton);
@@ -146,42 +152,9 @@ public final class LintResultsView {
     headerPanel.add(rightControls, BorderLayout.EAST);
 
     this.table = new JTable(tableModel);
-    this.table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-    this.table.setFillsViewportHeight(true);
-    this.table.getColumnModel().getColumn(0).setCellRenderer(new SeverityCellRenderer());
-    this.table.getColumnModel().getColumn(0).setPreferredWidth(85);
-    this.table.getColumnModel().getColumn(1).setPreferredWidth(120);
-    this.table.getColumnModel().getColumn(2).setPreferredWidth(180);
-    this.table.getColumnModel().getColumn(3).setPreferredWidth(140);
-    this.table.getColumnModel().getColumn(4).setPreferredWidth(460);
-
-    this.table
-        .getSelectionModel()
-        .addListSelectionListener(
-            e -> {
-              if (!e.getValueIsAdjusting() && !updatingUi) {
-                lastSelectedRow = table.getSelectedRow();
-                onRowSelected(true);
-              }
-            });
     this.tableMouseAdapter =
-        new MouseAdapter() {
-          @Override
-          public void mousePressed(MouseEvent e) {
-            selectedRowBeforePress = lastSelectedRow;
-          }
-
-          @Override
-          public void mouseClicked(MouseEvent e) {
-            if (e.getClickCount() >= 1 && !updatingUi) {
-              int clickedRow = table.rowAtPoint(e.getPoint());
-              if (clickedRow >= 0 && clickedRow == selectedRowBeforePress) {
-                onRowSelected(true);
-              }
-            }
-          }
-        };
-    this.table.addMouseListener(this.tableMouseAdapter);
+        LintResultsTableSupport.configureTable(
+            this.table, () -> onRowSelected(false), () -> onRowSelected(true), () -> updatingUi);
 
     this.detailsArea = new JTextArea(5, 36);
     this.detailsArea.setEditable(false);
@@ -203,7 +176,8 @@ public final class LintResultsView {
     this.splitPane.setResizeWeight(0.55);
     this.splitPane.setContinuousLayout(true);
 
-    this.footerStatusLabel = new JLabel("Select a violation row to navigate and highlight.");
+    this.footerStatusLabel =
+        new JLabel("Click a violation, press Enter, or use \u2191/\u2193 to navigate.");
 
     this.rootPanel.add(headerPanel, BorderLayout.NORTH);
     this.rootPanel.add(this.splitPane, BorderLayout.CENTER);
@@ -217,7 +191,8 @@ public final class LintResultsView {
             LintResultsView view = getOrCreateView();
             view.runActiveDiagramValidation(view::dockInMessagePane);
           } catch (RuntimeException e) {
-            showInfoMessage(formatErrorMessage("Could not validate active diagram", e));
+            showInfoMessage(
+                LintResultsTableSupport.formatErrorMessage("Could not validate active diagram", e));
           }
         });
   }
@@ -229,39 +204,57 @@ public final class LintResultsView {
             LintResultsView view = getOrCreateView();
             view.runDiagramValidation(diagramId, view::dockInMessagePane);
           } catch (RuntimeException e) {
-            showInfoMessage(formatErrorMessage("Could not validate diagram", e));
+            showInfoMessage(
+                LintResultsTableSupport.formatErrorMessage("Could not validate diagram", e));
           }
         });
   }
 
   void runActiveDiagramValidation(Runnable dockAction) {
+    Optional<DiagramValidationResultDto> result;
     try {
-      Optional<DiagramValidationResultDto> result =
-          lintService.lintActiveDiagram(currentMinSeverity);
+      result = lintService.lintActiveDiagram(currentMinSeverity);
       if (result.isEmpty()) {
-        infoNotifier.accept("No active diagram is open. Open a diagram to run the VP MCP Linter.");
+        notifyNonModal("No active diagram is open. Open a diagram to run the VP MCP Linter.");
         return;
       }
       displayResult(result.get(), currentMinSeverity);
-      dockAction.run();
     } catch (RuntimeException e) {
-      infoNotifier.accept(formatErrorMessage("Could not validate active diagram", e));
+      notifyNonModal(
+          LintResultsTableSupport.formatErrorMessage("Could not validate active diagram", e));
+      return;
     }
+    dockSafely(dockAction);
   }
 
   void runDiagramValidation(String diagramId, Runnable dockAction) {
+    Optional<DiagramValidationResultDto> result;
     try {
-      Optional<DiagramValidationResultDto> result =
-          lintService.lintDiagram(diagramId, currentMinSeverity);
+      result = lintService.lintDiagram(diagramId, currentMinSeverity);
       if (result.isEmpty()) {
-        infoNotifier.accept("Could not load the selected diagram for validation.");
+        notifyNonModal("Could not load the selected diagram for validation.");
         return;
       }
       displayResult(result.get(), currentMinSeverity);
+    } catch (RuntimeException e) {
+      notifyNonModal(LintResultsTableSupport.formatErrorMessage("Could not validate diagram", e));
+      return;
+    }
+    dockSafely(dockAction);
+  }
+
+  private void dockSafely(Runnable dockAction) {
+    try {
       dockAction.run();
     } catch (RuntimeException e) {
-      infoNotifier.accept(formatErrorMessage("Could not validate diagram", e));
+      notifyNonModal(
+          LintResultsTableSupport.formatErrorMessage("Could not dock linter results pane", e));
     }
+  }
+
+  private void notifyNonModal(String message) {
+    footerStatusLabel.setText(message);
+    infoNotifier.accept(message);
   }
 
   private static LintResultsView getOrCreateView() {
@@ -317,7 +310,8 @@ public final class LintResultsView {
     try {
       closePaneAction.run();
     } catch (RuntimeException e) {
-      footerStatusLabel.setText(formatErrorMessage("Could not close pane", e));
+      footerStatusLabel.setText(
+          LintResultsTableSupport.formatErrorMessage("Could not close pane", e));
     }
   }
 
@@ -332,40 +326,68 @@ public final class LintResultsView {
   void displayResult(DiagramValidationResultDto result, ValidationSeverity minSeverity) {
     updatingUi = true;
     try {
-      String nextDiagramId = result.getDiagramId();
-      if (currentDiagramId != null && !currentDiagramId.equals(nextDiagramId)) {
-        navigator.clearLastHighlight();
-      }
-      this.currentDiagramId = nextDiagramId;
+      navigator.clearLastHighlight();
+      this.currentDiagramId = result.getDiagramId();
       this.currentMinSeverity = minSeverity;
 
       diagramLabel.setText(result.getDiagramName() + " (" + result.getDiagramType() + ")");
       statusBadgeLabel.setText(LintUiService.formatStatusBadge(result));
-      statusBadgeLabel.setForeground(result.isValid() ? COLOR_VALID : COLOR_ERROR);
+      statusBadgeLabel.setForeground(
+          result.isValid()
+              ? LintResultsTableSupport.COLOR_VALID
+              : LintResultsTableSupport.COLOR_ERROR);
       summaryLabel.setText(LintUiService.formatSummaryCounts(result));
 
       selectSeverityInCombo(minSeverity);
       tableModel.setViolations(result.getViolations());
+      updateNavigationButtons();
 
       if (result.getViolations().isEmpty()) {
-        lastSelectedRow = -1;
         detailsArea.setText(LintUiService.formatCleanStateDetails(result, minSeverity));
         detailsArea.setCaretPosition(0);
         footerStatusLabel.setText("Validation complete.");
       } else {
         table.setRowSelectionInterval(0, 0);
-        lastSelectedRow = 0;
         Optional<DiagramViolationDto> first = tableModel.getViolationAt(0);
         first.ifPresent(
             v -> {
               detailsArea.setText(LintUiService.formatViolationDetails(v));
               detailsArea.setCaretPosition(0);
             });
-        footerStatusLabel.setText("Click a violation to navigate and highlight.");
+        footerStatusLabel.setText(
+            "Click a violation, press Enter, or use \u2191/\u2193 to navigate.");
       }
     } finally {
       updatingUi = false;
     }
+  }
+
+  private void updateNavigationButtons() {
+    boolean canStep = tableModel.getRowCount() > 1;
+    prevButton.setEnabled(canStep);
+    nextButton.setEnabled(canStep);
+  }
+
+  private void selectRelativeRow(int delta) {
+    int rowCount = table.getRowCount();
+    if (rowCount <= 1) {
+      return;
+    }
+    int current = table.getSelectedRow();
+    int targetRow;
+    if (current < 0) {
+      targetRow = delta >= 0 ? 0 : rowCount - 1;
+    } else {
+      targetRow = (current + delta + rowCount) % rowCount;
+    }
+    updatingUi = true;
+    try {
+      table.setRowSelectionInterval(targetRow, targetRow);
+      table.scrollRectToVisible(table.getCellRect(targetRow, 0, true));
+    } finally {
+      updatingUi = false;
+    }
+    onRowSelected(true);
   }
 
   private void onSeverityChanged() {
@@ -398,7 +420,8 @@ public final class LintResultsView {
       displayResult(refreshed.get(), currentMinSeverity);
       footerStatusLabel.setText("Re-validated diagram.");
     } catch (RuntimeException e) {
-      footerStatusLabel.setText(formatErrorMessage("Re-validation failed", e));
+      footerStatusLabel.setText(
+          LintResultsTableSupport.formatErrorMessage("Re-validation failed", e));
     }
   }
 
@@ -407,7 +430,8 @@ public final class LintResultsView {
       DiagramNavigator.NavigationResult result = navigator.clearHighlight(currentDiagramId);
       footerStatusLabel.setText(result.getStatusMessage());
     } catch (RuntimeException e) {
-      footerStatusLabel.setText(formatErrorMessage("Could not clear highlight", e));
+      footerStatusLabel.setText(
+          LintResultsTableSupport.formatErrorMessage("Could not clear highlight", e));
     }
   }
 
@@ -427,7 +451,7 @@ public final class LintResultsView {
         footerStatusLabel.setText(result.getStatusMessage());
       }
     } catch (RuntimeException e) {
-      footerStatusLabel.setText(formatErrorMessage("Navigation failed", e));
+      footerStatusLabel.setText(LintResultsTableSupport.formatErrorMessage("Navigation failed", e));
     }
   }
 
@@ -463,6 +487,33 @@ public final class LintResultsView {
     severityCombo.setSelectedIndex(index);
   }
 
+  void selectTableRow(int row) {
+    table.setRowSelectionInterval(row, row);
+  }
+
+  void triggerTableEnterKey() {
+    Action action = table.getActionMap().get(LintResultsTableSupport.NAVIGATE_ACTION_KEY);
+    if (action != null) {
+      action.actionPerformed(new ActionEvent(table, ActionEvent.ACTION_PERFORMED, "enter"));
+    }
+  }
+
+  boolean isPrevButtonEnabled() {
+    return prevButton.isEnabled();
+  }
+
+  boolean isNextButtonEnabled() {
+    return nextButton.isEnabled();
+  }
+
+  void clickPrevButton() {
+    prevButton.doClick();
+  }
+
+  void clickNextButton() {
+    nextButton.doClick();
+  }
+
   void clickCloseButton() {
     closeButton.doClick();
   }
@@ -476,25 +527,14 @@ public final class LintResultsView {
     int x = Math.max(1, cellRect.x + Math.max(1, cellRect.width / 2));
     int y = cellRect.y + Math.max(1, cellRect.height / 2);
     long now = System.currentTimeMillis();
-    MouseEvent pressed =
-        new MouseEvent(table, MouseEvent.MOUSE_PRESSED, now, 0, x, y, 1, false, MouseEvent.BUTTON1);
     MouseEvent clicked =
         new MouseEvent(
             table, MouseEvent.MOUSE_CLICKED, now + 2, 0, x, y, 1, false, MouseEvent.BUTTON1);
     ListSelectionModel selectionModel = table.getSelectionModel();
     selectionModel.setValueIsAdjusting(true);
     selectionModel.setSelectionInterval(row, row);
-    tableMouseAdapter.mousePressed(pressed);
     selectionModel.setValueIsAdjusting(false);
     tableMouseAdapter.mouseClicked(clicked);
-  }
-
-  private static String formatErrorMessage(String prefix, RuntimeException e) {
-    String detail = e.getMessage();
-    if (detail != null && !detail.isBlank()) {
-      return prefix + ": " + detail;
-    }
-    return prefix + " (" + e.getClass().getSimpleName() + ").";
   }
 
   private void selectSeverityInCombo(ValidationSeverity severity) {
@@ -508,20 +548,11 @@ public final class LintResultsView {
   }
 
   static void showInfoMessage(String message) {
-    ViewManager viewManager = resolveViewManager();
-    if (viewManager == null) {
-      return;
-    }
-    try {
-      viewManager.showMessageDialog(
-          viewManager.getRootFrame(), message, PANE_TITLE, JOptionPane.INFORMATION_MESSAGE);
-    } catch (RuntimeException e) {
-      try {
-        viewManager.showMessage(message, PANE_TITLE);
-      } catch (RuntimeException ignored) {
-        // Ignore if VP message UI is unavailable during shutdown.
-      }
-    }
+    showNonModalNotice(resolveViewManager(), message);
+  }
+
+  static void showNonModalNotice(ViewManager viewManager, String message) {
+    LintResultsTableSupport.showNonModalNotice(viewManager, message, PANE_TITLE);
   }
 
   private static ViewManager resolveViewManager() {
@@ -534,46 +565,6 @@ public final class LintResultsView {
       task.run();
     } else {
       SwingUtilities.invokeLater(task);
-    }
-  }
-
-  private static final class SeverityChoice {
-
-    final String label;
-    final ValidationSeverity severity;
-
-    SeverityChoice(String label, ValidationSeverity severity) {
-      this.label = label;
-      this.severity = severity;
-    }
-
-    @Override
-    public String toString() {
-      return label;
-    }
-  }
-
-  private static final class SeverityCellRenderer extends DefaultTableCellRenderer {
-
-    private static final long serialVersionUID = 1L;
-
-    @Override
-    public Component getTableCellRendererComponent(
-        JTable table, Object value, boolean isSelected, boolean hasFocus, int row, int column) {
-      Component comp =
-          super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
-      if (!isSelected && value != null) {
-        String text = value.toString();
-        if ("ERROR".equals(text)) {
-          comp.setForeground(COLOR_ERROR);
-        } else if ("WARNING".equals(text)) {
-          comp.setForeground(COLOR_WARNING);
-        } else {
-          comp.setForeground(COLOR_INFO);
-        }
-      }
-      comp.setFont(comp.getFont().deriveFont(Font.BOLD));
-      return comp;
     }
   }
 }

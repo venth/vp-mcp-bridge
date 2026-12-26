@@ -170,6 +170,7 @@ Prioritized roadmap based on verified Visual Paradigm 18.1 `openapi.jar` capabil
 3. **ArchiMate (3.x / 4):** Dedicated element and relationship interfaces (selecting target version per diagram).
 4. **VP Decision Tables (`IDTB*` / `IDM*`) & Business Rules (Spike-First):** Note that `openapi.jar` exposes Visual Paradigm's proprietary Decision Table Builder (`IDTB*`) and Decision Model (`IDM*`) rather than OMG-DMN, requiring a runtime spike before freezing a contract.
 5. **Windows Native Tooling:** PowerShell equivalents for helper scripts (`scripts/*.ps1`) and Windows Visual Paradigm installation auto-detection in the E2E harness.
+6. **Undockable Linter Panel:** Toggle between Visual Paradigm's Message Pane and a plugin-owned non-modal `JFrame` (`alwaysOnTop=false`) to avoid JIDE floating-pane quirks on macOS (non-draggable / always-on-top / lingering empty Message window on close).
 
 ---
 

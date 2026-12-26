@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
 import com.vp.plugin.DiagramManager;
+import com.vp.plugin.ViewManager;
 import com.vp.plugin.diagram.IDiagramElement;
 import com.vp.plugin.diagram.IDiagramUIModel;
 import com.vp.plugin.model.IProject;
@@ -314,6 +315,187 @@ class LintResultsViewTest {
 
     assertThat(navCalls).containsExactly("clearHighlightAsAnimation:diag-close");
     assertThat(closeInvocations.get()).isEqualTo(1);
+  }
+
+  @Test
+  void revalidatingSameDiagramShouldClearPreviousHighlight() {
+    DiagramGraph diagram = mixedSeverityBpmnDiagram("diag-same", "SameDiagram");
+    List<String> navCalls = new ArrayList<>();
+    LintUiService service = new LintUiService(() -> stubGateway(Map.of("diag-same", diagram)));
+    DiagramNavigator navigator = navigatorForDiagrams(Map.of("diag-same", diagram), navCalls);
+
+    LintResultsView view = new LintResultsView(service, navigator, msg -> {});
+    DiagramValidationResultDto res =
+        service.lintDiagram("diag-same", ValidationSeverity.INFO).orElseThrow();
+
+    view.displayResult(res, ValidationSeverity.INFO);
+    view.dispatchTableMouseClick(0);
+    assertThat(navCalls).anyMatch(call -> call.startsWith("highlight:"));
+
+    navCalls.clear();
+    view.displayResult(res, ValidationSeverity.INFO);
+    assertThat(navCalls).containsExactly("clearHighlightAsAnimation:diag-same");
+  }
+
+  @Test
+  void nonModalNoticeShouldUseViewManagerShowMessageAndNeverShowMessageDialog() {
+    List<String> messages = new ArrayList<>();
+    ViewManager viewManager =
+        (ViewManager)
+            Proxy.newProxyInstance(
+                ViewManager.class.getClassLoader(),
+                new Class<?>[] {ViewManager.class},
+                (proxy, method, args) -> {
+                  if ("showMessage".equals(method.getName())) {
+                    messages.add(String.valueOf(args[0]) + "|" + String.valueOf(args[1]));
+                    return null;
+                  }
+                  if ("showMessageDialog".equals(method.getName())) {
+                    throw new AssertionError("Modal showMessageDialog must never be called");
+                  }
+                  throw new UnsupportedOperationException("Unexpected call: " + method.getName());
+                });
+
+    LintResultsView.showNonModalNotice(viewManager, "No active diagram is open.");
+    assertThat(messages)
+        .containsExactly("No active diagram is open.|" + LintResultsView.PANE_TITLE);
+  }
+
+  @Test
+  void throwingDockActionShouldReportDockingSpecificErrorWithoutMaskingValidation() {
+    DiagramGraph diagram = mixedSeverityBpmnDiagram("diag-dock", "DockTest");
+    List<String> navCalls = new ArrayList<>();
+    LintUiService service = new LintUiService(() -> stubGateway(Map.of("diag-dock", diagram)));
+    DiagramNavigator navigator = navigatorForDiagrams(Map.of("diag-dock", diagram), navCalls);
+
+    List<String> infoMessages = new ArrayList<>();
+    LintResultsView view = new LintResultsView(service, navigator, infoMessages::add);
+
+    assertThatCode(
+            () ->
+                view.runDiagramValidation(
+                    "diag-dock",
+                    () -> {
+                      throw new IllegalStateException("dock boom");
+                    }))
+        .doesNotThrowAnyException();
+
+    assertThat(view.getTableRowCount()).isGreaterThan(0);
+    assertThat(infoMessages).hasSize(1);
+    assertThat(infoMessages.get(0))
+        .contains("Could not dock linter results pane")
+        .contains("dock boom")
+        .doesNotContain("Could not validate");
+    assertThat(view.getFooterStatusText())
+        .contains("Could not dock linter results pane")
+        .contains("dock boom");
+  }
+
+  @Test
+  void arrowKeySelectionShouldUpdateDetailsOnlyAndEnterShouldNavigate() {
+    DiagramGraph diagram = mixedSeverityBpmnDiagram("diag-kbd", "KeyboardTest");
+    List<String> navCalls = new ArrayList<>();
+    LintUiService service = new LintUiService(() -> stubGateway(Map.of("diag-kbd", diagram)));
+    DiagramNavigator navigator = navigatorForDiagrams(Map.of("diag-kbd", diagram), navCalls);
+
+    LintResultsView view = new LintResultsView(service, navigator, msg -> {});
+    DiagramValidationResultDto result =
+        service.lintDiagram("diag-kbd", ValidationSeverity.INFO).orElseThrow();
+    assertThat(result.getViolations().size()).isGreaterThanOrEqualTo(2);
+
+    view.displayResult(result, ValidationSeverity.INFO);
+    assertThat(view.getSelectedTableRow()).isEqualTo(0);
+    assertThat(navCalls).isEmpty();
+
+    // Moving table selection via keyboard arrow keys updates details without navigating.
+    view.selectTableRow(1);
+    assertThat(view.getSelectedTableRow()).isEqualTo(1);
+    assertThat(view.getDetailsText()).contains(result.getViolations().get(1).getRuleId());
+    assertThat(navCalls).isEmpty();
+
+    // Pressing Enter navigates to and highlights the selected row without advancing selection.
+    view.triggerTableEnterKey();
+    assertThat(view.getSelectedTableRow()).isEqualTo(1);
+    assertThat(navCalls).anyMatch(c -> c.startsWith("openDiagram:"));
+  }
+
+  @Test
+  void prevAndNextButtonsShouldEnableOnlyForMultipleRowsAndNavigateWithWrapAround() {
+    DiagramGraph clean = validClassDiagram("diag-clean", "Clean");
+    DiagramGraph single = singleViolationClassDiagram("diag-one", "Single");
+    DiagramGraph multi = mixedSeverityBpmnDiagram("diag-multi", "Multi");
+    Map<String, DiagramGraph> diagrams =
+        Map.of("diag-clean", clean, "diag-one", single, "diag-multi", multi);
+
+    List<String> navCalls = new ArrayList<>();
+    LintUiService service = new LintUiService(() -> stubGateway(diagrams));
+    DiagramNavigator navigator = navigatorForDiagrams(diagrams, navCalls);
+    LintResultsView view = new LintResultsView(service, navigator, msg -> {});
+
+    // 0 rows -> both disabled.
+    view.displayResult(
+        service.lintDiagram("diag-clean", ValidationSeverity.INFO).orElseThrow(),
+        ValidationSeverity.INFO);
+    assertThat(view.isPrevButtonEnabled()).isFalse();
+    assertThat(view.isNextButtonEnabled()).isFalse();
+
+    // 1 row -> both disabled.
+    DiagramValidationResultDto singleRes =
+        service.lintDiagram("diag-one", ValidationSeverity.INFO).orElseThrow();
+    assertThat(singleRes.getViolations()).hasSize(1);
+    view.displayResult(singleRes, ValidationSeverity.INFO);
+    assertThat(view.isPrevButtonEnabled()).isFalse();
+    assertThat(view.isNextButtonEnabled()).isFalse();
+
+    // >= 2 rows -> both enabled; clicking Next/Prev moves selection, updates details, and
+    // navigates.
+    DiagramValidationResultDto multiRes =
+        service.lintDiagram("diag-multi", ValidationSeverity.INFO).orElseThrow();
+    int total = multiRes.getViolations().size();
+    assertThat(total).isGreaterThanOrEqualTo(2);
+    view.displayResult(multiRes, ValidationSeverity.INFO);
+    assertThat(view.isPrevButtonEnabled()).isTrue();
+    assertThat(view.isNextButtonEnabled()).isTrue();
+    assertThat(view.getSelectedTableRow()).isEqualTo(0);
+
+    navCalls.clear();
+    view.clickNextButton();
+    assertThat(view.getSelectedTableRow()).isEqualTo(1);
+    assertThat(view.getDetailsText()).contains(multiRes.getViolations().get(1).getRuleId());
+    assertThat(navCalls).anyMatch(c -> c.startsWith("openDiagram:"));
+
+    navCalls.clear();
+    view.clickPrevButton();
+    assertThat(view.getSelectedTableRow()).isEqualTo(0);
+    assertThat(view.getDetailsText()).contains(multiRes.getViolations().get(0).getRuleId());
+    assertThat(navCalls).anyMatch(c -> c.startsWith("openDiagram:"));
+
+    // Wrap around backwards from row 0 -> last row.
+    navCalls.clear();
+    view.clickPrevButton();
+    assertThat(view.getSelectedTableRow()).isEqualTo(total - 1);
+    assertThat(navCalls).anyMatch(c -> c.startsWith("openDiagram:"));
+
+    // Wrap around forwards from last row -> row 0.
+    navCalls.clear();
+    view.clickNextButton();
+    assertThat(view.getSelectedTableRow()).isEqualTo(0);
+    assertThat(navCalls).anyMatch(c -> c.startsWith("openDiagram:"));
+  }
+
+  private static DiagramGraph singleViolationClassDiagram(String id, String name) {
+    NodeDto unnamed =
+        new NodeDto(
+            "shape-unnamed",
+            "model-unnamed",
+            "",
+            "Class",
+            "Class",
+            "",
+            List.of(),
+            Optional.empty(),
+            Optional.empty());
+    return new DiagramGraph(id, name, "ClassDiagram", "", List.of(unnamed), List.of());
   }
 
   private static DiagramGraph mixedSeverityBpmnDiagram(String id, String name) {

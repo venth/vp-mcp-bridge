@@ -109,7 +109,7 @@ final class SequenceLintRules {
                     CATEGORY,
                     edge,
                     "Message",
-                    "Message [" + edge.getId() + "] has a blank name and no bound operation.",
+                    formatUnnamedMessage(ctx, edge) + " has a blank name and no bound operation.",
                     "Sequence Diagram Messages document specific operation calls, signals, or"
                         + " return payloads between lifelines; leaving both the message label"
                         + " and bound operation empty hides what interaction occurs.",
@@ -143,6 +143,27 @@ final class SequenceLintRules {
     boolean hasOpName =
         msg.get().getOperationName().map(String::trim).filter(s -> !s.isEmpty()).isPresent();
     return hasOpId || hasOpName;
+  }
+
+  private static String formatUnnamedMessage(DiagramLintContext ctx, EdgeDto edge) {
+    Optional<String> srcName = resolveEndpointName(ctx, edge.getSourceId());
+    Optional<String> tgtName = resolveEndpointName(ctx, edge.getTargetId());
+    if (srcName.isPresent() || tgtName.isPresent()) {
+      return "Unnamed Message ("
+          + srcName.orElse("unnamed")
+          + " -> "
+          + tgtName.orElse("unnamed")
+          + ")";
+    }
+    return "Unnamed Message";
+  }
+
+  private static Optional<String> resolveEndpointName(DiagramLintContext ctx, String endpointId) {
+    Optional<NodeDto> participant =
+        resolveOwningLifelineId(ctx, endpointId)
+            .flatMap(ctx::findNodeById)
+            .or(() -> ctx.findNodeById(endpointId));
+    return participant.map(n -> n.getName().trim()).filter(s -> !s.isEmpty());
   }
 
   private static Optional<String> resolveOwningLifelineId(
