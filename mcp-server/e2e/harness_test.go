@@ -161,7 +161,7 @@ func resolveOrBuildBinary(tempDir string) (string, error) {
 		return abs, nil
 	}
 
-	binName := "vp-mcp"
+	binName := "vp-mcp-bridge"
 	if runtime.GOOS == "windows" {
 		binName += ".exe"
 	}
@@ -173,11 +173,11 @@ func resolveOrBuildBinary(tempDir string) (string, error) {
 		return "", fmt.Errorf("resolve module root: %w", err)
 	}
 
-	cmd := exec.Command("go", "build", "-o", outPath, "./cmd/vp-mcp")
+	cmd := exec.Command("go", "build", "-o", outPath, "./cmd/vp-mcp-bridge")
 	cmd.Dir = moduleRoot
 	output, err := cmd.CombinedOutput()
 	if err != nil {
-		return "", fmt.Errorf("build vp-mcp binary: %w\n%s", err, strings.TrimSpace(string(output)))
+		return "", fmt.Errorf("build vp-mcp-bridge binary: %w\n%s", err, strings.TrimSpace(string(output)))
 	}
 	return outPath, nil
 }

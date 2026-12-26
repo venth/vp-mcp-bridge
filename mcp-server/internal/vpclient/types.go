@@ -5,6 +5,8 @@ type HealthStatus struct {
 	Status        string `json:"status"`
 	ProjectLoaded bool   `json:"projectLoaded"`
 	ProjectName   string `json:"projectName"`
+	PluginVersion string `json:"pluginVersion,omitempty"`
+	VpVersion     string `json:"vpVersion,omitempty"`
 }
 
 // DiagramSummary mirrors io.github.venth.vpmcp.domain.DiagramSummary.
