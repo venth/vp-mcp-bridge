@@ -2656,7 +2656,7 @@ func TestValidateDiagram(t *testing.T) {
 					"errorCount": 1,
 					"warningCount": 1,
 					"infoCount": 1,
-					"filteredCount": 2,
+					"filteredCount": 1,
 					"rulesEvaluated": 12
 				},
 				"violations": [
@@ -2685,6 +2685,7 @@ func TestValidateDiagram(t *testing.T) {
 					"errorCount": 0,
 					"warningCount": 0,
 					"infoCount": 0,
+					"filteredCount": 0,
 					"rulesEvaluated": 8
 				},
 				"violations": null
@@ -2715,7 +2716,7 @@ func TestValidateDiagram(t *testing.T) {
 	if res.DiagramID != "diag-1" || res.DiagramName != "Order Process" || res.DiagramType != "BusinessProcessDiagram" || res.Valid {
 		t.Fatalf("unexpected DiagramValidationResult header: %+v", res)
 	}
-	if res.Summary.TotalCount != 3 || res.Summary.ErrorCount != 1 || res.Summary.WarningCount != 1 || res.Summary.InfoCount != 1 || res.Summary.FilteredCount != 2 || res.Summary.RulesEvaluated != 12 {
+	if res.Summary.TotalCount != 3 || res.Summary.ErrorCount != 1 || res.Summary.WarningCount != 1 || res.Summary.InfoCount != 1 || res.Summary.FilteredCount != 1 || res.Summary.RulesEvaluated != 12 {
 		t.Fatalf("unexpected ValidationSummary: %+v", res.Summary)
 	}
 	if len(res.Violations) != 1 || res.Violations[0].RuleID != "BPMN-001" || res.Violations[0].DiagramElementID != "sh-1" {
@@ -2726,8 +2727,15 @@ func TestValidateDiagram(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ValidateDiagram(diag-empty) failed: %v", err)
 	}
-	if !clean.Valid || clean.Violations == nil || len(clean.Violations) != 0 {
+	if !clean.Valid || clean.Violations == nil || len(clean.Violations) != 0 || clean.Summary.FilteredCount != 0 {
 		t.Fatalf("expected non-nil empty violations slice and valid=true, got %+v", clean)
+	}
+	cleanWire, err := json.Marshal(clean.Summary)
+	if err != nil {
+		t.Fatalf("marshal clean ValidationSummary: %v", err)
+	}
+	if !strings.Contains(string(cleanWire), `"filteredCount":0`) {
+		t.Fatalf("expected ValidationSummary JSON to serialize explicit filteredCount=0, got %s", string(cleanWire))
 	}
 
 	if _, err := client.ValidateDiagram(ctx, "missing", "error"); err == nil {

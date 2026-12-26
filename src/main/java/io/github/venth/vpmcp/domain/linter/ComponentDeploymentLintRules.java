@@ -122,7 +122,7 @@ final class ComponentDeploymentLintRules {
       }
       return true;
     }
-    return !port.getParentId().trim().isEmpty();
+    return false;
   }
 
   private static boolean isPortContainer(NodeDto candidate) {

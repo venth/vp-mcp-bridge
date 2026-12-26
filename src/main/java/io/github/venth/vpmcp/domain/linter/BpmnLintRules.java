@@ -144,7 +144,7 @@ final class BpmnLintRules {
       public void evaluate(DiagramLintContext ctx, List<DiagramViolationDto> out) {
         Map<String, List<NodeDto>> flowNodesByProcessScope = new LinkedHashMap<>();
         for (NodeDto node : ctx.nodes()) {
-          if (!isFlowNode(node) || isInsideSubProcess(ctx, node)) {
+          if (!isFlowNode(node) || findEnclosingSubProcess(ctx, node).isPresent()) {
             continue;
           }
           String poolId = resolveEnclosingPoolId(ctx, node).orElse("");
@@ -284,7 +284,8 @@ final class BpmnLintRules {
           }
           Optional<String> srcPool = resolveEnclosingPoolId(ctx, src.get());
           Optional<String> tgtPool = resolveEnclosingPoolId(ctx, tgt.get());
-          if (srcPool.isPresent() && srcPool.equals(tgtPool)) {
+          if (srcPool.equals(tgtPool)) {
+            String scope = srcPool.isPresent() ? "the same Pool." : "the same unpooled process.";
             out.add(
                 DiagramViolationDto.forEdge(
                     "BPMN-005",
@@ -294,11 +295,12 @@ final class BpmnLintRules {
                     "MessageFlow",
                     "MessageFlow "
                         + DiagramLintContext.displayLabel(edge)
-                        + " connects elements inside the same Pool.",
+                        + " connects elements inside "
+                        + scope,
                     "In BPMN 2.0, Message Flows model inter-participant communication between"
-                        + " two separate Pools and MUST NOT connect flow nodes within the same"
-                        + " Pool.",
-                    "Replace this intra-Pool MessageFlow with a SequenceFlow, or place the"
+                        + " separate Pools and MUST NOT connect flow nodes within the same Pool"
+                        + " or implicit unpooled process.",
+                    "Replace this intra-process MessageFlow with a SequenceFlow, or place the"
                         + " communicating participants in distinct Pools."));
           }
         }
@@ -408,7 +410,7 @@ final class BpmnLintRules {
         }
 
         for (NodeDto node : candidateFlowNodes) {
-          if (isCompensationOrEventSubProcess(node)) {
+          if (isCompensationOrEventSubProcess(node) || isInsideAdHocSubProcess(ctx, node)) {
             continue;
           }
           boolean hasIncidentSeq =
@@ -504,31 +506,23 @@ final class BpmnLintRules {
   }
 
   static boolean isSequenceFlow(EdgeDto edge) {
-    if (edge.getBpmn().map(b -> "sequence_flow".equals(b.getElementKind())).orElse(false)) {
-      return true;
-    }
-    return DiagramLintContext.hasType(edge, "BPSequenceFlow", "SequenceFlow");
+    return edge.getBpmn().map(b -> "sequence_flow".equals(b.getElementKind())).orElse(false)
+        || DiagramLintContext.hasType(edge, "BPSequenceFlow", "SequenceFlow");
   }
 
   static boolean isMessageFlow(EdgeDto edge) {
-    if (edge.getBpmn().map(b -> "message_flow".equals(b.getElementKind())).orElse(false)) {
-      return true;
-    }
-    return DiagramLintContext.hasType(edge, "BPMessageFlow", "MessageFlow");
+    return edge.getBpmn().map(b -> "message_flow".equals(b.getElementKind())).orElse(false)
+        || DiagramLintContext.hasType(edge, "BPMessageFlow", "MessageFlow");
   }
 
   static boolean isPool(NodeDto node) {
-    if (node.getBpmn().map(b -> "pool".equals(b.getElementKind())).orElse(false)) {
-      return true;
-    }
-    return DiagramLintContext.hasType(node, "BPPool", "Pool");
+    return node.getBpmn().map(b -> "pool".equals(b.getElementKind())).orElse(false)
+        || DiagramLintContext.hasType(node, "BPPool", "Pool");
   }
 
   static boolean isSubProcess(NodeDto node) {
-    if (node.getBpmn().map(b -> "sub_process".equals(b.getElementKind())).orElse(false)) {
-      return true;
-    }
-    return DiagramLintContext.hasType(node, "BPSubProcess", "SubProcess");
+    return node.getBpmn().map(b -> "sub_process".equals(b.getElementKind())).orElse(false)
+        || DiagramLintContext.hasType(node, "BPSubProcess", "SubProcess");
   }
 
   static boolean isTaskOrCallActivity(NodeDto node) {
@@ -541,39 +535,31 @@ final class BpmnLintRules {
   }
 
   static boolean isStartEvent(NodeDto node) {
-    if (node.getBpmn()
-        .map(
-            b ->
-                "event".equals(b.getElementKind())
-                    && "start".equals(b.getEventPosition().orElse("")))
-        .orElse(false)) {
-      return true;
-    }
-    return DiagramLintContext.hasType(node, "BPStartEvent", "StartEvent");
+    return isEventWithPosition(node, "start", "BPStartEvent", "StartEvent");
   }
 
   static boolean isEndEvent(NodeDto node) {
-    if (node.getBpmn()
-        .map(
-            b ->
-                "event".equals(b.getElementKind()) && "end".equals(b.getEventPosition().orElse("")))
-        .orElse(false)) {
-      return true;
-    }
-    return DiagramLintContext.hasType(node, "BPEndEvent", "EndEvent");
+    return isEventWithPosition(node, "end", "BPEndEvent", "EndEvent");
   }
 
   static boolean isIntermediateEvent(NodeDto node) {
-    if (node.getBpmn()
-        .map(
-            b ->
-                "event".equals(b.getElementKind())
-                    && "intermediate".equals(b.getEventPosition().orElse("")))
-        .orElse(false)) {
-      return true;
-    }
-    return DiagramLintContext.hasType(
-        node, "BPIntermediateEvent", "IntermediateEvent", "BoundaryEvent", "BPBoundaryEvent");
+    return isEventWithPosition(
+        node,
+        "intermediate",
+        "BPIntermediateEvent",
+        "IntermediateEvent",
+        "BoundaryEvent",
+        "BPBoundaryEvent");
+  }
+
+  private static boolean isEventWithPosition(NodeDto node, String position, String... types) {
+    return node.getBpmn()
+            .map(
+                b ->
+                    "event".equals(b.getElementKind())
+                        && position.equals(b.getEventPosition().orElse("")))
+            .orElse(false)
+        || DiagramLintContext.hasType(node, types);
   }
 
   static boolean isBpmnEvent(NodeDto node) {
@@ -661,21 +647,28 @@ final class BpmnLintRules {
         .isPresent();
   }
 
-  private static boolean isInsideSubProcess(DiagramLintContext ctx, NodeDto start) {
+  private static boolean isInsideAdHocSubProcess(DiagramLintContext ctx, NodeDto start) {
+    return findEnclosingSubProcess(ctx, start)
+        .flatMap(NodeDto::getBpmn)
+        .flatMap(BpmnNodeSummaryDto::getAdHoc)
+        .orElse(false);
+  }
+
+  private static Optional<NodeDto> findEnclosingSubProcess(DiagramLintContext ctx, NodeDto start) {
     Set<String> visited = new HashSet<>();
     visited.add(start.getId());
     Optional<NodeDto> current = resolveNextContainer(ctx, start);
     while (current.isPresent() && visited.add(current.get().getId())) {
       NodeDto ancestor = current.get();
       if (isSubProcess(ancestor)) {
-        return true;
+        return Optional.of(ancestor);
       }
       if (isPool(ancestor)) {
-        return false;
+        return Optional.empty();
       }
       current = resolveNextContainer(ctx, ancestor);
     }
-    return false;
+    return Optional.empty();
   }
 
   static Optional<String> resolveEnclosingPoolId(DiagramLintContext ctx, NodeDto start) {

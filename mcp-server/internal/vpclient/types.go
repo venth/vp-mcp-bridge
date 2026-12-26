@@ -863,7 +863,7 @@ type ValidationSummary struct {
 	ErrorCount     int `json:"errorCount"`
 	WarningCount   int `json:"warningCount"`
 	InfoCount      int `json:"infoCount"`
-	FilteredCount  int `json:"filteredCount,omitempty"`
+	FilteredCount  int `json:"filteredCount"`
 	RulesEvaluated int `json:"rulesEvaluated"`
 }
 

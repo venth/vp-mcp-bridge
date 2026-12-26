@@ -347,6 +347,7 @@ class DiagramLinterTest {
                   node("s-cls-ok", "m-cls-ok", "Order", "Class", ""),
                   node("s-note", "m-note", "", "NOTE", ""),
                   node("s-html-note", "m-hnote", "", "HTMLNote", ""),
+                  node("s-overview", "m-overview", "", "DiagramOverview", ""),
                   node("s-frame", "m-frame", "", "Frame", ""),
                   node("s-cf", "m-cf", "", "CombinedFragment", ""),
                   node("s-op", "m-op", "", "InteractionOperand", ""),
@@ -432,7 +433,8 @@ class DiagramLinterTest {
               List.of(
                   edge("e-missing-to", "me-1", "", "Association", "s-1", ""),
                   edge("e-ghost-node", "me-2", "", "Dependency", "s-1", "s-nonexistent"),
-                  edge("e-anchor", "", "", "Anchor", "s-note", "")));
+                  edge("e-anchor", "", "", "Anchor", "s-note", ""),
+                  edge("e-notelink", "", "", "NoteLink", "s-note", "")));
 
       DiagramValidationResultDto res = DiagramLinter.validate(diagram);
       assertAllViolationsHaveGuidance(res);
@@ -826,6 +828,191 @@ class DiagramLinterTest {
           .filteredOn(v -> "BPMN-005".equals(v.getRuleId()))
           .extracting(v -> v.getDiagramElementId().orElse(""))
           .containsExactly("mf-same");
+    }
+
+    @Test
+    void bpmn005FlagsMessageFlowBetweenTwoUnpooledNodesWhileAllowingPoolToUnpooled() {
+      DiagramGraph diagram =
+          new DiagramGraph(
+              "d-bpmn-5-unpooled",
+              "Unpooled Message Flows",
+              "BusinessProcessDiagram",
+              "",
+              List.of(
+                  bpmnNode(
+                      "p-ext", "mp-ext", "External", "BPPool", "", BpmnNodeSummaryDto.pool(true)),
+                  bpmnNode(
+                      "s-top",
+                      "ms-top",
+                      "Start",
+                      "BPStartEvent",
+                      "",
+                      BpmnNodeSummaryDto.event("start", "message", null, false, null)),
+                  bpmnNode(
+                      "t-top1",
+                      "mt-top1",
+                      "Task 1",
+                      "BPTask",
+                      "",
+                      BpmnNodeSummaryDto.task("none", "none", false)),
+                  bpmnNode(
+                      "t-top2",
+                      "mt-top2",
+                      "Task 2",
+                      "BPTask",
+                      "",
+                      BpmnNodeSummaryDto.task("none", "none", false)),
+                  bpmnNode(
+                      "e-top",
+                      "me-top",
+                      "End",
+                      "BPEndEvent",
+                      "",
+                      BpmnNodeSummaryDto.event("end", "none", null, null, null))),
+              List.of(
+                  bpmnEdge(
+                      "sf-1",
+                      "msf1",
+                      "",
+                      "BPSequenceFlow",
+                      "s-top",
+                      "t-top1",
+                      BpmnEdgeSummaryDto.sequenceFlow("none", null, false)),
+                  bpmnEdge(
+                      "sf-2",
+                      "msf2",
+                      "",
+                      "BPSequenceFlow",
+                      "t-top1",
+                      "t-top2",
+                      BpmnEdgeSummaryDto.sequenceFlow("none", null, false)),
+                  bpmnEdge(
+                      "sf-3",
+                      "msf3",
+                      "",
+                      "BPSequenceFlow",
+                      "t-top2",
+                      "e-top",
+                      BpmnEdgeSummaryDto.sequenceFlow("none", null, false)),
+                  // Allowed: Pool -> unpooled node
+                  bpmnEdge(
+                      "mf-valid",
+                      "mmf-valid",
+                      "Incoming",
+                      "BPMessageFlow",
+                      "p-ext",
+                      "s-top",
+                      BpmnEdgeSummaryDto.messageFlow("Order")),
+                  // Invalid: unpooled -> unpooled (same implicit process)
+                  bpmnEdge(
+                      "mf-unpooled",
+                      "mmf-unpooled",
+                      "InternalMsg",
+                      "BPMessageFlow",
+                      "t-top1",
+                      "t-top2",
+                      BpmnEdgeSummaryDto.messageFlow("Bad"))));
+
+      DiagramValidationResultDto res = DiagramLinter.validate(diagram);
+      assertAllViolationsHaveGuidance(res);
+      assertThat(res.isValid()).isFalse();
+      assertThat(res.getViolations())
+          .filteredOn(v -> "BPMN-005".equals(v.getRuleId()))
+          .extracting(v -> v.getDiagramElementId().orElse(""))
+          .containsExactly("mf-unpooled");
+    }
+
+    @Test
+    void bpmn007ExemptsUnlinkedTasksInsideExpandedAdHocSubProcess() {
+      DiagramGraph diagram =
+          new DiagramGraph(
+              "d-bpmn-adhoc",
+              "Ad-Hoc SubProcess",
+              "BusinessProcessDiagram",
+              "",
+              List.of(
+                  bpmnNode(
+                      "s",
+                      "ms",
+                      "Start",
+                      "BPStartEvent",
+                      "",
+                      BpmnNodeSummaryDto.event("start", "none", null, false, null)),
+                  bpmnNode(
+                      "sp-adhoc",
+                      "msp-adhoc",
+                      "Handle Case",
+                      "BPSubProcess",
+                      "",
+                      BpmnNodeSummaryDto.subProcess("embedded", "none", true, false, false, false)),
+                  bpmnNode(
+                      "t-adhoc-1",
+                      "mt-a1",
+                      "Review Docs",
+                      "BPTask",
+                      "sp-adhoc",
+                      BpmnNodeSummaryDto.task("user", "none", false)),
+                  bpmnNode(
+                      "t-adhoc-2",
+                      "mt-a2",
+                      "Call Customer",
+                      "BPTask",
+                      "sp-adhoc",
+                      BpmnNodeSummaryDto.task("manual", "none", false)),
+                  bpmnNode(
+                      "sp-regular",
+                      "msp-reg",
+                      "Regular Sub",
+                      "BPSubProcess",
+                      "",
+                      BpmnNodeSummaryDto.subProcess(
+                          "embedded", "none", false, false, false, false)),
+                  bpmnNode(
+                      "t-reg-orphan",
+                      "mt-r1",
+                      "Regular Orphan",
+                      "BPTask",
+                      "sp-regular",
+                      BpmnNodeSummaryDto.task("none", "none", false)),
+                  bpmnNode(
+                      "e",
+                      "me",
+                      "End",
+                      "BPEndEvent",
+                      "",
+                      BpmnNodeSummaryDto.event("end", "none", null, null, null))),
+              List.of(
+                  bpmnEdge(
+                      "sf-1",
+                      "msf1",
+                      "",
+                      "BPSequenceFlow",
+                      "s",
+                      "sp-adhoc",
+                      BpmnEdgeSummaryDto.sequenceFlow("none", null, false)),
+                  bpmnEdge(
+                      "sf-2",
+                      "msf2",
+                      "",
+                      "BPSequenceFlow",
+                      "sp-adhoc",
+                      "sp-regular",
+                      BpmnEdgeSummaryDto.sequenceFlow("none", null, false)),
+                  bpmnEdge(
+                      "sf-3",
+                      "msf3",
+                      "",
+                      "BPSequenceFlow",
+                      "sp-regular",
+                      "e",
+                      BpmnEdgeSummaryDto.sequenceFlow("none", null, false))));
+
+      DiagramValidationResultDto res = DiagramLinter.validate(diagram);
+      assertAllViolationsHaveGuidance(res);
+      assertThat(res.getViolations())
+          .filteredOn(v -> "BPMN-007".equals(v.getRuleId()))
+          .extracting(v -> v.getDiagramElementId().orElse(""))
+          .containsExactly("t-reg-orphan");
     }
 
     @Test
@@ -1402,6 +1589,76 @@ class DiagramLinterTest {
     }
 
     @Test
+    void seq002SkipsUnlabeledReplyCreateAndDestroyMessages() {
+      DiagramGraph diagram =
+          new DiagramGraph(
+              "d-seq-kinds",
+              "Lifecycle Messages",
+              "InteractionDiagram",
+              "",
+              List.of(
+                  node("ll-1", "mll-1", "client", "InteractionLifeLine", ""),
+                  node("ll-2", "mll-2", "worker", "InteractionLifeLine", "")),
+              List.of(
+                  new EdgeDto(
+                      "msg-create",
+                      "mm-create",
+                      "",
+                      "Message",
+                      "Message",
+                      "ll-1",
+                      "ll-2",
+                      Optional.empty(),
+                      Optional.of(
+                          new MessageDetailsDto(
+                              Optional.of("create"),
+                              Optional.of("1"),
+                              Optional.empty(),
+                              Optional.empty(),
+                              Optional.empty()))),
+                  new EdgeDto(
+                      "msg-reply",
+                      "mm-reply",
+                      "",
+                      "Message",
+                      "Message",
+                      "ll-2",
+                      "ll-1",
+                      Optional.empty(),
+                      Optional.of(
+                          new MessageDetailsDto(
+                              Optional.of("reply"),
+                              Optional.of("2"),
+                              Optional.empty(),
+                              Optional.empty(),
+                              Optional.empty()))),
+                  new EdgeDto(
+                      "msg-destroy",
+                      "mm-destroy",
+                      "",
+                      "Message",
+                      "Message",
+                      "ll-1",
+                      "ll-2",
+                      Optional.empty(),
+                      Optional.of(
+                          new MessageDetailsDto(
+                              Optional.of("destroy"),
+                              Optional.of("3"),
+                              Optional.empty(),
+                              Optional.empty(),
+                              Optional.empty()))),
+                  messageEdge("msg-call-blank", "mm-call", "", "ll-1", "ll-2", null, null)));
+
+      DiagramValidationResultDto res = DiagramLinter.validate(diagram);
+      assertAllViolationsHaveGuidance(res);
+      assertThat(res.getViolations())
+          .filteredOn(v -> "UML-SEQ-002".equals(v.getRuleId()))
+          .extracting(v -> v.getDiagramElementId().orElse(""))
+          .containsExactly("msg-call-blank");
+    }
+
+    @Test
     void useCaseRulesFlagIsolatedElementsAndIncludeExtendOnActor() {
       DiagramGraph diagram =
           new DiagramGraph(
@@ -1451,7 +1708,14 @@ class DiagramLinterTest {
                       "Port",
                       "c1",
                       new ComponentNodeSummaryDto("mc1", true, false, false, null, null, null)),
-                  compNode("p-orphan", "mp2", "floatingPort", "Port", "", null)),
+                  compNode("p-orphan", "mp2", "floatingPort", "Port", "", null),
+                  compNode(
+                      "p-off-diagram-pkg",
+                      "mp3",
+                      "pkgOwnedPort",
+                      "Port",
+                      "pkg-off-diagram",
+                      new ComponentNodeSummaryDto(null, true, false, false, null, null, null))),
               List.of());
 
       DiagramValidationResultDto res = DiagramLinter.validate(diagram);
@@ -1459,7 +1723,7 @@ class DiagramLinterTest {
       assertThat(res.getViolations())
           .filteredOn(v -> "UML-COMP-001".equals(v.getRuleId()))
           .extracting(v -> v.getDiagramElementId().orElse(""))
-          .containsExactly("p-orphan");
+          .containsExactlyInAnyOrder("p-orphan", "p-off-diagram-pkg");
     }
 
     @Test
@@ -1529,13 +1793,23 @@ class DiagramLinterTest {
                       new RequirementNodeSummaryDto(
                           "mr-parent", "REQ-001.2", "Audit all logins", null, null, null)),
                   reqNode(
+                      "r-leaf-refined",
+                      "mr-leaf-r",
+                      "CheckoutFlow",
+                      "r-parent",
+                      new RequirementNodeSummaryDto(
+                          "mr-parent", "REQ-001.3", "Refine via UseCase", null, null, null)),
+                  reqNode(
                       "r-incomplete",
                       "mr-inc",
                       "IncompleteReq",
                       "",
                       new RequirementNodeSummaryDto(null, null, "", null, null, null)),
-                  node("tc-1", "mtc-1", "VerifyTLS", "TestCase", "")),
-              List.of(edge("e-ver", "mev-1", "", "Verify", "tc-1", "r-leaf-verified")));
+                  node("tc-1", "mtc-1", "VerifyTLS", "TestCase", ""),
+                  node("uc-1", "muc-1", "Checkout", "UseCase", "")),
+              List.of(
+                  edge("e-ver", "mev-1", "", "Verify", "tc-1", "r-leaf-verified"),
+                  edge("e-ref", "mer-1", "", "RQRefine", "uc-1", "r-leaf-refined")));
 
       DiagramValidationResultDto res = DiagramLinter.validate(diagram);
       assertAllViolationsHaveGuidance(res);

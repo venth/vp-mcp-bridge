@@ -5,6 +5,7 @@ import io.github.venth.vpmcp.domain.MessageDetailsDto;
 import io.github.venth.vpmcp.domain.NodeDto;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -12,6 +13,7 @@ import java.util.stream.Collectors;
 final class SequenceLintRules {
 
   static final String CATEGORY = "sequence";
+  private static final Set<String> UNLABELED_ALLOWED_KINDS = Set.of("reply", "create", "destroy");
 
   private SequenceLintRules() {}
 
@@ -53,7 +55,7 @@ final class SequenceLintRules {
 
         Set<String> activeLifelineIds = new HashSet<>();
         for (EdgeDto edge : ctx.edges()) {
-          if (!isMessage(edge)) {
+          if (!isMessage(edge) || isUnlabeledAllowedKind(edge)) {
             continue;
           }
           resolveOwningLifelineId(ctx, edge.getSourceId()).ifPresent(activeLifelineIds::add);
@@ -98,7 +100,7 @@ final class SequenceLintRules {
       @Override
       public void evaluate(DiagramLintContext ctx, List<DiagramViolationDto> out) {
         for (EdgeDto edge : ctx.edges()) {
-          if (!isMessage(edge)) {
+          if (!isMessage(edge) || isUnlabeledAllowedKind(edge)) {
             continue;
           }
           if (edge.getName().trim().isEmpty() && !hasBoundOperation(edge)) {
@@ -131,6 +133,15 @@ final class SequenceLintRules {
 
   private static boolean isMessage(EdgeDto edge) {
     return edge.getMessage().isPresent() || DiagramLintContext.hasType(edge, "Message");
+  }
+
+  private static boolean isUnlabeledAllowedKind(EdgeDto edge) {
+    return edge.getMessage()
+        .flatMap(MessageDetailsDto::getMessageKind)
+        .map(String::trim)
+        .map(s -> s.toLowerCase(Locale.ROOT))
+        .filter(UNLABELED_ALLOWED_KINDS::contains)
+        .isPresent();
   }
 
   private static boolean hasBoundOperation(EdgeDto edge) {

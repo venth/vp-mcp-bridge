@@ -133,7 +133,7 @@ public final class ComponentDetailExtractor {
 
   private String resolveModelParentId(IPort port, IShapeUIModel shape) {
     IModelElement parent = port.getParent();
-    if (parent != null) {
+    if (isValidPortOwner(parent)) {
       String id = sanitizePlain(parent.getId());
       if (!id.isEmpty()) {
         return id;
@@ -141,20 +141,21 @@ public final class ComponentDetailExtractor {
     }
     if (shape != null) {
       IDiagramElement shapeParent = shape.getParent();
-      if (shapeParent != null && shapeParent.getModelElement() != null) {
-        IModelElement modelParent = shapeParent.getModelElement();
-        if (modelParent instanceof IComponent
-            || modelParent instanceof IClass
-            || modelParent instanceof INode
-            || modelParent instanceof IPort) {
-          String id = sanitizePlain(modelParent.getId());
-          if (!id.isEmpty()) {
-            return id;
-          }
+      if (shapeParent != null && isValidPortOwner(shapeParent.getModelElement())) {
+        String id = sanitizePlain(shapeParent.getModelElement().getId());
+        if (!id.isEmpty()) {
+          return id;
         }
       }
     }
     return null;
+  }
+
+  private static boolean isValidPortOwner(IModelElement candidate) {
+    return candidate instanceof IComponent
+        || candidate instanceof IClass
+        || candidate instanceof INode
+        || candidate instanceof IPort;
   }
 
   private String resolveNestedComponentParentId(IComponent component, IShapeUIModel shape) {

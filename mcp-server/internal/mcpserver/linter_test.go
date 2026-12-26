@@ -43,7 +43,7 @@ func TestValidateDiagramToolRegistrationAndRoundTrip(t *testing.T) {
 					"errorCount": 1,
 					"warningCount": 1,
 					"infoCount": 1,
-					"filteredCount": 2,
+					"filteredCount": 1,
 					"rulesEvaluated": 14
 				},
 				"violations": [
@@ -72,7 +72,7 @@ func TestValidateDiagramToolRegistrationAndRoundTrip(t *testing.T) {
 					"errorCount": 1,
 					"warningCount": 1,
 					"infoCount": 1,
-					"filteredCount": 1,
+					"filteredCount": 2,
 					"rulesEvaluated": 14
 				},
 				"violations": [
@@ -109,6 +109,7 @@ func TestValidateDiagramToolRegistrationAndRoundTrip(t *testing.T) {
 					"errorCount": 1,
 					"warningCount": 1,
 					"infoCount": 1,
+					"filteredCount": 3,
 					"rulesEvaluated": 14
 				},
 				"violations": [
@@ -159,6 +160,7 @@ func TestValidateDiagramToolRegistrationAndRoundTrip(t *testing.T) {
 				"errorCount": 0,
 				"warningCount": 0,
 				"infoCount": 0,
+				"filteredCount": 0,
 				"rulesEvaluated": 9
 			},
 			"violations": []
@@ -251,7 +253,7 @@ func TestValidateDiagramToolRegistrationAndRoundTrip(t *testing.T) {
 	if outInfo.Valid || outInfo.DiagramID != "diag-flawed" || outInfo.DiagramName != "Order Process" || outInfo.DiagramType != "BusinessProcessDiagram" {
 		t.Fatalf("unexpected info header: %+v", outInfo)
 	}
-	if outInfo.Summary.TotalCount != 3 || outInfo.Summary.ErrorCount != 1 || outInfo.Summary.WarningCount != 1 || outInfo.Summary.InfoCount != 1 || outInfo.Summary.RulesEvaluated != 14 {
+	if outInfo.Summary.TotalCount != 3 || outInfo.Summary.ErrorCount != 1 || outInfo.Summary.WarningCount != 1 || outInfo.Summary.InfoCount != 1 || outInfo.Summary.FilteredCount != 3 || outInfo.Summary.RulesEvaluated != 14 {
 		t.Fatalf("unexpected info summary: %+v", outInfo.Summary)
 	}
 	if len(outInfo.Violations) != 3 || outInfo.Violations[0].RuleID != "BPMN-001" || outInfo.Violations[0].DiagramElementID != "shape-pool-1" || outInfo.Violations[0].ModelElementID != "model-pool-1" {
@@ -270,7 +272,7 @@ func TestValidateDiagramToolRegistrationAndRoundTrip(t *testing.T) {
 	if err := json.Unmarshal([]byte(extractText(t, resWarn)), &outWarn); err != nil {
 		t.Fatalf("unmarshal warning result: %v", err)
 	}
-	if len(outWarn.Violations) != 2 || outWarn.Summary.FilteredCount != 1 {
+	if len(outWarn.Violations) != 2 || outWarn.Summary.FilteredCount != 2 {
 		t.Fatalf("unexpected warning result: %+v", outWarn)
 	}
 
@@ -285,11 +287,11 @@ func TestValidateDiagramToolRegistrationAndRoundTrip(t *testing.T) {
 	if err := json.Unmarshal([]byte(extractText(t, resErr)), &outErr); err != nil {
 		t.Fatalf("unmarshal error result: %v", err)
 	}
-	if len(outErr.Violations) != 1 || outErr.Violations[0].Severity != "error" || outErr.Summary.FilteredCount != 2 {
+	if len(outErr.Violations) != 1 || outErr.Violations[0].Severity != "error" || outErr.Summary.FilteredCount != 1 {
 		t.Fatalf("unexpected error result: %+v", outErr)
 	}
 
-	// 5. Clean diagram returns valid=true and empty violations array.
+	// 5. Clean diagram returns valid=true, empty violations array, and explicit "filteredCount":0.
 	resClean, err := roSession.CallTool(ctx, &mcp.CallToolParams{
 		Name:      "vp_validate_diagram",
 		Arguments: map[string]any{"diagram_id": "diag-clean"},
@@ -297,11 +299,15 @@ func TestValidateDiagramToolRegistrationAndRoundTrip(t *testing.T) {
 	if err != nil || resClean.IsError {
 		t.Fatalf("vp_validate_diagram(clean) failed: err=%v res=%+v", err, resClean)
 	}
+	cleanRaw := extractText(t, resClean)
+	if !strings.Contains(cleanRaw, `"filteredCount":0`) && !strings.Contains(cleanRaw, `"filteredCount": 0`) {
+		t.Fatalf("expected clean result JSON to serialize explicit filteredCount=0, got: %s", cleanRaw)
+	}
 	var outClean vpclient.DiagramValidationResult
-	if err := json.Unmarshal([]byte(extractText(t, resClean)), &outClean); err != nil {
+	if err := json.Unmarshal([]byte(cleanRaw), &outClean); err != nil {
 		t.Fatalf("unmarshal clean result: %v", err)
 	}
-	if !outClean.Valid || outClean.Violations == nil || len(outClean.Violations) != 0 {
+	if !outClean.Valid || outClean.Violations == nil || len(outClean.Violations) != 0 || outClean.Summary.FilteredCount != 0 {
 		t.Fatalf("unexpected clean result: %+v", outClean)
 	}
 

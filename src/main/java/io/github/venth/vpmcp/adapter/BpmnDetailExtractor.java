@@ -374,9 +374,7 @@ public final class BpmnDetailExtractor {
   }
 
   private static boolean isBoundaryHost(IModelElement candidate) {
-    return candidate instanceof IBPTask
-        || candidate instanceof IBPSubProcess
-        || candidate instanceof IBPCallActivity;
+    return candidate instanceof IBPTask || candidate instanceof IBPCallActivity;
   }
 
   private static String resolveTaskType(IModelElement taskType) {

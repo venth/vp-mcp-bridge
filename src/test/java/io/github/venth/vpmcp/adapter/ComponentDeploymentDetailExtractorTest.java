@@ -11,8 +11,10 @@ import com.vp.plugin.model.IConnector;
 import com.vp.plugin.model.IDependency;
 import com.vp.plugin.model.IDeploymentSpecification;
 import com.vp.plugin.model.IInterface;
+import com.vp.plugin.model.IModel;
 import com.vp.plugin.model.IModelElement;
 import com.vp.plugin.model.INode;
+import com.vp.plugin.model.IPackage;
 import com.vp.plugin.model.IPort;
 import com.vp.plugin.model.IRealization;
 import com.vp.plugin.model.IUsage;
@@ -195,6 +197,21 @@ class ComponentDeploymentDetailExtractorTest {
     assertThat(summary).isPresent();
     assertThat(summary.get().getParentId()).contains("cmp-shape-owner");
     assertThat(summary.get().getTypeName()).contains("REST");
+  }
+
+  @Test
+  void ignoresNonClassifierModelParentForPortNodeSummary() {
+    IPackage pkg = stub(IPackage.class, Map.of("getId", "pkg-1", "getName", "Components"));
+    IPort pkgPort =
+        stub(IPort.class, Map.of("getId", "p-pkg", "getParent", pkg, "isService", true));
+    assertThat(componentExtractor.extractNodeSummary(pkgPort, null).orElseThrow().getParentId())
+        .isEmpty();
+
+    IModel model = stub(IModel.class, Map.of("getId", "mdl-1", "getName", "RootModel"));
+    IPort modelPort =
+        stub(IPort.class, Map.of("getId", "p-mdl", "getParent", model, "isService", true));
+    assertThat(componentExtractor.extractNodeSummary(modelPort, null).orElseThrow().getParentId())
+        .isEmpty();
   }
 
   @SuppressWarnings("unchecked")
