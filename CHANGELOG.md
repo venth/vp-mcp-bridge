@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-26
+
+### Added
+- **Turnkey Installation, CLI Diagnostics & Homebrew Distribution (Package 6)**:
+  - Install with one command via Homebrew (`brew install venth/tap/vp-mcp-bridge`), install/upgrade the Visual Paradigm plugin atomically with `vp-mcp-bridge install-plugin` (including `--dry-run`, `--vp-dir`, `--plugins-dir`, `--plugin-archive`, and Visual Paradigm 18.1+ verification), and self-diagnose setups with `vp-mcp-bridge doctor` (checks CLI version, VP 18.1+ installation, on-disk plugin files, loopback bridge health, stale running plugin mismatch warnings, and prints a ready-to-paste MCP client JSON config snippet).
+  - Added `vp-mcp-bridge version` (`--version` / `-v`), release packaging script (`scripts/package-release.sh`) producing SHA-256 checksummed plugin and cross-compiled macOS/Linux CLI archives (`darwin/arm64`, `darwin/amd64`, `linux/amd64`, `linux/arm64`), and Homebrew Tap formula template (`packaging/homebrew/vp-mcp-bridge.rb.tmpl`).
+  - Added optional `pluginVersion` (sourced from Maven-filtered metadata) and `vpVersion` fields to `GET /health` so `doctor` and clients can detect stale running plugin versions after upgrades.
+  - Updated `scripts/deploy-plugin.sh` to replace `plugin.xml` and `vp-mcp-bridge.jar` atomically (`tmp` + `mv`).
+- **One-Click Diagram Validation Inside Visual Paradigm (Package 5)**:
+  - Added **Tools -> Lint Active Diagram** menu/toolbar action and diagram context-menu **Lint Diagram** action backed by the shared deterministic linter engine on the Swing EDT.
+  - Non-blocking results panel displaying violations, rule rationales, and click-to-highlight navigation directly to offending diagram elements.
+- **Deterministic UML & BPMN 2.0 Linter in MCP (Package 4)**:
+  - `vp_validate_diagram` (Read-Only) — runs deterministic structural and notation rules across UML and BPMN 2.0 diagrams, returning severity, rule ID, affected IDs, rationale, and remediation suggestions (also wired into the `vp_review_diagram` MCP prompt).
+- **Requirements & Test Cases (Package 3)**:
+  - Full read/write support for `Requirement`, `RequirementDerive`, and `TestCase` (`requirement` and recursive `test_case` steps) integrated with `vp_get_traceability`, `vp_create_traceability_link`, `vp_delete_traceability_link`, and `vp_batch_mutate`.
+- **Rich Structural & Behavioral UML (Packages 1–2)**:
+  - Full read/write modeling and batch mutation support for `ActivityDiagram` (actions, control/object nodes, swimlane partitions, control/object flows), `StateMachineDiagram` (states with `entry`/`do_activity`/`exit`, composite nesting, pseudo-states, transitions with `trigger`/`guard`/`effect`), `ComponentDiagram` (components, ports, provided/required interfaces), and `DeploymentDiagram` (nodes, artifacts, deployment specs, manifestations).
+
+### Changed
+- **Binary Rename (`vp-mcp` -> `vp-mcp-bridge`)**: Renamed the Go CLI/MCP server package and binary from `cmd/vp-mcp` (`vp-mcp`) to `cmd/vp-mcp-bridge` (`vp-mcp-bridge`) while preserving 100% backward-compatible default stdio MCP server invocation (`vp-mcp-bridge [--read-only]`). Homebrew installations also provide a `vp-mcp` compatibility symlink pointing to `vp-mcp-bridge`.
+
 ## [0.3.0] - 2026-12-24
 
 ### Added

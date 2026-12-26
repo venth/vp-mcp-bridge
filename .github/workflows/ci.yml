@@ -47,10 +47,10 @@ jobs:
       - name: Run unit tests with race detector
         run: go test -race -count=1 ./...
 
-      - name: Build vp-mcp binary
+      - name: Build vp-mcp-bridge binary
         run: |
-          go build ./cmd/vp-mcp
-          rm -f vp-mcp
+          go build ./cmd/vp-mcp-bridge
+          rm -f vp-mcp-bridge
 
       - name: Check E2E test compilation (without Visual Paradigm)
         run: |
