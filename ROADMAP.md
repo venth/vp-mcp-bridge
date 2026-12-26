@@ -103,7 +103,7 @@ This document outlines the planned evolution of `vp-mcp-bridge` after the initia
 
 ---
 
-## v0.4.0 — Complete UML, Built-In Linter & Turnkey Distribution (In Progress)
+## v0.4.0 — Complete UML, Built-In Linter & Turnkey Distribution (Completed)
 
 **Milestone Goal:** Complete core behavioral and structural Rich UML coverage, add Requirements & Test Cases for end-to-end traceability, ship a deterministic notation linter with architectural explanations across both MCP and the Visual Paradigm UI, and deliver zero-friction installation via Homebrew and a built-in CLI installer.
 
