@@ -41,25 +41,79 @@ func TestMCPSurfaceResourcesAndPromptsE2E(t *testing.T) {
 			}
 		}
 
-		// 1. ListResources (4 static resources) & ListResourceTemplates (2 templates).
+		// 1. ListResources (8 static resources: 4 live JSON + 4 embedded markdown guides) & ListResourceTemplates (2 templates).
 		resList, err := session.ListResources(ctx, nil)
 		if err != nil {
 			t.Fatalf("ListResources failed: %v", err)
 		}
-		wantStatic := map[string]bool{
-			"vp://project":        false,
-			"vp://diagrams":       false,
-			"vp://active-diagram": false,
-			"vp://packages":       false,
+		wantStatic := map[string]string{
+			"vp://project":                 "application/json",
+			"vp://diagrams":                "application/json",
+			"vp://active-diagram":          "application/json",
+			"vp://packages":                "application/json",
+			"vp://guides/bpmn":             "text/markdown",
+			"vp://guides/uml":              "text/markdown",
+			"vp://guides/requirements":     "text/markdown",
+			"vp://guides/batch-and-layout": "text/markdown",
 		}
+		seenStatic := make(map[string]bool, len(wantStatic))
 		for _, r := range resList.Resources {
-			if _, ok := wantStatic[r.URI]; ok {
-				wantStatic[r.URI] = true
+			wantMIME, ok := wantStatic[r.URI]
+			if !ok {
+				continue
+			}
+			seenStatic[r.URI] = true
+			if r.MIMEType != wantMIME {
+				t.Fatalf("static resource %q MIMEType=%q, want %q", r.URI, r.MIMEType, wantMIME)
 			}
 		}
-		for uri, seen := range wantStatic {
-			if !seen {
+		for uri := range wantStatic {
+			if !seenStatic[uri] {
 				t.Fatalf("missing static resource %q", uri)
+			}
+		}
+
+		// Read all 4 static vp://guides/* markdown resources and verify anchors.
+		guideChecks := []struct {
+			uri     string
+			anchors []string
+		}{
+			{
+				uri:     "vp://guides/bpmn",
+				anchors: []string{"BPTask", "BPSubProcess", "event_trigger", "attached_to_id", "parent_diagram_element_id", "collapsed", "black_box", "SequenceFlow", "MessageFlow"},
+			},
+			{
+				uri:     "vp://guides/uml",
+				anchors: []string{"Attribute", "Operation", "InteractionLifeLine", "CombinedFragment", "ActivityPartition", "State", "Transition", "Port", "DeploymentSpecification", "Manifestation"},
+			},
+			{
+				uri:     "vp://guides/requirements",
+				anchors: []string{"Requirement", "TestCase", "test_case.steps", "RequirementDerive", "RQRefine", "RQTrace", "Satisfy", "Verify", "SysMLCopy", "link_kinds"},
+			},
+			{
+				uri:     "vp://guides/batch-and-layout",
+				anchors: []string{"vp_batch_mutate", "$ref:", "dry_run", "parent_diagram_element_id", "vp_layout_diagram"},
+			},
+		}
+		for _, g := range guideChecks {
+			res, err := session.ReadResource(ctx, &mcp.ReadResourceParams{URI: g.uri})
+			if err != nil {
+				t.Fatalf("ReadResource(%q) failed: %v", g.uri, err)
+			}
+			if len(res.Contents) != 1 {
+				t.Fatalf("ReadResource(%q) returned %d contents, want 1", g.uri, len(res.Contents))
+			}
+			c := res.Contents[0]
+			if c.MIMEType != "text/markdown" {
+				t.Fatalf("ReadResource(%q) MIMEType=%q, want text/markdown", g.uri, c.MIMEType)
+			}
+			if strings.TrimSpace(c.Text) == "" {
+				t.Fatalf("ReadResource(%q) returned empty markdown", g.uri)
+			}
+			for _, anchor := range g.anchors {
+				if !strings.Contains(c.Text, anchor) {
+					t.Fatalf("ReadResource(%q) missing expected anchor %q", g.uri, anchor)
+				}
 			}
 		}
 
