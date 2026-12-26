@@ -173,8 +173,10 @@ public final class ElementWriteDelegate {
           return VpWriteSupport.inTransaction(
               project,
               () -> {
+                boolean captionAffected = false;
                 if (request.getName() != null) {
                   element.setName(request.getName());
+                  captionAffected = true;
                 }
                 if (request.getDocumentation() != null) {
                   element.setDocumentation(request.getDocumentation());
@@ -183,11 +185,13 @@ public final class ElementWriteDelegate {
                 for (String stereotype : request.getAddStereotypes()) {
                   if (!element.hasStereotype(stereotype)) {
                     element.addStereotype(stereotype);
+                    captionAffected = true;
                   }
                 }
                 for (String stereotype : request.getRemoveStereotypes()) {
                   if (element.hasStereotype(stereotype)) {
                     element.removeStereotype(stereotype);
+                    captionAffected = true;
                   }
                 }
                 if (!request.getSetTaggedValues().isEmpty()) {
@@ -234,6 +238,7 @@ public final class ElementWriteDelegate {
                       (IInteractionLifeLine) element,
                       request.getBaseClassifierId(),
                       resolvedBaseClassifier);
+                  captionAffected = true;
                 }
                 if (request.getBpmn() != null) {
                   BpmnWriteApplier.applyBpmnSpec(
@@ -262,6 +267,9 @@ public final class ElementWriteDelegate {
                 if (request.getTestCase() != null) {
                   RequirementWriteDelegate.applyTestCaseSpec(
                       (ITestCase) element, request.getTestCase(), factory);
+                }
+                if (captionAffected) {
+                  CaptionResetHelper.resetCaptionsForModelElement(element);
                 }
                 return dtoAssembler.buildElementDetails(project, element, true);
               });

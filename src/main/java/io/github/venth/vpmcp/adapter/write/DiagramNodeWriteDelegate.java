@@ -28,6 +28,7 @@ public final class DiagramNodeWriteDelegate {
   private static final int AUTO_PLACE_PADDING = 40;
   private static final int DEFAULT_NODE_WIDTH = 140;
   private static final int DEFAULT_NODE_HEIGHT = 60;
+  private static final int DEFAULT_REQUIREMENT_MIN_HEIGHT = 240;
 
   private final EdtExecutor edtExecutor;
   private final Supplier<IProject> projectSupplier;
@@ -155,10 +156,14 @@ public final class DiagramNodeWriteDelegate {
                     request.getWidth() != null
                         ? request.getWidth()
                         : (shape.getWidth() > 0 ? shape.getWidth() : DEFAULT_NODE_WIDTH);
-                int finalH =
-                    request.getHeight() != null
-                        ? request.getHeight()
-                        : (shape.getHeight() > 0 ? shape.getHeight() : DEFAULT_NODE_HEIGHT);
+                int finalH;
+                if (request.getHeight() != null) {
+                  finalH = request.getHeight();
+                } else if (modelElement instanceof IRequirement) {
+                  finalH = Math.max(shape.getHeight(), DEFAULT_REQUIREMENT_MIN_HEIGHT);
+                } else {
+                  finalH = shape.getHeight() > 0 ? shape.getHeight() : DEFAULT_NODE_HEIGHT;
+                }
 
                 if (resolvedParentShape != null) {
                   resolvedParentShape.addChild((IShapeUIModel) shape);
@@ -177,6 +182,7 @@ public final class DiagramNodeWriteDelegate {
                               ? IBPPoolUIModel.BLACK_BOX_YES
                               : IBPPoolUIModel.BLACK_BOX_NO);
                 }
+                CaptionResetHelper.resetCaption(shape);
 
                 String expectedParentId =
                     resolvedParentShape != null
@@ -314,6 +320,7 @@ public final class DiagramNodeWriteDelegate {
                               ? IBPPoolUIModel.BLACK_BOX_YES
                               : IBPPoolUIModel.BLACK_BOX_NO);
                 }
+                CaptionResetHelper.resetCaption(shape);
 
                 String expectedParentId = null;
                 if (request.isParentChangeRequested()) {

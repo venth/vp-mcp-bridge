@@ -133,6 +133,7 @@ func TestWriteToolsNudgeBatchMutateAndGuides(t *testing.T) {
 	}
 
 	want := map[string]bool{
+		"vp_create_diagram":      false,
 		"vp_create_element":      false,
 		"vp_add_node_to_diagram": false,
 		"vp_create_relationship": false,
@@ -142,8 +143,12 @@ func TestWriteToolsNudgeBatchMutateAndGuides(t *testing.T) {
 			continue
 		}
 		want[tool.Name] = true
-		if !strings.Contains(tool.Description, "vp_batch_mutate") {
-			t.Errorf("tool %q description must nudge vp_batch_mutate, got: %s", tool.Name, tool.Description)
+		firstSentence := tool.Description
+		if idx := strings.Index(firstSentence, ". "); idx >= 0 {
+			firstSentence = firstSentence[:idx+1]
+		}
+		if !strings.Contains(firstSentence, "vp_batch_mutate") {
+			t.Errorf("tool %q first sentence must nudge vp_batch_mutate, got: %s", tool.Name, firstSentence)
 		}
 		if !strings.Contains(tool.Description, "vp://guides/") {
 			t.Errorf("tool %q description must reference a vp://guides/ resource, got: %s", tool.Name, tool.Description)
@@ -152,6 +157,95 @@ func TestWriteToolsNudgeBatchMutateAndGuides(t *testing.T) {
 	for name, seen := range want {
 		if !seen {
 			t.Errorf("missing expected tool %q", name)
+		}
+	}
+}
+
+func TestActivationDiagramOnlyNoteInToolsAndServerInstructions(t *testing.T) {
+	ts := httptest.NewServer(http.NotFoundHandler())
+	defer ts.Close()
+
+	client, err := vpclient.NewClient(ts.URL, ts.Client())
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+
+	session, cleanup := connectInMemory(t, client)
+	defer cleanup()
+
+	initRes := session.InitializeResult()
+	if initRes == nil {
+		t.Fatal("InitializeResult() returned nil")
+	}
+	for _, wantSubstr := range []string{"Activation", "InteractionDiagram", "vp_get_element", "404"} {
+		if !strings.Contains(initRes.Instructions, wantSubstr) {
+			t.Errorf("server Instructions missing %q, got: %s", wantSubstr, initRes.Instructions)
+		}
+	}
+
+	list, err := session.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatalf("ListTools: %v", err)
+	}
+
+	checked := map[string]bool{
+		"vp_get_diagram": false,
+		"vp_get_element": false,
+	}
+	for _, tool := range list.Tools {
+		if _, ok := checked[tool.Name]; !ok {
+			continue
+		}
+		checked[tool.Name] = true
+		for _, wantSubstr := range []string{"Activation", "InteractionDiagram", "404"} {
+			if !strings.Contains(tool.Description, wantSubstr) {
+				t.Errorf("tool %q description missing %q, got: %s", tool.Name, wantSubstr, tool.Description)
+			}
+		}
+	}
+	for name, seen := range checked {
+		if !seen {
+			t.Errorf("missing expected tool %q", name)
+		}
+	}
+}
+
+func TestServerInstructionsReadOnlyVsReadWrite(t *testing.T) {
+	ts := httptest.NewServer(http.NotFoundHandler())
+	defer ts.Close()
+
+	client, err := vpclient.NewClient(ts.URL, ts.Client())
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+
+	rwSession, rwCleanup := connectInMemoryWithOptions(t, client, mcpserver.Options{ReadOnly: false})
+	defer rwCleanup()
+
+	rwInit := rwSession.InitializeResult()
+	if rwInit == nil {
+		t.Fatal("read-write InitializeResult() returned nil")
+	}
+	if !strings.Contains(rwInit.Instructions, "vp_batch_mutate") {
+		t.Errorf("read-write server Instructions should mention vp_batch_mutate, got: %s", rwInit.Instructions)
+	}
+	if !strings.Contains(rwInit.Instructions, "vp://guides/*") {
+		t.Errorf("read-write server Instructions should mention vp://guides/*, got: %s", rwInit.Instructions)
+	}
+
+	roSession, roCleanup := connectInMemoryWithOptions(t, client, mcpserver.Options{ReadOnly: true})
+	defer roCleanup()
+
+	roInit := roSession.InitializeResult()
+	if roInit == nil {
+		t.Fatal("read-only InitializeResult() returned nil")
+	}
+	if strings.Contains(roInit.Instructions, "vp_batch_mutate") {
+		t.Errorf("read-only server Instructions must omit vp_batch_mutate, got: %s", roInit.Instructions)
+	}
+	for _, wantSubstr := range []string{"vp://guides/*", "Activation", "InteractionDiagram"} {
+		if !strings.Contains(roInit.Instructions, wantSubstr) {
+			t.Errorf("read-only server Instructions missing %q, got: %s", wantSubstr, roInit.Instructions)
 		}
 	}
 }

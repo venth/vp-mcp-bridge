@@ -379,6 +379,12 @@ type BatchMutateInput struct {
 	Operations []BatchOperationInput `json:"operations" jsonschema:"Ordered list of 1-100 constructive operations."`
 }
 
+const (
+	serverWriteInstructions = "Prefer vp_batch_mutate when creating or updating more than 2 elements/links. "
+	serverBaseInstructions  = "Read vp://guides/* resources (bpmn, uml, requirements, batch-and-layout) for detailed notation rules and examples. " +
+		"On InteractionDiagram, Activation nodes are diagram-level shapes only (not repository model elements); calling vp_get_element on an Activation returns 404."
+)
+
 // New constructs an MCP server wired to the given Visual Paradigm HTTP bridge client.
 func New(client *vpclient.Client, version string, opts ...Options) *mcp.Server {
 	if client == nil {
@@ -393,10 +399,17 @@ func New(client *vpclient.Client, version string, opts ...Options) *mcp.Server {
 		opt = opts[0]
 	}
 
+	instructions := serverBaseInstructions
+	if !opt.ReadOnly {
+		instructions = serverWriteInstructions + serverBaseInstructions
+	}
+
 	server := mcp.NewServer(&mcp.Implementation{
 		Name:    "vp-mcp-bridge",
 		Version: version,
-	}, nil)
+	}, &mcp.ServerOptions{
+		Instructions: instructions,
+	})
 
 	readOnly := &mcp.ToolAnnotations{
 		ReadOnlyHint: true,
@@ -519,7 +532,7 @@ func New(client *vpclient.Client, version string, opts ...Options) *mcp.Server {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vp_get_diagram",
-		Description: "Read the semantic graph (nodes, containers via parentId, edges) of a diagram by ID. InteractionDiagram edges are sorted chronologically top-to-bottom; nodes/edges include context-scoped notation metadata (BPMN, Activity, StateMachine, Component, Deployment, Requirement/TestCase). Keep include_bounds and include_docs false (default) to save context.",
+		Description: "Read the semantic graph (nodes, containers via parentId, edges) of a diagram by ID. InteractionDiagram edges are sorted chronologically top-to-bottom; Activation nodes are diagram-level shapes only (not repository model elements, so vp_get_element returns 404). Nodes/edges include context-scoped notation metadata (BPMN, Activity, StateMachine, Component, Deployment, Requirement/TestCase). Keep include_bounds and include_docs false (default) to save context.",
 		Annotations: readOnly,
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in GetDiagramInput) (*mcp.CallToolResult, *vpclient.DiagramGraph, error) {
 		graph, err := client.GetDiagram(ctx, in.DiagramID, vpclient.GetDiagramOptions{
@@ -534,7 +547,7 @@ func New(client *vpclient.Client, version string, opts ...Options) *mcp.Server {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vp_get_element",
-		Description: "Read full details of a model element by ID, including semantic UML/BPMN/Requirement/TestCase metadata, optional 1-hop traceability summary, and (by default) children, relationships, where-used diagrams, sub-diagrams, tagged values, and use case scenarios. Use for impact analysis and drill-down into sub-diagrams.",
+		Description: "Read full details of a model element by ID, including semantic UML/BPMN/Requirement/TestCase metadata, optional 1-hop traceability summary, and (by default) children, relationships, where-used diagrams, sub-diagrams, tagged values, and use case scenarios. Use for impact analysis and drill-down into sub-diagrams. Note: InteractionDiagram Activation nodes are diagram-level shapes only (not repository model elements) and return 404 here.",
 		Annotations: readOnly,
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in GetElementInput) (*mcp.CallToolResult, any, error) {
 		opts := vpclient.GetElementOptions{
@@ -720,7 +733,7 @@ func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vp_create_element",
-		Description: "Create a model element (UML, Activity, State Machine, Component/Port, Deployment Node/Artifact/DeploymentSpecification, Requirement, TestCase, or BPMN 2.0). Prefer vp_batch_mutate for 3+ elements/links. Key VP 18.1 rules: model devices/execution environments as Node with stereotypes [\"device\"] or [\"executionEnvironment\"]; connect TestCase -> Requirement via Verify. Guides: vp://guides/uml, vp://guides/bpmn, vp://guides/requirements, vp://guides/batch-and-layout.",
+		Description: "Prefer vp_batch_mutate when creating or updating more than 2 elements/links. Create a model element (UML, Activity, State Machine, Component/Port, Deployment Node/Artifact/DeploymentSpecification, Requirement, TestCase, or BPMN 2.0). Key VP 18.1 rules: model devices/execution environments as Node with stereotypes [\"device\"] or [\"executionEnvironment\"]; connect TestCase -> Requirement via Verify. Guides: vp://guides/uml, vp://guides/bpmn, vp://guides/requirements, vp://guides/batch-and-layout.",
 		Annotations: &mcp.ToolAnnotations{
 			ReadOnlyHint:    false,
 			DestructiveHint: boolPtr(false),
@@ -756,7 +769,7 @@ func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vp_add_node_to_diagram",
-		Description: "Place an existing model element as a shape on a diagram with optional bounds, container/host attachment (parent_diagram_element_id), and BPMN view states (collapsed, black_box). Prefer vp_batch_mutate for 3+ elements/links. Guide: vp://guides/batch-and-layout.",
+		Description: "Prefer vp_batch_mutate when creating or updating more than 2 elements/links. Place an existing model element as a shape on a diagram with optional bounds, container/host attachment (parent_diagram_element_id), and BPMN view states (collapsed, black_box). Guide: vp://guides/batch-and-layout.",
 		Annotations: &mcp.ToolAnnotations{
 			ReadOnlyHint:    false,
 			DestructiveHint: boolPtr(false),
@@ -781,7 +794,7 @@ func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vp_create_relationship",
-		Description: "Create a model relationship and optional diagram connector. Prefer vp_batch_mutate for 3+ elements/links. Key VP 18.1 rules: Association covers Node communication paths; Deployment is Node -> Artifact; Manifestation adds \"manifest\"; Requirements directions: RequirementDerive (Requirement -> Requirement), RQRefine (UseCase -> Requirement), RQTrace (Class -> Requirement; reversed returns 409), Satisfy (Component -> Requirement), Verify (TestCase -> Requirement), SysMLCopy. Guides: vp://guides/uml, vp://guides/bpmn, vp://guides/requirements, vp://guides/batch-and-layout.",
+		Description: "Prefer vp_batch_mutate when creating or updating more than 2 elements/links. Create a model relationship and optional diagram connector. Key VP 18.1 rules: Association covers Node communication paths; Deployment is Node -> Artifact; Manifestation adds \"manifest\"; Requirements directions: RequirementDerive (Requirement -> Requirement), RQRefine (UseCase -> Requirement), RQTrace (Class -> Requirement; reversed returns 409), Satisfy (Component -> Requirement), Verify (TestCase -> Requirement), SysMLCopy. Guides: vp://guides/uml, vp://guides/bpmn, vp://guides/requirements, vp://guides/batch-and-layout.",
 		Annotations: &mcp.ToolAnnotations{
 			ReadOnlyHint:    false,
 			DestructiveHint: boolPtr(false),
@@ -872,7 +885,7 @@ func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vp_create_diagram",
-		Description: "Create a new empty diagram of a specified type in the active Visual Paradigm project. Use this before populating a new view with vp_add_node_to_diagram and vp_create_relationship, or before attaching it as a drill-down view via vp_link_subdiagram.",
+		Description: "Prefer vp_batch_mutate when creating or updating more than 2 elements/links. Create a new empty diagram of a specified type in the active Visual Paradigm project. Use before populating a view or attaching via vp_link_subdiagram. Guide: vp://guides/batch-and-layout.",
 		Annotations: &mcp.ToolAnnotations{
 			ReadOnlyHint:    false,
 			DestructiveHint: boolPtr(false),

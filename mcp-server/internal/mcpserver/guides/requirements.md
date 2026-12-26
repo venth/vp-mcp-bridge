@@ -7,6 +7,7 @@ For multi-element requirement hierarchies or traceability matrices, prefer `vp_b
 ### `Requirement`
 
 - **Containment:** Nest child requirements via `parent_id` referencing a `Requirement`, `Package`, or `Model` (not as a relationship). `UseCase` is rejected as `parent_id` — use `RQRefine` instead.
+- **Default Diagram Height:** When placing a `Requirement` via `vp_add_node_to_diagram` (or `add_node_to_diagram` in `vp_batch_mutate`) without an explicit `height`, the bridge enforces a minimum height of `240px` so standard fields (`Text`, `ID`, `source`, `kind`, `verify_method`, `risk`) do not clip vertically. If passing explicit bounds, use `height >= 240`.
 - **`requirement` sub-object** (pass `""` on update to clear any field):
   - `requirement_id`: identifier (e.g. `REQ-001`)
   - `text`: specification text

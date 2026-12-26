@@ -71,6 +71,11 @@ Before opening a pull request, run all applicable checks locally:
    ./scripts/deploy-plugin.sh
    ./scripts/run-e2e.sh --headless
    ```
+6. **Opt-in live regression suite (before releases, against a running Visual Paradigm 18.1 instance with the deployed plugin):**
+   ```bash
+   cd mcp-server && go test -tags=live -v -count=1 ./e2e -run TestRegression_
+   ```
+   *(Temporary test diagrams use the `[MCP-REG]` prefix and created model elements are removed via `t.Cleanup`; avoid saving the temporary empty diagrams if running against a working `.vpp` project.)*
 
 ## Licensing & IP Hygiene
 
