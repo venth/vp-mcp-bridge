@@ -171,16 +171,73 @@ This document outlines the planned evolution of `vp-mcp-bridge` after the initia
 
 ---
 
+## v0.4.2 — Visual Correctness, UI Ergonomics, Enterprise Spikes & Architectural Readiness (In Progress)
+
+**Milestone Goal:** Lock in diagram rendering correctness with an automated live regression suite, finish the macOS-friendly undockable linter panel, maximize the active VP 18.1 Enterprise window with targeted API spikes before `v0.5.0`, and run an evidence-based seam review so the next major release builds on clean foundations.
+
+### Package 1: Live AI Ergonomics Gate, Caption/Bounds Fixes & Opt-In Live Regression Suite *(Completed)*
+- **Goal & Outcome:** Validate `v0.4.1` schema slimming on live VP 18.1, fix real rendering defects discovered during live testing (`0x0` `ICaptionUIModel` on API-created BPMN shapes/connectors and vertical clipping on `Requirement` shapes), strengthen lazy-loading MCP ergonomics, and establish a permanent `//go:build live` regression suite (`1 quirk -> 1 test`).
+- **Scope & Deliverables:**
+  - [x] Run live AI ergonomics gate on `v0.4.1` (BPMN 2.0 authoring, read-only `InteractionDiagram` audit verifying `Activation.parentId` / zero false `UML-SEQ-001`, and Requirements diagram creation).
+  - [x] Add `CaptionResetHelper` in `adapter.write` (preserving `IBPPoolUIModel` / `IBPLaneUIModel` vertical headers) wired across node creation, diagram element updates, connector creation, label-affecting element updates (`name`, stereotypes, `baseClassifierId`), and post-layout.
+  - [x] Enforce `Requirement` minimum default height (`240px` when omitted) to prevent vertical clipping under macOS font metrics, and document both quirks in `docs/vp-18-quirks.md`.
+  - [x] Strengthen MCP ergonomics: first-sentence `vp_batch_mutate` nudges on single-write tools, `Activation` diagram-only (`404`) guidance across tools and `ServerOptions.Instructions` (omitting batch guidance in `--read-only` mode), guarded by `schema_budget_test.go`.
+  - [x] Seed `mcp-server/e2e/regression_live_test.go` (`//go:build live`, excluded from default CI) covering BPMN SVG captions, Requirement vertical bounds, and Sequence activations, verified Red on `v0.4.1` and Green on patched VP 18.1.
+
+### Package 2: Undockable Linter Panel (`adapter.ui`) *(In Progress — paused on `feat/v0.4.2-undockable-linter-panel`)*
+- **Goal & Outcome:** Allow architects to toggle linter results between Visual Paradigm's Message Pane and a plugin-owned non-modal `JFrame` (`alwaysOnTop=false`), eliminating macOS JIDE floating-pane quirks (non-draggable, forced always-on-top, lingering empty Message window on close) while keeping `LintResultsView.java` under the 600-line architecture limit.
+- **Scope & Deliverables:**
+  - [ ] Extract window hosting and state transitions into `LintPanelHostController`, `SwingLintWindowHost` (`alwaysOnTop=false`, `DO_NOTHING_ON_CLOSE`, in-session bounds memory), and `VpMessagePaneHost` in `adapter.ui`, keeping `LintResultsView.java < 600` lines with zero ratchet additions.
+  - [ ] Ensure closing the undocked `JFrame` via system `X` captures bounds, closes cleanly without opening Message Pane, and resets to `DOCKED` for the next lint run; wire idempotent `dispose()` into plugin unload teardown.
+  - [ ] Cover state transitions and Swing window invariants with headless/non-headless unit tests, verify live on macOS VP 18.1, and document the JIDE quirk in `docs/vp-18-quirks.md`.
+
+### Package 3: Spike — VP Decision Tables (`IDTB*` / `IDM*`) & Enterprise API Reconnaissance *(Time-Sensitive)*
+- **Goal & Outcome:** Verify Visual Paradigm 18.1 Enterprise Open API capabilities while an Enterprise license is active, leaving clear architectural decisions on `main` with zero half-baked production code.
+- **Scope & Deliverables:**
+  - [ ] Audit `.vp-api-index/` and run a disposable runtime spike on live VP 18.1 Enterprise for Decision Tables (`IDTB*` / `IDM*`) covering read, write, layout, and diagram export behavior.
+  - [ ] Read-only reconnaissance: check programmatic BPMN 2.0 XML / XMI export support in VP Open API (to evaluate independent OMG XSD validation for `v0.5.0` Golden Live Tests).
+  - [ ] Record an edition-gating matrix (Enterprise vs. Community Edition) for supported diagram types so future live tests degrade/skip predictably on CE.
+  - [ ] Deliverables on `main`: `docs/spikes/decision-tables.md` + new entries in `docs/vp-18-quirks.md`.
+
+### Package 4: Spike — Semantic Model Diffing & Canonical Snapshot Contract
+- **Goal & Outcome:** Design a geometry-noise-free canonical snapshot format and semantic diff engine that serves two goals simultaneously: user-facing model diffing in `v0.5.0` and a reusable `assertSemanticEqual` oracle for automated Golden Live Tests.
+- **Scope & Deliverables:**
+  - [ ] Evaluate snapshot sources (lightweight canonical JSON snapshot vs. two `.vpp` projects), stable element identity matching, geometry-noise suppression, and CLI / read-only MCP tool contracts.
+  - [ ] Define canonical semantic graph normalization rules so test suites can assert expected model state deterministically without brittle ID or pixel matching.
+  - [ ] Deliverables on `main`: `docs/spikes/model-diffing.md` + finalized `v0.5.0` implementation breakdown in `ROADMAP.md`.
+
+### Package 5: Seam-Level Architectural Review & `v0.4.2` Release Gate
+- **Goal & Outcome:** Capture objective architectural metrics before starting `v0.5.0` features, then ship `v0.4.2` cleanly.
+- **Scope & Deliverables:**
+  - [x] Commit `docs/seam-review-checklist.md` covering 5 architectural seams (package cohesion soft tolerance `~15–20` files, hexagonal/EDT/ratchet boundaries, `adapter.write` <-> `BatchSnapshotManager` rollback symmetry, Java HTTP <-> Go MCP contract drift, and `vp-18-quirks.md` automated guard coverage).
+  - [ ] Execute a fresh-session, read-only Seam-Level Architectural Review on HEAD and record concrete structural decisions for `v0.5.0`.
+  - [ ] Release gate: bump active versions to `0.4.2`, update `CHANGELOG.md`, `README.md`, and `ROADMAP.md`, pass Maven, Go, Bash, headless E2E, and `-tags=live` regression gates, and publish via `scripts/publish-release.sh`.
+
+---
+
+## v0.5.0 — Semantic Diffing, Golden Live Verification, Layout Linting & Decision Tables (Planned)
+
+**Milestone Goal:** Elevate end-to-end model correctness and AI autonomy with semantic model diffing, automated Golden Specification live tests, zero-PNG geometric layout linting, client-agnostic guide retrieval, and Decision Table support (scoped by `v0.4.2` spike findings).
+
+### Planned Packages *(finalized after `v0.4.2` Spikes & Seam Review)*
+1. **Semantic Model Diffing (CLI + Read-Only MCP):** Export canonical project snapshots and compute geometry-free structural diffs for design reviews and PR summaries per `docs/spikes/model-diffing.md`.
+2. **Golden Specification Live Verification Suite (`//go:build live`):**
+   - Fully automated live tests recreating canonical reference diagrams from official specifications (OMG *BPMN 2.0 by Example*, UML 2.5, SysML Requirements) verified against three oracles: canonical semantic equality (reusing the Model Diffing engine), SVG geometric invariants (no text clipping, sibling overlap checks, positive canvas coordinates), and optional OMG BPMN 2.0 XSD validation (if confirmed in the `v0.4.2` spike).
+   - Add a `sandbox.vpp` safety guard via `/health` (refusing to pollute real working `.vpp` projects unless explicitly overridden) and a `VP_LIVE_KEEP=1` toggle for human visual inspection.
+3. **Geometric Layout Lint Rules (`LAYOUT-*`):** Pure-domain bounds checks in the built-in linter (overlapping sibling shapes, shapes overflowing `Pool`/`Lane` containers, undersized `Requirement` boxes) giving AI agents millisecond layout feedback without multi-pass PNG export loops.
+4. **Client-Agnostic Guide Access (`vp_get_guide`):** Add a lightweight read-only `vp_get_guide(topic)` tool mirroring `vp://guides/*` so MCP clients that do not auto-surface MCP Resources (e.g., Antigravity) can reliably fetch notation guides on demand.
+5. **VP Decision Tables (`IDTB*` / `IDM*`):** Read/write modeling support strictly scoped to the API surface verified in `docs/spikes/decision-tables.md`.
+6. **Seam Hygiene & Rollback Symmetry:** Execute high-leverage structural items identified by the `v0.4.2` Seam-Level Architectural Review (targeted vertical package splits where evidence warrants, a concise ~10-line package map in `AGENTS.md`, and `adapter.write` <-> `BatchSnapshotManager` visual/caption rollback alignment).
+
+---
+
 ## Future / Backlog
 
-Prioritized roadmap based on verified Visual Paradigm 18.1 `openapi.jar` capabilities:
+Prioritized backlog based on verified Visual Paradigm 18.1 `openapi.jar` capabilities:
 
-1. **Model Diffing:** Read-only comparison between two project snapshots to summarize structural changes in pull requests or design reviews.
-2. **Physical ERD:** `IDBTable`, `IDBColumn`, `IDBForeignKey`, `IDBIndex`.
-3. **ArchiMate (3.x / 4):** Dedicated element and relationship interfaces (selecting target version per diagram).
-4. **VP Decision Tables (`IDTB*` / `IDM*`) & Business Rules (Spike-First):** Note that `openapi.jar` exposes Visual Paradigm's proprietary Decision Table Builder (`IDTB*`) and Decision Model (`IDM*`) rather than OMG-DMN, requiring a runtime spike before freezing a contract.
-5. **Windows Native Tooling:** PowerShell equivalents for helper scripts (`scripts/*.ps1`) and Windows Visual Paradigm installation auto-detection in the E2E harness.
-6. **Undockable Linter Panel:** Toggle between Visual Paradigm's Message Pane and a plugin-owned non-modal `JFrame` (`alwaysOnTop=false`) to avoid JIDE floating-pane quirks on macOS (non-draggable / always-on-top / lingering empty Message window on close).
+1. **Physical ERD:** `IDBTable`, `IDBColumn`, `IDBForeignKey`, `IDBIndex`.
+2. **ArchiMate (3.x / 4):** Dedicated element and relationship interfaces (selecting target version per diagram).
+3. **Windows Native Tooling:** PowerShell equivalents for helper scripts (`scripts/*.ps1`) and Windows Visual Paradigm installation auto-detection in the E2E harness.
 
 ---
 
@@ -190,4 +247,4 @@ All future milestones preserve the core invariants established in `v0.1.0`:
 * **API Ground Truth:** Every Visual Paradigm integration is verified against the local `openapi.jar` — no speculative API calls and no proprietary VP binaries committed to the repository.
 * **Clean Architecture:** Strict Hexagonal (Ports & Adapters) boundaries enforced by automated architecture tests, with all VP Open API calls isolated on the Swing EDT.
 * **Safety First:** Loopback-only transport, explicit `--read-only` mode, and confirmation safeguards for destructive model operations.
-* **Headless E2E Verification:** Every new modeling capability ships with unit tests and automated headless E2E coverage against public test fixtures.
+* **Headless E2E & Live Regression Verification:** Every new modeling capability ships with unit tests and automated headless E2E coverage against public test fixtures, complemented by opt-in `-tags=live` regression checks against Visual Paradigm 18.1.
