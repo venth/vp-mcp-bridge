@@ -1,29 +1,15 @@
 package io.github.venth.vpmcp.http;
 
 import com.google.gson.Gson;
-import io.github.venth.vpmcp.domain.DiagramGraph;
-import io.github.venth.vpmcp.domain.DiagramImageExportDto;
-import io.github.venth.vpmcp.domain.DiagramSummary;
-import io.github.venth.vpmcp.domain.ElementDetailsDto;
-import io.github.venth.vpmcp.domain.ElementSearchResultDto;
 import io.github.venth.vpmcp.domain.ErrorResponse;
-import io.github.venth.vpmcp.domain.ExportDiagramImageRequest;
-import io.github.venth.vpmcp.domain.HealthStatus;
-import io.github.venth.vpmcp.domain.IdValidator;
-import io.github.venth.vpmcp.domain.ModelTreeDto;
-import io.github.venth.vpmcp.domain.OrphanAuditResultDto;
-import io.github.venth.vpmcp.domain.PackageListDto;
-import io.github.venth.vpmcp.domain.ProjectInfoDto;
-import io.github.venth.vpmcp.domain.TraceabilityGraphDto;
-import io.github.venth.vpmcp.domain.linter.DiagramLinter;
-import io.github.venth.vpmcp.domain.linter.DiagramValidationResultDto;
-import io.github.venth.vpmcp.domain.linter.ValidationSeverity;
 import io.github.venth.vpmcp.ports.VpBatchExecutionException;
 import io.github.venth.vpmcp.ports.VpConflictException;
 import io.github.venth.vpmcp.ports.VpGateway;
 import io.github.venth.vpmcp.ports.VpGatewayTimeoutException;
 import io.github.venth.vpmcp.ports.VpNotFoundException;
 import io.github.venth.vpmcp.ports.VpPayloadTooLargeException;
+import io.github.venth.vpmcp.ports.VpSnapshotGateway;
+import io.github.venth.vpmcp.ports.VpSnapshotLimitExceededException;
 import io.github.venth.vpmcp.ports.VpValidationException;
 import io.github.venth.vpmcp.ports.VpWriteGateway;
 import java.io.BufferedInputStream;
@@ -47,7 +33,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
@@ -75,20 +60,8 @@ public final class LoopbackHttpServer implements AutoCloseable {
   private static final String SHUTDOWN_PATH = "/shutdown";
   private static final String SHUTDOWN_TOKEN_HEADER_LOWER =
       SHUTDOWN_TOKEN_HEADER.toLowerCase(Locale.ROOT);
-  private static final int DEFAULT_SEARCH_LIMIT = 50;
-  private static final int MAX_SEARCH_LIMIT = 200;
-  private static final int DEFAULT_PACKAGE_MAX_DEPTH = 5;
-  private static final int MAX_PACKAGE_MAX_DEPTH = 20;
-  private static final int DEFAULT_TREE_MAX_DEPTH = 3;
-  private static final int MAX_TREE_MAX_DEPTH = 10;
-  private static final int DEFAULT_TREE_MAX_NODES = 500;
-  private static final int MAX_TREE_MAX_NODES = 2000;
-  private static final int DEFAULT_TRACEABILITY_MAX_DEPTH = 1;
-  private static final int MAX_TRACEABILITY_MAX_DEPTH = 5;
-  private static final int DEFAULT_TRACEABILITY_MAX_NODES = 200;
-  private static final int MAX_TRACEABILITY_MAX_NODES = 1000;
 
-  private final VpGateway gateway;
+  private final ReadRequestHandler readHandler;
   private final WriteRequestHandler writeHandler;
   private final int configuredPort;
   private final String shutdownToken;
@@ -127,7 +100,22 @@ public final class LoopbackHttpServer implements AutoCloseable {
       int port,
       String shutdownToken,
       Runnable shutdownCallback) {
-    this.gateway = Objects.requireNonNull(gateway, "gateway must not be null");
+    this(gateway, writeGateway, null, port, shutdownToken, shutdownCallback);
+  }
+
+  public LoopbackHttpServer(
+      VpGateway gateway, VpWriteGateway writeGateway, VpSnapshotGateway snapshotGateway, int port) {
+    this(gateway, writeGateway, snapshotGateway, port, null, null);
+  }
+
+  public LoopbackHttpServer(
+      VpGateway gateway,
+      VpWriteGateway writeGateway,
+      VpSnapshotGateway snapshotGateway,
+      int port,
+      String shutdownToken,
+      Runnable shutdownCallback) {
+    this.readHandler = new ReadRequestHandler(gateway, snapshotGateway);
     this.writeHandler = writeGateway != null ? new WriteRequestHandler(writeGateway) : null;
     if (port < 0 || port > 65535) {
       throw new IllegalArgumentException("Port must be between 0 and 65535, got: " + port);
@@ -323,7 +311,6 @@ public final class LoopbackHttpServer implements AutoCloseable {
             Collections.emptyMap());
         return;
       }
-
       if (request.contentLength > MAX_BODY_BYTES) {
         writeErrorResponse(
             socket,
@@ -336,21 +323,10 @@ public final class LoopbackHttpServer implements AutoCloseable {
         return;
       }
 
-      if ("/health".equals(request.rawPath)) {
-        if (!requireGet(socket, in, out, request.method, "/health")) {
-          return;
-        }
-        HealthStatus health = gateway.getHealth();
-        writeJsonResponse(socket, in, out, 200, "OK", health, Collections.emptyMap());
-        return;
-      }
-
-      if ("/project".equals(request.rawPath)) {
-        if (!requireGet(socket, in, out, request.method, "/project")) {
-          return;
-        }
-        ProjectInfoDto projectInfo = gateway.getProjectInfo();
-        writeJsonResponse(socket, in, out, 200, "OK", projectInfo, Collections.emptyMap());
+      ReadRequestHandler.ReadResponse readRes =
+          readHandler.handleReadRoute(request.method, request.rawPath, request.rawQuery);
+      if (readRes != null) {
+        writeReadResponse(socket, in, out, readRes);
         return;
       }
 
@@ -358,9 +334,7 @@ public final class LoopbackHttpServer implements AutoCloseable {
         if (!requireMethod(socket, in, out, request.method, "POST", "/project/save")) {
           return;
         }
-        WriteRequestHandler.WriteResponse res = writeHandler.handleSaveProject();
-        writeJsonResponse(
-            socket, in, out, res.status, res.reasonPhrase, res.payload, Collections.emptyMap());
+        writeWriteResponse(socket, in, out, writeHandler.handleSaveProject());
         return;
       }
 
@@ -369,80 +343,18 @@ public final class LoopbackHttpServer implements AutoCloseable {
           return;
         }
         String body = readRequestBody(in, request);
-        WriteRequestHandler.WriteResponse res = writeHandler.handleBatchMutate(body);
-        writeJsonResponse(
-            socket, in, out, res.status, res.reasonPhrase, res.payload, Collections.emptyMap());
-        return;
-      }
-
-      if ("/packages".equals(request.rawPath)) {
-        if (!requireGet(socket, in, out, request.method, "/packages")) {
-          return;
-        }
-        Map<String, String> queryParams = parseQueryParams(request.rawQuery);
-        String rootElementId = queryParams.get("rootElementId");
-        int maxDepth =
-            parseIntParam(
-                queryParams, "maxDepth", DEFAULT_PACKAGE_MAX_DEPTH, 1, MAX_PACKAGE_MAX_DEPTH);
-        PackageListDto packages = gateway.listPackages(rootElementId, maxDepth);
-        writeJsonResponse(socket, in, out, 200, "OK", packages, Collections.emptyMap());
-        return;
-      }
-
-      if ("/model-tree".equals(request.rawPath)) {
-        if (!requireGet(socket, in, out, request.method, "/model-tree")) {
-          return;
-        }
-        Map<String, String> queryParams = parseQueryParams(request.rawQuery);
-        String rootElementId = queryParams.get("rootElementId");
-        int maxDepth =
-            parseIntParam(queryParams, "maxDepth", DEFAULT_TREE_MAX_DEPTH, 1, MAX_TREE_MAX_DEPTH);
-        List<String> types = parseCsvParam(queryParams, "types");
-        boolean offDiagramOnly = parseBooleanParam(queryParams, "offDiagramOnly", false);
-        int maxNodes =
-            parseIntParam(queryParams, "maxNodes", DEFAULT_TREE_MAX_NODES, 1, MAX_TREE_MAX_NODES);
-        ModelTreeDto tree =
-            gateway.getModelTree(rootElementId, maxDepth, types, offDiagramOnly, maxNodes);
-        writeJsonResponse(socket, in, out, 200, "OK", tree, Collections.emptyMap());
-        return;
-      }
-
-      if ("/orphans".equals(request.rawPath)) {
-        if (!requireGet(socket, in, out, request.method, "/orphans")) {
-          return;
-        }
-        Map<String, String> queryParams = parseQueryParams(request.rawQuery);
-        String rootElementId = queryParams.get("rootElementId");
-        List<String> types = parseCsvParam(queryParams, "types");
-        boolean includeDuplicates = parseBooleanParam(queryParams, "includeDuplicates", true);
-        String duplicateScope = queryParams.get("duplicateScope");
-        OrphanAuditResultDto audit =
-            gateway.findOrphanElements(rootElementId, types, includeDuplicates, duplicateScope);
-        writeJsonResponse(socket, in, out, 200, "OK", audit, Collections.emptyMap());
+        writeWriteResponse(socket, in, out, writeHandler.handleBatchMutate(body));
         return;
       }
 
       if (SHUTDOWN_PATH.equals(request.rawPath) && shutdownToken != null) {
         if (!"POST".equals(request.method)) {
-          writeErrorResponse(
-              socket,
-              in,
-              out,
-              405,
-              "Method Not Allowed",
-              "Only POST is supported for " + SHUTDOWN_PATH,
-              Collections.singletonMap("Allow", "POST"));
+          writeMethodNotAllowed(socket, in, out, "POST", SHUTDOWN_PATH);
           return;
         }
         if (!hasValidShutdownToken(request.headers)) {
           writeErrorResponse(
-              socket,
-              in,
-              out,
-              403,
-              "Forbidden",
-              "Invalid or missing shutdown token",
-              Collections.emptyMap());
+              socket, in, out, 403, "Forbidden", "Invalid or missing shutdown token");
           return;
         }
         writeJsonResponse(
@@ -459,212 +371,63 @@ public final class LoopbackHttpServer implements AutoCloseable {
 
       if ("/diagrams".equals(request.rawPath)) {
         if ("GET".equals(request.method)) {
-          List<DiagramSummary> diagrams = gateway.listDiagrams();
-          writeJsonResponse(socket, in, out, 200, "OK", diagrams, Collections.emptyMap());
+          writeReadResponse(socket, in, out, readHandler.handleListDiagrams());
           return;
         }
         if (writeHandler != null && "POST".equals(request.method)) {
           String body = readRequestBody(in, request);
-          WriteRequestHandler.WriteResponse res = writeHandler.handleCreateDiagram(body);
-          writeJsonResponse(
-              socket, in, out, res.status, res.reasonPhrase, res.payload, Collections.emptyMap());
+          writeWriteResponse(socket, in, out, writeHandler.handleCreateDiagram(body));
           return;
         }
         if (writeHandler != null) {
-          writeErrorResponse(
-              socket,
-              in,
-              out,
-              405,
-              "Method Not Allowed",
-              "Only GET, POST are supported for /diagrams",
-              Collections.singletonMap("Allow", "GET, POST"));
+          writeMethodNotAllowed(socket, in, out, "GET, POST", "/diagrams");
           return;
         }
         requireGet(socket, in, out, request.method, "/diagrams");
         return;
       }
 
-      if ("/diagrams/active".equals(request.rawPath)) {
-        if (!requireGet(socket, in, out, request.method, "/diagrams/active")) {
-          return;
-        }
-        Map<String, String> queryParams = parseQueryParams(request.rawQuery);
-        boolean includeBounds = parseBooleanParam(queryParams, "includeBounds", false);
-        boolean includeDocs = parseBooleanParam(queryParams, "includeDocs", false);
-
-        Optional<DiagramGraph> diagram = gateway.getActiveDiagram(includeBounds, includeDocs);
-        if (diagram.isEmpty()) {
-          writeErrorResponse(
-              socket,
-              in,
-              out,
-              404,
-              "Not Found",
-              "No active diagram is open",
-              Collections.emptyMap());
-          return;
-        }
-        writeJsonResponse(socket, in, out, 200, "OK", diagram.get(), Collections.emptyMap());
-        return;
-      }
-
       if (request.rawPath.startsWith(DIAGRAMS_PREFIX)) {
         String rawSegment = request.rawPath.substring(DIAGRAMS_PREFIX.length());
-        if (rawSegment.indexOf('/') < 0) {
-          if (!requireGet(socket, in, out, request.method, "/diagrams/{id}")) {
-            return;
-          }
-          String diagramId = decodePercentComponent(rawSegment);
-          if (!IdValidator.isValid(diagramId)) {
-            throw new BadRequestException("Invalid diagram identifier");
-          }
-          Map<String, String> queryParams = parseQueryParams(request.rawQuery);
-          boolean includeBounds = parseBooleanParam(queryParams, "includeBounds", false);
-          boolean includeDocs = parseBooleanParam(queryParams, "includeDocs", false);
-
-          Optional<DiagramGraph> diagram =
-              gateway.getDiagram(diagramId, includeBounds, includeDocs);
-          if (diagram.isEmpty()) {
-            writeErrorResponse(
-                socket,
-                in,
-                out,
-                404,
-                "Not Found",
-                "Diagram not found: " + diagramId,
-                Collections.emptyMap());
-            return;
-          }
-          writeJsonResponse(socket, in, out, 200, "OK", diagram.get(), Collections.emptyMap());
-          return;
-        }
         String[] parts = rawSegment.split("/", -1);
-        if (parts.length == 2 && "export".equals(parts[1])) {
-          if (!requireGet(socket, in, out, request.method, "/diagrams/{id}/export")) {
-            return;
-          }
-          String diagramId = decodePercentComponent(parts[0]);
-          if (!IdValidator.isValid(diagramId)) {
-            throw new BadRequestException("Invalid diagram identifier");
-          }
-          Map<String, String> queryParams = parseQueryParams(request.rawQuery);
-          String format = queryParams.get("format");
-          Double scale = parseOptionalDoubleParam(queryParams, "scale");
-          Optional<DiagramImageExportDto> exported =
-              gateway.exportDiagramImage(diagramId, new ExportDiagramImageRequest(format, scale));
-          if (exported.isEmpty()) {
-            writeErrorResponse(
-                socket,
-                in,
-                out,
-                404,
-                "Not Found",
-                "Diagram not found: " + diagramId,
-                Collections.emptyMap());
-            return;
-          }
-          writeJsonResponse(socket, in, out, 200, "OK", exported.get(), Collections.emptyMap());
-          return;
-        }
-        if (parts.length == 2 && "validate".equals(parts[1])) {
-          if (!requireGet(socket, in, out, request.method, "/diagrams/{id}/validate")) {
-            return;
-          }
-          String diagramId = decodePercentComponent(parts[0]);
-          if (!IdValidator.isValid(diagramId)) {
-            throw new BadRequestException("Invalid diagram identifier");
-          }
-          Map<String, String> queryParams = parseQueryParams(request.rawQuery);
-          String rawMinSeverity = queryParams.get("minSeverity");
-          ValidationSeverity minSeverity =
-              ValidationSeverity.tryParse(rawMinSeverity)
-                  .orElseThrow(
-                      () ->
-                          new BadRequestException(
-                              "Invalid minSeverity '"
-                                  + rawMinSeverity
-                                  + "'; expected one of: info, warning, error"));
-          Optional<DiagramGraph> diagram = gateway.getDiagram(diagramId, false, false);
-          if (diagram.isEmpty()) {
-            writeErrorResponse(
-                socket,
-                in,
-                out,
-                404,
-                "Not Found",
-                "Diagram not found: " + diagramId,
-                Collections.emptyMap());
-            return;
-          }
-          DiagramValidationResultDto validationResult =
-              DiagramLinter.validate(diagram.get(), minSeverity);
-          writeJsonResponse(socket, in, out, 200, "OK", validationResult, Collections.emptyMap());
-          return;
-        }
         if (writeHandler != null) {
           if (parts.length == 2 && "nodes".equals(parts[1])) {
             if (!requireMethod(socket, in, out, request.method, "POST", "/diagrams/{id}/nodes")) {
               return;
             }
-            String diagramId = decodePercentComponent(parts[0]);
+            String diagramId = ReadRequestHandler.decodePercentComponent(parts[0]);
             String body = readRequestBody(in, request);
-            WriteRequestHandler.WriteResponse res =
-                writeHandler.handleAddDiagramNode(diagramId, body);
-            writeJsonResponse(
-                socket, in, out, res.status, res.reasonPhrase, res.payload, Collections.emptyMap());
+            writeWriteResponse(socket, in, out, writeHandler.handleAddDiagramNode(diagramId, body));
             return;
           }
           if (parts.length == 2 && "layout".equals(parts[1])) {
             if (!requireMethod(socket, in, out, request.method, "POST", "/diagrams/{id}/layout")) {
               return;
             }
-            String diagramId = decodePercentComponent(parts[0]);
+            String diagramId = ReadRequestHandler.decodePercentComponent(parts[0]);
             String body = readRequestBody(in, request);
-            WriteRequestHandler.WriteResponse res =
-                writeHandler.handleLayoutDiagram(diagramId, body);
-            writeJsonResponse(
-                socket, in, out, res.status, res.reasonPhrase, res.payload, Collections.emptyMap());
+            writeWriteResponse(socket, in, out, writeHandler.handleLayoutDiagram(diagramId, body));
             return;
           }
           if (parts.length == 3 && "elements".equals(parts[1])) {
-            String diagramId = decodePercentComponent(parts[0]);
-            String shapeId = decodePercentComponent(parts[2]);
+            String diagramId = ReadRequestHandler.decodePercentComponent(parts[0]);
+            String shapeId = ReadRequestHandler.decodePercentComponent(parts[2]);
             if ("PATCH".equals(request.method)) {
               String body = readRequestBody(in, request);
-              WriteRequestHandler.WriteResponse res =
-                  writeHandler.handleUpdateDiagramElement(diagramId, shapeId, body);
-              writeJsonResponse(
+              writeWriteResponse(
                   socket,
                   in,
                   out,
-                  res.status,
-                  res.reasonPhrase,
-                  res.payload,
-                  Collections.emptyMap());
+                  writeHandler.handleUpdateDiagramElement(diagramId, shapeId, body));
               return;
             }
             if ("DELETE".equals(request.method)) {
-              WriteRequestHandler.WriteResponse res =
-                  writeHandler.handleRemoveDiagramElement(diagramId, shapeId);
-              writeJsonResponse(
-                  socket,
-                  in,
-                  out,
-                  res.status,
-                  res.reasonPhrase,
-                  res.payload,
-                  Collections.emptyMap());
+              writeWriteResponse(
+                  socket, in, out, writeHandler.handleRemoveDiagramElement(diagramId, shapeId));
               return;
             }
-            writeErrorResponse(
-                socket,
-                in,
-                out,
-                405,
-                "Method Not Allowed",
-                "Only PATCH, DELETE are supported for /diagrams/{diagramId}/elements/{shapeId}",
-                Collections.singletonMap("Allow", "PATCH, DELETE"));
+            writeMethodNotAllowed(
+                socket, in, out, "PATCH, DELETE", "/diagrams/{diagramId}/elements/{shapeId}");
             return;
           }
         }
@@ -675,9 +438,7 @@ public final class LoopbackHttpServer implements AutoCloseable {
           return;
         }
         String body = readRequestBody(in, request);
-        WriteRequestHandler.WriteResponse res = writeHandler.handleCreateElement(body);
-        writeJsonResponse(
-            socket, in, out, res.status, res.reasonPhrase, res.payload, Collections.emptyMap());
+        writeWriteResponse(socket, in, out, writeHandler.handleCreateElement(body));
         return;
       }
 
@@ -686,9 +447,7 @@ public final class LoopbackHttpServer implements AutoCloseable {
           return;
         }
         String body = readRequestBody(in, request);
-        WriteRequestHandler.WriteResponse res = writeHandler.handleCreateRelationship(body);
-        writeJsonResponse(
-            socket, in, out, res.status, res.reasonPhrase, res.payload, Collections.emptyMap());
+        writeWriteResponse(socket, in, out, writeHandler.handleCreateRelationship(body));
         return;
       }
 
@@ -697,57 +456,30 @@ public final class LoopbackHttpServer implements AutoCloseable {
           return;
         }
         String body = readRequestBody(in, request);
-        WriteRequestHandler.WriteResponse res = writeHandler.handleCreateCombinedFragment(body);
-        writeJsonResponse(
-            socket, in, out, res.status, res.reasonPhrase, res.payload, Collections.emptyMap());
+        writeWriteResponse(socket, in, out, writeHandler.handleCreateCombinedFragment(body));
         return;
       }
 
       if (writeHandler != null && "/traceability-links".equals(request.rawPath)) {
         if ("POST".equals(request.method)) {
           String body = readRequestBody(in, request);
-          WriteRequestHandler.WriteResponse res = writeHandler.handleCreateTraceabilityLink(body);
-          writeJsonResponse(
-              socket, in, out, res.status, res.reasonPhrase, res.payload, Collections.emptyMap());
+          writeWriteResponse(socket, in, out, writeHandler.handleCreateTraceabilityLink(body));
           return;
         }
         if ("DELETE".equals(request.method)) {
-          Map<String, String> queryParams = parseQueryParams(request.rawQuery);
+          Map<String, String> queryParams = ReadRequestHandler.parseQueryParams(request.rawQuery);
           String sourceId = queryParams.get("sourceId");
           String targetId = queryParams.get("targetId");
           String kind = queryParams.get("kind");
           String relationshipId = queryParams.get("relationshipId");
-          WriteRequestHandler.WriteResponse res =
-              writeHandler.handleDeleteTraceabilityLink(sourceId, targetId, kind, relationshipId);
-          writeJsonResponse(
-              socket, in, out, res.status, res.reasonPhrase, res.payload, Collections.emptyMap());
+          writeWriteResponse(
+              socket,
+              in,
+              out,
+              writeHandler.handleDeleteTraceabilityLink(sourceId, targetId, kind, relationshipId));
           return;
         }
-        writeErrorResponse(
-            socket,
-            in,
-            out,
-            405,
-            "Method Not Allowed",
-            "Only POST, DELETE are supported for /traceability-links",
-            Collections.singletonMap("Allow", "POST, DELETE"));
-        return;
-      }
-
-      if ("/elements/search".equals(request.rawPath)) {
-        if (!requireGet(socket, in, out, request.method, "/elements/search")) {
-          return;
-        }
-        Map<String, String> queryParams = parseQueryParams(request.rawQuery);
-        String query = queryParams.get("q");
-        String modelType = queryParams.get("modelType");
-        String stereotype = queryParams.get("stereotype");
-        int limit = parseIntParam(queryParams, "limit", DEFAULT_SEARCH_LIMIT, 1, MAX_SEARCH_LIMIT);
-        int offset = parseIntParam(queryParams, "offset", 0, 0, Integer.MAX_VALUE);
-
-        ElementSearchResultDto searchResult =
-            gateway.searchElements(query, modelType, stereotype, limit, offset);
-        writeJsonResponse(socket, in, out, 200, "OK", searchResult, Collections.emptyMap());
+        writeMethodNotAllowed(socket, in, out, "POST, DELETE", "/traceability-links");
         return;
       }
 
@@ -755,134 +487,45 @@ public final class LoopbackHttpServer implements AutoCloseable {
         String rawSegment = request.rawPath.substring(ELEMENTS_PREFIX.length());
         if (rawSegment.indexOf('/') < 0) {
           if ("GET".equals(request.method)) {
-            String elementId = decodePercentComponent(rawSegment);
-            if (!IdValidator.isValid(elementId)) {
-              throw new BadRequestException("Invalid element identifier");
-            }
-            Map<String, String> queryParams = parseQueryParams(request.rawQuery);
-            boolean includeChildren = parseBooleanParam(queryParams, "includeChildren", false);
-            boolean includeRelationships =
-                parseBooleanParam(queryParams, "includeRelationships", false);
-            boolean includeDiagrams = parseBooleanParam(queryParams, "includeDiagrams", false);
-            boolean includeTaggedValues =
-                parseBooleanParam(queryParams, "includeTaggedValues", false);
-            boolean includeScenarios = parseBooleanParam(queryParams, "includeScenarios", false);
-            Optional<ElementDetailsDto> element =
-                gateway.getElement(
-                    elementId,
-                    includeChildren,
-                    includeRelationships,
-                    includeDiagrams,
-                    includeTaggedValues,
-                    includeScenarios);
-            if (element.isEmpty()) {
-              writeErrorResponse(
-                  socket,
-                  in,
-                  out,
-                  404,
-                  "Not Found",
-                  "Element not found: " + elementId,
-                  Collections.emptyMap());
-              return;
-            }
-            writeJsonResponse(socket, in, out, 200, "OK", element.get(), Collections.emptyMap());
+            writeReadResponse(
+                socket, in, out, readHandler.handleGetElement(rawSegment, request.rawQuery));
             return;
           }
           if (writeHandler != null && "PATCH".equals(request.method)) {
-            String elementId = decodePercentComponent(rawSegment);
+            String elementId = ReadRequestHandler.decodePercentComponent(rawSegment);
             String body = readRequestBody(in, request);
-            WriteRequestHandler.WriteResponse res =
-                writeHandler.handleUpdateElement(elementId, body);
-            writeJsonResponse(
-                socket, in, out, res.status, res.reasonPhrase, res.payload, Collections.emptyMap());
+            writeWriteResponse(socket, in, out, writeHandler.handleUpdateElement(elementId, body));
             return;
           }
           if (writeHandler != null && "DELETE".equals(request.method)) {
-            String elementId = decodePercentComponent(rawSegment);
-            Map<String, String> queryParams = parseQueryParams(request.rawQuery);
-            boolean confirm = parseBooleanParam(queryParams, "confirm", false);
-            WriteRequestHandler.WriteResponse res =
-                writeHandler.handleDeleteElement(elementId, confirm);
-            writeJsonResponse(
-                socket, in, out, res.status, res.reasonPhrase, res.payload, Collections.emptyMap());
+            String elementId = ReadRequestHandler.decodePercentComponent(rawSegment);
+            Map<String, String> queryParams = ReadRequestHandler.parseQueryParams(request.rawQuery);
+            boolean confirm = ReadRequestHandler.parseBooleanParam(queryParams, "confirm", false);
+            writeWriteResponse(
+                socket, in, out, writeHandler.handleDeleteElement(elementId, confirm));
             return;
           }
           if (writeHandler != null) {
-            writeErrorResponse(
-                socket,
-                in,
-                out,
-                405,
-                "Method Not Allowed",
-                "Only GET, PATCH, DELETE are supported for /elements/{id}",
-                Collections.singletonMap("Allow", "GET, PATCH, DELETE"));
+            writeMethodNotAllowed(socket, in, out, "GET, PATCH, DELETE", "/elements/{id}");
             return;
           }
           requireGet(socket, in, out, request.method, "/elements/{id}");
           return;
         }
         String[] parts = rawSegment.split("/", -1);
-        if (parts.length == 2 && "traceability".equals(parts[1])) {
-          if (!requireGet(socket, in, out, request.method, "/elements/{id}/traceability")) {
+        if (writeHandler != null && parts.length == 2 && "subdiagrams".equals(parts[1])) {
+          if (!requireMethod(
+              socket, in, out, request.method, "POST", "/elements/{id}/subdiagrams")) {
             return;
           }
-          String elementId = decodePercentComponent(parts[0]);
-          if (!IdValidator.isValid(elementId)) {
-            throw new BadRequestException("Invalid element identifier");
-          }
-          Map<String, String> queryParams = parseQueryParams(request.rawQuery);
-          String direction = queryParams.get("direction");
-          int maxDepth =
-              parseIntParam(
-                  queryParams,
-                  "maxDepth",
-                  DEFAULT_TRACEABILITY_MAX_DEPTH,
-                  1,
-                  MAX_TRACEABILITY_MAX_DEPTH);
-          List<String> linkKinds = parseCsvParam(queryParams, "linkKinds");
-          int maxNodes =
-              parseIntParam(
-                  queryParams,
-                  "maxNodes",
-                  DEFAULT_TRACEABILITY_MAX_NODES,
-                  1,
-                  MAX_TRACEABILITY_MAX_NODES);
-          Optional<TraceabilityGraphDto> graph =
-              gateway.getTraceability(elementId, direction, maxDepth, linkKinds, maxNodes);
-          if (graph.isEmpty()) {
-            writeErrorResponse(
-                socket,
-                in,
-                out,
-                404,
-                "Not Found",
-                "Element not found: " + elementId,
-                Collections.emptyMap());
-            return;
-          }
-          writeJsonResponse(socket, in, out, 200, "OK", graph.get(), Collections.emptyMap());
+          String elementId = ReadRequestHandler.decodePercentComponent(parts[0]);
+          String body = readRequestBody(in, request);
+          writeWriteResponse(socket, in, out, writeHandler.handleLinkSubdiagram(elementId, body));
           return;
-        }
-        if (writeHandler != null) {
-          if (parts.length == 2 && "subdiagrams".equals(parts[1])) {
-            if (!requireMethod(
-                socket, in, out, request.method, "POST", "/elements/{id}/subdiagrams")) {
-              return;
-            }
-            String elementId = decodePercentComponent(parts[0]);
-            String body = readRequestBody(in, request);
-            WriteRequestHandler.WriteResponse res =
-                writeHandler.handleLinkSubdiagram(elementId, body);
-            writeJsonResponse(
-                socket, in, out, res.status, res.reasonPhrase, res.payload, Collections.emptyMap());
-            return;
-          }
         }
       }
 
-      writeErrorResponse(
-          socket, in, out, 404, "Not Found", "Endpoint not found", Collections.emptyMap());
+      writeErrorResponse(socket, in, out, 404, "Not Found", "Endpoint not found");
     } catch (VpBatchExecutionException e) {
       writeJsonResponse(
           socket,
@@ -893,24 +536,18 @@ public final class LoopbackHttpServer implements AutoCloseable {
           e.getErrorResponse(),
           Collections.emptyMap());
     } catch (BadRequestException | VpValidationException e) {
-      writeErrorResponse(
-          socket, in, out, 400, "Bad Request", e.getMessage(), Collections.emptyMap());
+      writeErrorResponse(socket, in, out, 400, "Bad Request", e.getMessage());
     } catch (VpNotFoundException e) {
-      writeErrorResponse(socket, in, out, 404, "Not Found", e.getMessage(), Collections.emptyMap());
+      writeErrorResponse(socket, in, out, 404, "Not Found", e.getMessage());
     } catch (VpConflictException e) {
-      writeErrorResponse(socket, in, out, 409, "Conflict", e.getMessage(), Collections.emptyMap());
+      writeErrorResponse(socket, in, out, 409, "Conflict", e.getMessage());
     } catch (VpPayloadTooLargeException e) {
-      writeErrorResponse(
-          socket, in, out, 413, "Payload Too Large", e.getMessage(), Collections.emptyMap());
+      writeErrorResponse(socket, in, out, 413, "Payload Too Large", e.getMessage());
+    } catch (VpSnapshotLimitExceededException e) {
+      writeErrorResponse(socket, in, out, 422, "Unprocessable Entity", e.getMessage());
     } catch (VpGatewayTimeoutException e) {
       writeErrorResponse(
-          socket,
-          in,
-          out,
-          503,
-          "Service Unavailable",
-          "Visual Paradigm EDT is unavailable",
-          Collections.emptyMap());
+          socket, in, out, 503, "Service Unavailable", "Visual Paradigm EDT is unavailable");
     } catch (RuntimeException e) {
       String exceptionName = e.getClass().getSimpleName();
       if (exceptionName.isEmpty()) {
@@ -931,9 +568,21 @@ public final class LoopbackHttpServer implements AutoCloseable {
           out,
           500,
           "Internal Server Error",
-          "Unexpected bridge error (" + exceptionName + ")",
-          Collections.emptyMap());
+          "Unexpected bridge error (" + exceptionName + ")");
     }
+  }
+
+  private void writeReadResponse(
+      Socket socket, InputStream in, OutputStream out, ReadRequestHandler.ReadResponse res)
+      throws IOException {
+    writeJsonResponse(socket, in, out, res.status, res.reasonPhrase, res.payload, res.extraHeaders);
+  }
+
+  private void writeWriteResponse(
+      Socket socket, InputStream in, OutputStream out, WriteRequestHandler.WriteResponse res)
+      throws IOException {
+    writeJsonResponse(
+        socket, in, out, res.status, res.reasonPhrase, res.payload, Collections.emptyMap());
   }
 
   private boolean hasValidShutdownToken(Map<String, List<String>> headers) {
@@ -996,131 +645,6 @@ public final class LoopbackHttpServer implements AutoCloseable {
       offset += read;
     }
     return new String(buffer, StandardCharsets.UTF_8);
-  }
-
-  private static Map<String, String> parseQueryParams(String rawQuery) {
-    if (rawQuery.isEmpty()) {
-      return Collections.emptyMap();
-    }
-    Map<String, String> params = new LinkedHashMap<>();
-    int start = 0;
-    while (start <= rawQuery.length()) {
-      int amp = rawQuery.indexOf('&', start);
-      String pair = amp >= 0 ? rawQuery.substring(start, amp) : rawQuery.substring(start);
-      if (!pair.isEmpty()) {
-        int eq = pair.indexOf('=');
-        String key =
-            eq >= 0 ? decodeQueryComponent(pair.substring(0, eq)) : decodeQueryComponent(pair);
-        String value = eq >= 0 ? decodeQueryComponent(pair.substring(eq + 1)) : "";
-        params.put(key, value);
-      }
-      if (amp < 0) {
-        break;
-      }
-      start = amp + 1;
-    }
-    return params;
-  }
-
-  private static List<String> parseCsvParam(Map<String, String> queryParams, String paramName) {
-    String rawValue = queryParams.get(paramName);
-    if (rawValue == null || rawValue.isBlank()) {
-      return List.of();
-    }
-    String[] parts = rawValue.split(",");
-    List<String> values = new ArrayList<>(parts.length);
-    for (String part : parts) {
-      String trimmed = part.trim();
-      if (!trimmed.isEmpty()) {
-        values.add(trimmed);
-      }
-    }
-    return List.copyOf(values);
-  }
-
-  private static boolean parseBooleanParam(
-      Map<String, String> queryParams, String paramName, boolean defaultValue) {
-    String rawValue = queryParams.get(paramName);
-    if (rawValue == null) {
-      return defaultValue;
-    }
-    if ("true".equalsIgnoreCase(rawValue)) {
-      return true;
-    }
-    if ("false".equalsIgnoreCase(rawValue)) {
-      return false;
-    }
-    throw new BadRequestException("Invalid boolean value for query parameter '" + paramName + "'");
-  }
-
-  private static int parseIntParam(
-      Map<String, String> queryParams, String paramName, int defaultValue, int min, int max) {
-    String rawValue = queryParams.get(paramName);
-    if (rawValue == null || rawValue.isEmpty()) {
-      return defaultValue;
-    }
-    int parsed;
-    try {
-      parsed = Integer.parseInt(rawValue);
-    } catch (NumberFormatException e) {
-      throw new BadRequestException(
-          "Invalid integer value for query parameter '" + paramName + "'");
-    }
-    if (parsed < min || parsed > max) {
-      throw new BadRequestException(
-          "Query parameter '" + paramName + "' must be between " + min + " and " + max);
-    }
-    return parsed;
-  }
-
-  private static Double parseOptionalDoubleParam(
-      Map<String, String> queryParams, String paramName) {
-    String rawValue = queryParams.get(paramName);
-    if (rawValue == null || rawValue.isEmpty()) {
-      return null;
-    }
-    double parsed;
-    try {
-      parsed = Double.parseDouble(rawValue);
-    } catch (NumberFormatException e) {
-      throw new BadRequestException(
-          "Invalid decimal value for query parameter '" + paramName + "'");
-    }
-    if (!Double.isFinite(parsed)) {
-      throw new BadRequestException(
-          "Invalid decimal value for query parameter '" + paramName + "'");
-    }
-    return parsed;
-  }
-
-  private static String decodeQueryComponent(String input) {
-    return decodePercentComponent(input.replace('+', ' '));
-  }
-
-  private static String decodePercentComponent(String input) {
-    if (input.indexOf('%') < 0) {
-      return input;
-    }
-    ByteArrayOutputStream bytes = new ByteArrayOutputStream(input.length());
-    for (int i = 0; i < input.length(); i++) {
-      char c = input.charAt(i);
-      if (c == '%') {
-        if (i + 2 >= input.length()) {
-          throw new BadRequestException("Incomplete percent-encoding in URI");
-        }
-        int hi = Character.digit(input.charAt(i + 1), 16);
-        int lo = Character.digit(input.charAt(i + 2), 16);
-        if (hi < 0 || lo < 0) {
-          throw new BadRequestException("Invalid percent-encoding in URI");
-        }
-        bytes.write((hi << 4) + lo);
-        i += 2;
-      } else {
-        byte[] charBytes = String.valueOf(c).getBytes(StandardCharsets.UTF_8);
-        bytes.write(charBytes, 0, charBytes.length);
-      }
-    }
-    return new String(bytes.toByteArray(), StandardCharsets.UTF_8);
   }
 
   private static ParsedHttpRequest parseRequest(BufferedInputStream in) throws IOException {
@@ -1256,6 +780,34 @@ public final class LoopbackHttpServer implements AutoCloseable {
       }
     }
     return true;
+  }
+
+  private void writeMethodNotAllowed(
+      Socket socket, InputStream in, OutputStream out, String allow, String endpointLabel)
+      throws IOException {
+    writeErrorResponse(
+        socket,
+        in,
+        out,
+        405,
+        "Method Not Allowed",
+        "Only "
+            + allow
+            + (allow.indexOf(',') >= 0 ? " are " : " is ")
+            + "supported for "
+            + endpointLabel,
+        Collections.singletonMap("Allow", allow));
+  }
+
+  private void writeErrorResponse(
+      Socket socket,
+      InputStream in,
+      OutputStream out,
+      int status,
+      String reasonPhrase,
+      String message)
+      throws IOException {
+    writeErrorResponse(socket, in, out, status, reasonPhrase, message, Collections.emptyMap());
   }
 
   private void writeErrorResponse(

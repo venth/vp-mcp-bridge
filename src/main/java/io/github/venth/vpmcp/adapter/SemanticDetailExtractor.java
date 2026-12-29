@@ -46,6 +46,14 @@ public final class SemanticDetailExtractor {
   }
 
   public TaggedValuesResult extractTaggedValues(IModelElement element) {
+    return extractTaggedValuesInternal(element, MAX_TAGGED_VALUES);
+  }
+
+  public List<TaggedValueDto> extractAllTaggedValues(IModelElement element) {
+    return extractTaggedValuesInternal(element, 0).items();
+  }
+
+  private TaggedValuesResult extractTaggedValuesInternal(IModelElement element, int maxItems) {
     if (element == null) {
       return TaggedValuesResult.EMPTY;
     }
@@ -58,8 +66,9 @@ public final class SemanticDetailExtractor {
       return TaggedValuesResult.EMPTY;
     }
 
-    List<TaggedValueDto> items =
-        new ArrayList<>(Math.min(rawTaggedValues.length, MAX_TAGGED_VALUES));
+    int initialCapacity =
+        maxItems > 0 ? Math.min(rawTaggedValues.length, maxItems) : rawTaggedValues.length;
+    List<TaggedValueDto> items = new ArrayList<>(initialCapacity);
     boolean truncated = false;
     for (ITaggedValue taggedValue : rawTaggedValues) {
       if (taggedValue == null) {
@@ -81,7 +90,7 @@ public final class SemanticDetailExtractor {
         continue;
       }
 
-      if (items.size() >= MAX_TAGGED_VALUES) {
+      if (maxItems > 0 && items.size() >= maxItems) {
         truncated = true;
         break;
       }

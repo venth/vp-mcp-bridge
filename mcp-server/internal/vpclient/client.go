@@ -22,11 +22,14 @@ const (
 	DefaultBaseURL = "http://127.0.0.1:19876"
 	// DefaultTimeout exceeds the 5s EDT timeout in the Java plugin so HTTP 503 responses are received cleanly.
 	DefaultTimeout = 10 * time.Second
+	// SnapshotTimeout exceeds the 30s single-EDT snapshot export timeout in the Java plugin.
+	SnapshotTimeout = 40 * time.Second
 	// EnvBridgeURL is the environment variable overriding the plugin base URL.
 	EnvBridgeURL = "VP_BRIDGE_URL"
 
-	maxErrorBodyBytes  = 64 * 1024
-	maxExportBodyBytes = 16 * 1024 * 1024
+	maxErrorBodyBytes    = 64 * 1024
+	maxExportBodyBytes   = 16 * 1024 * 1024
+	maxSnapshotBodyBytes = maxExportBodyBytes
 )
 
 // APIError represents a non-2xx HTTP response returned by the Visual Paradigm plugin.
@@ -699,6 +702,19 @@ func (c *Client) doJSON(ctx context.Context, method, path string, query url.Valu
 }
 
 func (c *Client) doJSONWithLimit(ctx context.Context, method, path string, query url.Values, reqBody any, target any, maxResponseBytes int64) error {
+	return c.doJSONWithLimitAndTimeout(ctx, method, path, query, reqBody, target, maxResponseBytes, 0)
+}
+
+func (c *Client) httpClientForMinTimeout(minTimeout time.Duration) *http.Client {
+	if minTimeout <= 0 || c.httpClient.Timeout == 0 || c.httpClient.Timeout >= minTimeout {
+		return c.httpClient
+	}
+	copyClient := *c.httpClient
+	copyClient.Timeout = minTimeout
+	return &copyClient
+}
+
+func (c *Client) doJSONWithLimitAndTimeout(ctx context.Context, method, path string, query url.Values, reqBody any, target any, maxResponseBytes int64, minTimeout time.Duration) error {
 	endpoint := c.baseURL + path
 	if len(query) > 0 {
 		endpoint += "?" + query.Encode()
@@ -722,7 +738,8 @@ func (c *Client) doJSONWithLimit(ctx context.Context, method, path string, query
 		req.Header.Set("Content-Type", "application/json")
 	}
 
-	resp, err := c.httpClient.Do(req)
+	client := c.httpClientForMinTimeout(minTimeout)
+	resp, err := client.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
