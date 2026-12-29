@@ -171,7 +171,7 @@ This document outlines the planned evolution of `vp-mcp-bridge` after the initia
 
 ---
 
-## v0.4.2 — Visual Correctness, UI Ergonomics, Enterprise Spikes & Architectural Readiness (In Progress)
+## v0.4.2 — Visual Correctness, UI Ergonomics, Enterprise Spikes & Architectural Readiness (Completed)
 
 **Milestone Goal:** Lock in diagram rendering correctness with an automated live regression suite, finish the macOS-friendly undockable linter panel, maximize the active VP 18.1 Enterprise window with targeted API spikes before `v0.5.0`, and run an evidence-based seam review so the next major release builds on clean foundations.
 
@@ -199,19 +199,19 @@ This document outlines the planned evolution of `vp-mcp-bridge` after the initia
   - [x] Check how VP 18.1 Open API exposes edition/license introspection and record a verified capability matrix (Enterprise vs. Community Edition) for supported diagram types and exports, establishing the contract for `v0.5.0` runtime capabilities discovery.
   - [x] Deliverables on `main`: `docs/spikes/decision-tables.md` + new entries in `docs/vp-18-quirks.md`.
 
-### Package 4: Spike — Semantic Model Diffing & Canonical Snapshot Contract
+### Package 4: Spike — Semantic Model Diffing & Canonical Snapshot Contract *(Completed)*
 - **Goal & Outcome:** Design a geometry-noise-free canonical snapshot format and semantic diff engine that serves two goals simultaneously: user-facing model diffing in `v0.5.0` and a reusable `assertSemanticEqual` oracle for automated Golden Live Tests.
 - **Scope & Deliverables:**
-  - [ ] Evaluate snapshot sources (lightweight canonical JSON snapshot vs. two `.vpp` projects), stable element identity matching, geometry-noise suppression, and CLI / read-only MCP tool contracts.
-  - [ ] Define canonical semantic graph normalization rules so test suites can assert expected model state deterministically without brittle ID or pixel matching.
-  - [ ] Deliverables on `main`: `docs/spikes/model-diffing.md` + finalized `v0.5.0` implementation breakdown in `ROADMAP.md`.
+  - [x] Evaluate snapshot sources (lightweight canonical JSON snapshot vs. two `.vpp` projects), stable element identity matching, geometry-noise suppression, and CLI / read-only MCP tool contracts.
+  - [x] Define canonical semantic graph normalization rules so test suites can assert expected model state deterministically without brittle ID or pixel matching.
+  - [x] Deliverables on `main`: `docs/spikes/model-diffing.md` + finalized `v0.5.0` implementation breakdown in `ROADMAP.md`.
 
-### Package 5: Seam-Level Architectural Review & `v0.4.2` Release Gate
+### Package 5: Seam-Level Architectural Review & `v0.4.2` Release Gate *(Completed)*
 - **Goal & Outcome:** Capture objective architectural metrics before starting `v0.5.0` features, then ship `v0.4.2` cleanly.
 - **Scope & Deliverables:**
   - [x] Commit `docs/seam-review-checklist.md` covering 5 architectural seams (package cohesion soft tolerance `~15–20` files, hexagonal/EDT/ratchet boundaries, `adapter.write` <-> `BatchSnapshotManager` rollback symmetry, Java HTTP <-> Go MCP contract drift, and `vp-18-quirks.md` automated guard coverage).
-  - [ ] Execute a fresh-session, read-only Seam-Level Architectural Review on HEAD and record concrete structural decisions for `v0.5.0`.
-  - [ ] Release gate: bump active versions to `0.4.2`, update `CHANGELOG.md`, `README.md`, and `ROADMAP.md`, pass Maven, Go, Bash, headless E2E, and `-tags=live` regression gates, and publish via `scripts/publish-release.sh`.
+  - [x] Execute a fresh-session, read-only Seam-Level Architectural Review on HEAD and record concrete structural decisions for `v0.5.0`.
+  - [x] Release gate: bump active versions to `0.4.2`, update `CHANGELOG.md`, `README.md`, and `ROADMAP.md`, pass Maven, Go, Bash, headless E2E, and `-tags=live` regression gates, and publish via `scripts/publish-release.sh`.
 
 ---
 
