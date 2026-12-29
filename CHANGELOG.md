@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-29
+
+### Added
+- **Undockable Non-Modal Linter Window (`adapter.ui`)**: Extracted `LintPanelHostController`, `SwingLintWindowHost` (`alwaysOnTop=false`, `DO_NOTHING_ON_CLOSE`, minimum window dimensions, in-session bounds memory), and `VpMessagePaneHost` so architects can toggle linter results between Visual Paradigm's Message Pane and a separate movable window without macOS JIDE floating-pane quirks, hiding the redundant in-pane `Close` button while undocked and wiring idempotent EDT-safe `dispose()` teardown into `VpPluginRuntime` on plugin unload.
+- **Opt-In Live Visual Regression Suite (`//go:build live`)**: Added `mcp-server/e2e/regression_live_test.go` (excluded from default CI) guarding BPMN SVG captions, `Requirement` vertical bounds, and `InteractionDiagram` `Activation` parent resolution against live Visual Paradigm 18.1.
+- **Architecture Spikes, Seam Review & Agent Navigation Docs**:
+  - Added verified Visual Paradigm 18.1 Enterprise Decision Tables (`IDTB*` / `IDM*`), headless `ModelConvertionManager.exportBPMN`, and edition-introspection spike report (`docs/spikes/decision-tables.md`).
+  - Added Semantic Model Diffing & Canonical Snapshot (`schemaVersion: 1`) spike report (`docs/spikes/model-diffing.md`).
+  - Added `v0.4.2` Seam-Level Architectural Review (`docs/reviews/v0.4.2-seam-review.md`), updated `docs/vp-18-quirks.md`, and added a concise `Package Map` to `AGENTS.md`.
+
+### Changed
+- **MCP Ergonomics Polish**: Strengthened first-sentence `vp_batch_mutate` nudges on single-write tools, added `Activation` diagram-only (`404`) guidance across `vp_get_diagram`, `vp_get_element`, and `ServerOptions.Instructions`, and omitted write/batching instructions in `--read-only` mode (guarded by `schema_budget_test.go`).
+
+### Fixed
+- **API-Created Shape & Connector Captions (`CaptionResetHelper`)**: Reset uninitialized `0x0` `ICaptionUIModel` bounds and deferred reset flags across node creation, diagram element updates, connector creation, label-affecting element updates (`name`, stereotypes, `baseClassifierId`), and post-layout (preserving `IBPPoolUIModel` and `IBPLaneUIModel` vertical swimlane headers).
+- **`Requirement` Shape Vertical Clipping**: Enforced a `240px` minimum default height when `height` is omitted on `vp_add_node_to_diagram` for `Requirement` elements to prevent attribute clipping under macOS font metrics while honoring explicit `height` values verbatim.
+
 ## [0.4.1] - 2026-12-26
 
 ### Added
