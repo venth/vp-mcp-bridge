@@ -184,19 +184,19 @@ This document outlines the planned evolution of `vp-mcp-bridge` after the initia
   - [x] Strengthen MCP ergonomics: first-sentence `vp_batch_mutate` nudges on single-write tools, `Activation` diagram-only (`404`) guidance across tools and `ServerOptions.Instructions` (omitting batch guidance in `--read-only` mode), guarded by `schema_budget_test.go`.
   - [x] Seed `mcp-server/e2e/regression_live_test.go` (`//go:build live`, excluded from default CI) covering BPMN SVG captions, Requirement vertical bounds, and Sequence activations, verified Red on `v0.4.1` and Green on patched VP 18.1.
 
-### Package 2: Undockable Linter Panel (`adapter.ui`) *(In Progress — paused on `feat/v0.4.2-undockable-linter-panel`)*
+### Package 2: Undockable Linter Panel (`adapter.ui`) *(Completed)*
 - **Goal & Outcome:** Allow architects to toggle linter results between Visual Paradigm's Message Pane and a plugin-owned non-modal `JFrame` (`alwaysOnTop=false`), eliminating macOS JIDE floating-pane quirks (non-draggable, forced always-on-top, lingering empty Message window on close) while keeping `LintResultsView.java` under the 600-line architecture limit.
 - **Scope & Deliverables:**
-  - [ ] Extract window hosting and state transitions into `LintPanelHostController`, `SwingLintWindowHost` (`alwaysOnTop=false`, `DO_NOTHING_ON_CLOSE`, in-session bounds memory), and `VpMessagePaneHost` in `adapter.ui`, keeping `LintResultsView.java < 600` lines with zero ratchet additions.
-  - [ ] Ensure closing the undocked `JFrame` via system `X` captures bounds, closes cleanly without opening Message Pane, and resets to `DOCKED` for the next lint run; wire idempotent `dispose()` into plugin unload teardown.
-  - [ ] Cover state transitions and Swing window invariants with headless/non-headless unit tests, verify live on macOS VP 18.1, and document the JIDE quirk in `docs/vp-18-quirks.md`.
+  - [x] Extract window hosting and state transitions into `LintPanelHostController`, `SwingLintWindowHost` (`alwaysOnTop=false`, `DO_NOTHING_ON_CLOSE`, in-session bounds memory), and `VpMessagePaneHost` in `adapter.ui`, keeping `LintResultsView.java < 600` lines with zero ratchet additions.
+  - [x] Ensure closing the undocked `JFrame` via system `X` captures bounds, closes cleanly without opening Message Pane, and resets to `DOCKED` for the next lint run; wire idempotent `dispose()` into plugin unload teardown.
+  - [x] Cover state transitions and Swing window invariants with headless/non-headless unit tests, verify live on macOS VP 18.1, and document the JIDE quirk in `docs/vp-18-quirks.md`.
 
 ### Package 3: Spike — VP Decision Tables (`IDTB*` / `IDM*`) & Enterprise API Reconnaissance *(Time-Sensitive)*
 - **Goal & Outcome:** Verify Visual Paradigm 18.1 Enterprise Open API capabilities while an Enterprise license is active, leaving clear architectural decisions on `main` with zero half-baked production code.
 - **Scope & Deliverables:**
   - [ ] Audit `.vp-api-index/` and run a disposable runtime spike on live VP 18.1 Enterprise for Decision Tables (`IDTB*` / `IDM*`) covering read, write, layout, and diagram export behavior.
   - [ ] Read-only reconnaissance: check programmatic BPMN 2.0 XML / XMI export support in VP Open API (to evaluate independent OMG XSD validation for `v0.5.0` Golden Live Tests).
-  - [ ] Record an edition-gating matrix (Enterprise vs. Community Edition) for supported diagram types so future live tests degrade/skip predictably on CE.
+  - [ ] Check how VP 18.1 Open API exposes edition/license introspection and record a verified capability matrix (Enterprise vs. Community Edition) for supported diagram types and exports, establishing the contract for `v0.5.0` runtime capabilities discovery.
   - [ ] Deliverables on `main`: `docs/spikes/decision-tables.md` + new entries in `docs/vp-18-quirks.md`.
 
 ### Package 4: Spike — Semantic Model Diffing & Canonical Snapshot Contract
@@ -221,14 +221,18 @@ This document outlines the planned evolution of `vp-mcp-bridge` after the initia
 
 ### Planned Packages *(finalized after `v0.4.2` Spikes & Seam Review)*
 1. **Semantic Model Diffing (CLI + Read-Only MCP):** Export canonical project snapshots and compute geometry-free structural diffs for design reviews and PR summaries per `docs/spikes/model-diffing.md`.
-2. **Golden Specification Live Verification Suite (`//go:build live`):**
+2. **Runtime Capabilities & Plugin Startup Diagnostics:**
+   - Expose structured runtime `capabilities` (available diagram types, export formats, edition/license limits) via `/health`, `vp_get_project_info` / `vp://project`, and `vp-mcp-bridge doctor`, so AI agents, CLI tools, and tests query concrete capabilities instead of guessing from raw edition strings.
+   - Announce plugin startup, version, bridge loopback URL, and detected edition/capabilities cleanly in the Visual Paradigm Message Pane / `vp.log` (GUI-safe and headless-safe) so architects immediately see that the bridge is active.
+3. **Golden Specification Live Verification Suite (`//go:build live`):**
    - Fully automated live tests recreating canonical reference diagrams from official specifications (OMG *BPMN 2.0 by Example*, UML 2.5, SysML Requirements) verified against three oracles: canonical semantic equality (reusing the Model Diffing engine), SVG geometric invariants (no text clipping, sibling overlap checks, positive canvas coordinates), and optional OMG BPMN 2.0 XSD validation (if confirmed in the `v0.4.2` spike).
-   - Add a `sandbox.vpp` safety guard via `/health` (refusing to pollute real working `.vpp` projects unless explicitly overridden) and a `VP_LIVE_KEEP=1` toggle for human visual inspection.
-3. **Geometric Layout Lint Rules (`LAYOUT-*`):** Pure-domain bounds checks in the built-in linter (overlapping sibling shapes, shapes overflowing `Pool`/`Lane` containers, undersized `Requirement` boxes) giving AI agents millisecond layout feedback without multi-pass PNG export loops.
-4. **Client-Agnostic Guide Access (`vp_get_guide`):** Add a lightweight read-only `vp_get_guide(topic)` tool mirroring `vp://guides/*` so MCP clients that do not auto-surface MCP Resources (e.g., Antigravity) can reliably fetch notation guides on demand.
-5. **VP Decision Tables (`IDTB*` / `IDM*`):** Read/write modeling support strictly scoped to the API surface verified in `docs/spikes/decision-tables.md`.
-6. **Seam Hygiene & Rollback Symmetry:** Execute high-leverage structural items identified by the `v0.4.2` Seam-Level Architectural Review (targeted vertical package splits where evidence warrants, a concise ~10-line package map in `AGENTS.md`, and `adapter.write` <-> `BatchSnapshotManager` visual/caption rollback alignment).
-
+   - Add a `sandbox.vpp` safety guard via `/health` (refusing to pollute real working `.vpp` projects unless explicitly overridden), capability-driven auto-skipping on Community Edition, and a `VP_LIVE_KEEP=1` toggle for human visual inspection.
+4. **Geometric Layout Lint Rules (`LAYOUT-*`):** Pure-domain bounds checks in the built-in linter (overlapping sibling shapes, shapes overflowing `Pool`/`Lane` containers, undersized `Requirement` boxes) giving AI agents millisecond layout feedback without multi-pass PNG export loops.
+5. **Guide Discoverability & Agent Skill (`vp_get_guide` + `SKILL.md`):**
+   - Add a lightweight read-only `vp_get_guide(topic)` tool mirroring `vp://guides/*` and mention available guide topics in `ServerOptions.Instructions` so MCP clients that do not auto-surface MCP Resources (e.g., Antigravity) reliably fetch notation guides on demand.
+   - Ship a thin, workflow-focused `skills/visual-paradigm/SKILL.md` in the repository (topic trigger, high-level modeling/linting conventions, and pointers to `vp_get_guide` / `vp://guides/*` — keeping detailed notation specs single-sourced in the Go server).
+6. **VP Decision Tables (`IDTB*` / `IDM*`):** Read/write modeling support strictly scoped to the API surface verified in `docs/spikes/decision-tables.md`.
+7. **Seam Hygiene & Rollback Symmetry:** Execute high-leverage structural items identified by the `v0.4.2` Seam-Level Architectural Review (targeted vertical package splits where evidence warrants, a concise ~10-line package map in `AGENTS.md`, and `adapter.write` <-> `BatchSnapshotManager` visual/caption rollback alignment).
 ---
 
 ## Future / Backlog
