@@ -220,7 +220,7 @@ This document outlines the planned evolution of `vp-mcp-bridge` after the initia
 **Milestone Goal:** Elevate end-to-end model correctness and AI autonomy with semantic model diffing, automated Golden Specification live tests, zero-PNG geometric layout linting, client-agnostic guide retrieval, and Decision Table support (scoped by `v0.4.2` spike findings).
 
 ### Planned Packages *(finalized after `v0.4.2` Spikes & Seam Review)*
-1. **Semantic Model Diffing (CLI + Read-Only MCP):** Export canonical project snapshots and compute geometry-free structural diffs for design reviews and PR summaries per `docs/spikes/model-diffing.md`.
+1. **Semantic Model Diffing (CLI + Go Library):** Export canonical, geometry-free project and diagram snapshots (`schemaVersion: 1`) via the plugin HTTP bridge (`GET /snapshot`, `GET /diagrams/{id}/snapshot`) and compute dual-mode structural diffs (`--mode=project` and ID-independent `--mode=golden`) in Go (`internal/modeldiff`, `vp-mcp-bridge snapshot` / `diff`, `0` new MCP tools) per `docs/spikes/model-diffing.md`.
 2. **Runtime Capabilities & Plugin Startup Diagnostics:**
    - Expose structured runtime `capabilities` (available diagram types, export formats, edition/license limits) via `/health`, `vp_get_project_info` / `vp://project`, and `vp-mcp-bridge doctor`, so AI agents, CLI tools, and tests query concrete capabilities instead of guessing from raw edition strings.
    - Announce plugin startup, version, bridge loopback URL, and detected edition/capabilities cleanly in the Visual Paradigm Message Pane / `vp.log` (GUI-safe and headless-safe) so architects immediately see that the bridge is active.
@@ -233,7 +233,7 @@ This document outlines the planned evolution of `vp-mcp-bridge` after the initia
    - Ship a thin, workflow-focused `skills/visual-paradigm/SKILL.md` in the repository (topic trigger, high-level modeling/linting conventions, and pointers to `vp_get_guide` / `vp://guides/*` — keeping detailed notation specs single-sourced in the Go server).
 6. **VP Decision Tables (`IDTB*` / `IDM*`):** Read/write modeling support strictly scoped to the API surface verified in `docs/spikes/decision-tables.md`.
 7. **Spike — Use Case Details (Flow of Events) & Business Rules (`BusinessRuleEditorDiagram`):** Audit `.vp-api-index/` and run a disposable VP 18.1 Enterprise probe for structured Use Case scenario flows (main/alternative/exception flows, pre/post-conditions) and Business Rules (creation, linking to Use Cases / Requirements / BPMN tasks, and CE vs. EE capability gating), delivering `docs/spikes/use-case-details-and-business-rules.md`.
-8. **Seam Hygiene & Rollback Symmetry:** Execute high-leverage structural items identified by the `v0.4.2` Seam-Level Architectural Review (targeted vertical package splits where evidence warrants, a concise ~10-line package map in `AGENTS.md`, and `adapter.write` <-> `BatchSnapshotManager` visual/caption rollback alignment).
+8. **Seam Hygiene & Rollback Symmetry:** Resolve remaining structural and rollback findings from `docs/reviews/v0.4.2-seam-review.md`: fix `BatchDiagramStepExecutor` pre-existing model containment rollback (`F3`), restore `CaptionResetHelper` symmetry in `BatchSnapshotManager` (`F4`), tighten hexagonal package-direction assertions in `ArchitectureBoundaryTest` (`F11`), and evaluate complex `update_element` rollback (`attribute`/`operation`/`bpmn`) plus `IGeneralization` pre-delete cycle protection (`F9`).
 ---
 
 ## Future / Backlog
