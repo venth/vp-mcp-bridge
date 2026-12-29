@@ -17,7 +17,7 @@ public final class LintActiveDiagramAction implements VPActionController {
 
   @Override
   public void performAction(VPAction action) {
-    LintResultsView.showActiveDiagramValidation();
+    LintPanelHostController.showActiveDiagramValidation();
   }
 
   @Override
