@@ -8,6 +8,8 @@ import io.github.venth.vpmcp.ports.VpGateway;
 import io.github.venth.vpmcp.ports.VpGatewayTimeoutException;
 import io.github.venth.vpmcp.ports.VpNotFoundException;
 import io.github.venth.vpmcp.ports.VpPayloadTooLargeException;
+import io.github.venth.vpmcp.ports.VpSnapshotGateway;
+import io.github.venth.vpmcp.ports.VpSnapshotLimitExceededException;
 import io.github.venth.vpmcp.ports.VpValidationException;
 import io.github.venth.vpmcp.ports.VpWriteGateway;
 import java.io.BufferedInputStream;
@@ -98,7 +100,22 @@ public final class LoopbackHttpServer implements AutoCloseable {
       int port,
       String shutdownToken,
       Runnable shutdownCallback) {
-    this.readHandler = new ReadRequestHandler(gateway);
+    this(gateway, writeGateway, null, port, shutdownToken, shutdownCallback);
+  }
+
+  public LoopbackHttpServer(
+      VpGateway gateway, VpWriteGateway writeGateway, VpSnapshotGateway snapshotGateway, int port) {
+    this(gateway, writeGateway, snapshotGateway, port, null, null);
+  }
+
+  public LoopbackHttpServer(
+      VpGateway gateway,
+      VpWriteGateway writeGateway,
+      VpSnapshotGateway snapshotGateway,
+      int port,
+      String shutdownToken,
+      Runnable shutdownCallback) {
+    this.readHandler = new ReadRequestHandler(gateway, snapshotGateway);
     this.writeHandler = writeGateway != null ? new WriteRequestHandler(writeGateway) : null;
     if (port < 0 || port > 65535) {
       throw new IllegalArgumentException("Port must be between 0 and 65535, got: " + port);
@@ -294,7 +311,6 @@ public final class LoopbackHttpServer implements AutoCloseable {
             Collections.emptyMap());
         return;
       }
-
       if (request.contentLength > MAX_BODY_BYTES) {
         writeErrorResponse(
             socket,
@@ -333,25 +349,12 @@ public final class LoopbackHttpServer implements AutoCloseable {
 
       if (SHUTDOWN_PATH.equals(request.rawPath) && shutdownToken != null) {
         if (!"POST".equals(request.method)) {
-          writeErrorResponse(
-              socket,
-              in,
-              out,
-              405,
-              "Method Not Allowed",
-              "Only POST is supported for " + SHUTDOWN_PATH,
-              Collections.singletonMap("Allow", "POST"));
+          writeMethodNotAllowed(socket, in, out, "POST", SHUTDOWN_PATH);
           return;
         }
         if (!hasValidShutdownToken(request.headers)) {
           writeErrorResponse(
-              socket,
-              in,
-              out,
-              403,
-              "Forbidden",
-              "Invalid or missing shutdown token",
-              Collections.emptyMap());
+              socket, in, out, 403, "Forbidden", "Invalid or missing shutdown token");
           return;
         }
         writeJsonResponse(
@@ -377,14 +380,7 @@ public final class LoopbackHttpServer implements AutoCloseable {
           return;
         }
         if (writeHandler != null) {
-          writeErrorResponse(
-              socket,
-              in,
-              out,
-              405,
-              "Method Not Allowed",
-              "Only GET, POST are supported for /diagrams",
-              Collections.singletonMap("Allow", "GET, POST"));
+          writeMethodNotAllowed(socket, in, out, "GET, POST", "/diagrams");
           return;
         }
         requireGet(socket, in, out, request.method, "/diagrams");
@@ -430,14 +426,8 @@ public final class LoopbackHttpServer implements AutoCloseable {
                   socket, in, out, writeHandler.handleRemoveDiagramElement(diagramId, shapeId));
               return;
             }
-            writeErrorResponse(
-                socket,
-                in,
-                out,
-                405,
-                "Method Not Allowed",
-                "Only PATCH, DELETE are supported for /diagrams/{diagramId}/elements/{shapeId}",
-                Collections.singletonMap("Allow", "PATCH, DELETE"));
+            writeMethodNotAllowed(
+                socket, in, out, "PATCH, DELETE", "/diagrams/{diagramId}/elements/{shapeId}");
             return;
           }
         }
@@ -489,14 +479,7 @@ public final class LoopbackHttpServer implements AutoCloseable {
               writeHandler.handleDeleteTraceabilityLink(sourceId, targetId, kind, relationshipId));
           return;
         }
-        writeErrorResponse(
-            socket,
-            in,
-            out,
-            405,
-            "Method Not Allowed",
-            "Only POST, DELETE are supported for /traceability-links",
-            Collections.singletonMap("Allow", "POST, DELETE"));
+        writeMethodNotAllowed(socket, in, out, "POST, DELETE", "/traceability-links");
         return;
       }
 
@@ -523,14 +506,7 @@ public final class LoopbackHttpServer implements AutoCloseable {
             return;
           }
           if (writeHandler != null) {
-            writeErrorResponse(
-                socket,
-                in,
-                out,
-                405,
-                "Method Not Allowed",
-                "Only GET, PATCH, DELETE are supported for /elements/{id}",
-                Collections.singletonMap("Allow", "GET, PATCH, DELETE"));
+            writeMethodNotAllowed(socket, in, out, "GET, PATCH, DELETE", "/elements/{id}");
             return;
           }
           requireGet(socket, in, out, request.method, "/elements/{id}");
@@ -549,8 +525,7 @@ public final class LoopbackHttpServer implements AutoCloseable {
         }
       }
 
-      writeErrorResponse(
-          socket, in, out, 404, "Not Found", "Endpoint not found", Collections.emptyMap());
+      writeErrorResponse(socket, in, out, 404, "Not Found", "Endpoint not found");
     } catch (VpBatchExecutionException e) {
       writeJsonResponse(
           socket,
@@ -561,24 +536,18 @@ public final class LoopbackHttpServer implements AutoCloseable {
           e.getErrorResponse(),
           Collections.emptyMap());
     } catch (BadRequestException | VpValidationException e) {
-      writeErrorResponse(
-          socket, in, out, 400, "Bad Request", e.getMessage(), Collections.emptyMap());
+      writeErrorResponse(socket, in, out, 400, "Bad Request", e.getMessage());
     } catch (VpNotFoundException e) {
-      writeErrorResponse(socket, in, out, 404, "Not Found", e.getMessage(), Collections.emptyMap());
+      writeErrorResponse(socket, in, out, 404, "Not Found", e.getMessage());
     } catch (VpConflictException e) {
-      writeErrorResponse(socket, in, out, 409, "Conflict", e.getMessage(), Collections.emptyMap());
+      writeErrorResponse(socket, in, out, 409, "Conflict", e.getMessage());
     } catch (VpPayloadTooLargeException e) {
-      writeErrorResponse(
-          socket, in, out, 413, "Payload Too Large", e.getMessage(), Collections.emptyMap());
+      writeErrorResponse(socket, in, out, 413, "Payload Too Large", e.getMessage());
+    } catch (VpSnapshotLimitExceededException e) {
+      writeErrorResponse(socket, in, out, 422, "Unprocessable Entity", e.getMessage());
     } catch (VpGatewayTimeoutException e) {
       writeErrorResponse(
-          socket,
-          in,
-          out,
-          503,
-          "Service Unavailable",
-          "Visual Paradigm EDT is unavailable",
-          Collections.emptyMap());
+          socket, in, out, 503, "Service Unavailable", "Visual Paradigm EDT is unavailable");
     } catch (RuntimeException e) {
       String exceptionName = e.getClass().getSimpleName();
       if (exceptionName.isEmpty()) {
@@ -599,8 +568,7 @@ public final class LoopbackHttpServer implements AutoCloseable {
           out,
           500,
           "Internal Server Error",
-          "Unexpected bridge error (" + exceptionName + ")",
-          Collections.emptyMap());
+          "Unexpected bridge error (" + exceptionName + ")");
     }
   }
 
@@ -812,6 +780,34 @@ public final class LoopbackHttpServer implements AutoCloseable {
       }
     }
     return true;
+  }
+
+  private void writeMethodNotAllowed(
+      Socket socket, InputStream in, OutputStream out, String allow, String endpointLabel)
+      throws IOException {
+    writeErrorResponse(
+        socket,
+        in,
+        out,
+        405,
+        "Method Not Allowed",
+        "Only "
+            + allow
+            + (allow.indexOf(',') >= 0 ? " are " : " is ")
+            + "supported for "
+            + endpointLabel,
+        Collections.singletonMap("Allow", allow));
+  }
+
+  private void writeErrorResponse(
+      Socket socket,
+      InputStream in,
+      OutputStream out,
+      int status,
+      String reasonPhrase,
+      String message)
+      throws IOException {
+    writeErrorResponse(socket, in, out, status, reasonPhrase, message, Collections.emptyMap());
   }
 
   private void writeErrorResponse(

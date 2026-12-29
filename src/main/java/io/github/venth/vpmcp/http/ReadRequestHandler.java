@@ -17,8 +17,10 @@ import io.github.venth.vpmcp.domain.TraceabilityGraphDto;
 import io.github.venth.vpmcp.domain.linter.DiagramLinter;
 import io.github.venth.vpmcp.domain.linter.DiagramValidationResultDto;
 import io.github.venth.vpmcp.domain.linter.ValidationSeverity;
+import io.github.venth.vpmcp.domain.snapshot.SnapshotWireDto;
 import io.github.venth.vpmcp.ports.VpGateway;
 import io.github.venth.vpmcp.ports.VpNotFoundException;
+import io.github.venth.vpmcp.ports.VpSnapshotGateway;
 import io.github.venth.vpmcp.ports.VpValidationException;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
@@ -46,12 +48,23 @@ final class ReadRequestHandler {
   private static final int MAX_TRACEABILITY_MAX_NODES = 1000;
 
   private final VpGateway gateway;
+  private final VpSnapshotGateway snapshotGateway;
 
   ReadRequestHandler(VpGateway gateway) {
+    this(gateway, null);
+  }
+
+  ReadRequestHandler(VpGateway gateway, VpSnapshotGateway snapshotGateway) {
     this.gateway = Objects.requireNonNull(gateway, "gateway must not be null");
+    this.snapshotGateway = snapshotGateway;
   }
 
   ReadResponse handleReadRoute(String method, String rawPath, String rawQuery) {
+    if (snapshotGateway != null && "/snapshot".equals(rawPath)) {
+      return "GET".equals(method)
+          ? handleGetProjectSnapshot(rawQuery)
+          : methodNotAllowed("/snapshot");
+    }
     if ("/health".equals(rawPath)) {
       return "GET".equals(method) ? handleHealth() : methodNotAllowed("/health");
     }
@@ -95,6 +108,11 @@ final class ReadRequestHandler {
             ? handleValidateDiagram(parts[0], rawQuery)
             : methodNotAllowed("/diagrams/{id}/validate");
       }
+      if (snapshotGateway != null && parts.length == 2 && "snapshot".equals(parts[1])) {
+        return "GET".equals(method)
+            ? handleGetDiagramSnapshot(parts[0], rawQuery)
+            : methodNotAllowed("/diagrams/{id}/snapshot");
+      }
     }
     if (rawPath.startsWith("/elements/")) {
       String rawSegment = rawPath.substring("/elements/".length());
@@ -114,6 +132,28 @@ final class ReadRequestHandler {
         "Method Not Allowed",
         new ErrorResponse(405, "Method Not Allowed", "Only GET is supported for " + endpointLabel),
         Collections.singletonMap("Allow", "GET"));
+  }
+
+  ReadResponse handleGetProjectSnapshot(String rawQuery) {
+    Map<String, String> queryParams = parseQueryParams(rawQuery);
+    boolean includeDocs = parseBooleanParam(queryParams, "includeDocs", true);
+    boolean includeTaggedValues = parseBooleanParam(queryParams, "includeTaggedValues", true);
+    SnapshotWireDto snapshot =
+        snapshotGateway.exportProjectSnapshot(includeDocs, includeTaggedValues);
+    return ReadResponse.ok(snapshot);
+  }
+
+  ReadResponse handleGetDiagramSnapshot(String rawDiagramId, String rawQuery) {
+    String diagramId = requireValidId(rawDiagramId, "Invalid diagram identifier");
+    Map<String, String> queryParams = parseQueryParams(rawQuery);
+    boolean includeDocs = parseBooleanParam(queryParams, "includeDocs", true);
+    boolean includeTaggedValues = parseBooleanParam(queryParams, "includeTaggedValues", true);
+    Optional<SnapshotWireDto> snapshot =
+        snapshotGateway.exportDiagramSnapshot(diagramId, includeDocs, includeTaggedValues);
+    if (snapshot.isEmpty()) {
+      throw new VpNotFoundException("Diagram not found: " + diagramId);
+    }
+    return ReadResponse.ok(snapshot.get());
   }
 
   ReadResponse handleHealth() {

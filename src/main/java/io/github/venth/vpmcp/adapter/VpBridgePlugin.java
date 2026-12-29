@@ -5,8 +5,10 @@ import com.vp.plugin.VPPlugin;
 import com.vp.plugin.VPPluginCommandLineSupport;
 import com.vp.plugin.VPPluginInfo;
 import com.vp.plugin.ViewManager;
+import io.github.venth.vpmcp.adapter.snapshot.SnapshotExportService;
 import io.github.venth.vpmcp.http.LoopbackHttpServer;
 import io.github.venth.vpmcp.ports.VpGateway;
+import io.github.venth.vpmcp.ports.VpSnapshotGateway;
 import io.github.venth.vpmcp.ports.VpWriteGateway;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -31,6 +33,7 @@ public final class VpBridgePlugin implements VPPlugin, VPPluginCommandLineSuppor
 
   private final Supplier<VpGateway> gatewayFactory;
   private final Supplier<VpWriteGateway> writeGatewayFactory;
+  private final Supplier<VpSnapshotGateway> snapshotGatewayFactory;
   private final IntSupplier portSupplier;
   private final Supplier<ViewManager> viewManagerSupplier;
   private final Supplier<String> shutdownTokenSupplier;
@@ -42,6 +45,7 @@ public final class VpBridgePlugin implements VPPlugin, VPPluginCommandLineSuppor
     this(
         VpApiGateway::new,
         VpWriteApiGateway::new,
+        SnapshotExportService::new,
         LoopbackHttpServer::resolvePort,
         () -> {
           ApplicationManager appManager = ApplicationManager.instance();
@@ -88,9 +92,29 @@ public final class VpBridgePlugin implements VPPlugin, VPPluginCommandLineSuppor
       Supplier<ViewManager> viewManagerSupplier,
       Supplier<String> shutdownTokenSupplier,
       Consumer<Path> fixtureGenerator) {
+    this(
+        gatewayFactory,
+        writeGatewayFactory,
+        () -> null,
+        portSupplier,
+        viewManagerSupplier,
+        shutdownTokenSupplier,
+        fixtureGenerator);
+  }
+
+  VpBridgePlugin(
+      Supplier<VpGateway> gatewayFactory,
+      Supplier<VpWriteGateway> writeGatewayFactory,
+      Supplier<VpSnapshotGateway> snapshotGatewayFactory,
+      IntSupplier portSupplier,
+      Supplier<ViewManager> viewManagerSupplier,
+      Supplier<String> shutdownTokenSupplier,
+      Consumer<Path> fixtureGenerator) {
     this.gatewayFactory = Objects.requireNonNull(gatewayFactory, "gatewayFactory must not be null");
     this.writeGatewayFactory =
         Objects.requireNonNull(writeGatewayFactory, "writeGatewayFactory must not be null");
+    this.snapshotGatewayFactory =
+        Objects.requireNonNull(snapshotGatewayFactory, "snapshotGatewayFactory must not be null");
     this.portSupplier = Objects.requireNonNull(portSupplier, "portSupplier must not be null");
     this.viewManagerSupplier =
         Objects.requireNonNull(viewManagerSupplier, "viewManagerSupplier must not be null");
@@ -108,7 +132,8 @@ public final class VpBridgePlugin implements VPPlugin, VPPluginCommandLineSuppor
       int port = portSupplier.getAsInt();
       VpGateway gateway = gatewayFactory.get();
       VpWriteGateway writeGateway = writeGatewayFactory.get();
-      candidate = new LoopbackHttpServer(gateway, writeGateway, port);
+      VpSnapshotGateway snapshotGateway = snapshotGatewayFactory.get();
+      candidate = new LoopbackHttpServer(gateway, writeGateway, snapshotGateway, port);
       candidate.start();
       this.server = candidate;
       VpPluginRuntime.setActiveGateway(gateway);
@@ -163,11 +188,12 @@ public final class VpBridgePlugin implements VPPlugin, VPPluginCommandLineSuppor
             options.shutdownToken != null ? options.shutdownToken : shutdownTokenSupplier.get();
         VpGateway gateway = gatewayFactory.get();
         VpWriteGateway writeGateway = writeGatewayFactory.get();
+        VpSnapshotGateway snapshotGateway = snapshotGatewayFactory.get();
         candidate =
             (token != null && !token.isBlank())
                 ? new LoopbackHttpServer(
-                    gateway, writeGateway, port, token, shutdownLatch::countDown)
-                : new LoopbackHttpServer(gateway, writeGateway, port);
+                    gateway, writeGateway, snapshotGateway, port, token, shutdownLatch::countDown)
+                : new LoopbackHttpServer(gateway, writeGateway, snapshotGateway, port);
         candidate.start();
         this.server = candidate;
         boundPort = candidate.getPort();

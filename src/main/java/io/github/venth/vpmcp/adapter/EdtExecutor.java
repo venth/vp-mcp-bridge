@@ -1,6 +1,7 @@
 package io.github.venth.vpmcp.adapter;
 
 import io.github.venth.vpmcp.ports.VpGatewayTimeoutException;
+import java.time.Duration;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -37,7 +38,24 @@ public final class EdtExecutor {
   }
 
   public <T> T supply(Supplier<T> supplier) {
+    return supply(supplier, timeout, timeUnit);
+  }
+
+  public <T> T supply(Supplier<T> supplier, Duration customTimeout) {
+    Objects.requireNonNull(customTimeout, "customTimeout must not be null");
+    long millis = customTimeout.toMillis();
+    if (millis <= 0) {
+      throw new IllegalArgumentException("customTimeout must be positive, got: " + customTimeout);
+    }
+    return supply(supplier, millis, TimeUnit.MILLISECONDS);
+  }
+
+  public <T> T supply(Supplier<T> supplier, long customTimeout, TimeUnit customTimeUnit) {
     Objects.requireNonNull(supplier, "supplier must not be null");
+    if (customTimeout <= 0) {
+      throw new IllegalArgumentException("timeout must be positive, got: " + customTimeout);
+    }
+    Objects.requireNonNull(customTimeUnit, "timeUnit must not be null");
     if (SwingUtilities.isEventDispatchThread()) {
       return supplier.get();
     }
@@ -53,11 +71,11 @@ public final class EdtExecutor {
         });
 
     try {
-      return future.get(timeout, timeUnit);
+      return future.get(customTimeout, customTimeUnit);
     } catch (TimeoutException e) {
       future.cancel(false);
       throw new VpGatewayTimeoutException(
-          "Timed out after " + timeout + " " + timeUnit + " waiting for Swing EDT", e);
+          "Timed out after " + customTimeout + " " + customTimeUnit + " waiting for Swing EDT", e);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       throw new VpGatewayTimeoutException("Interrupted while waiting for Swing EDT", e);

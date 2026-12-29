@@ -80,7 +80,7 @@ public final class RepositoryNavigationService {
   private static final Set<String> PACKAGE_CONTAINER_TYPES =
       Set.of("Package", "Model", "Subsystem");
 
-  private static final Set<String> EXCLUDED_ORPHAN_TYPES =
+  public static final Set<String> EXCLUDED_ORPHAN_TYPES =
       Set.of(
           // Logical containers / repository folders
           "Package",
