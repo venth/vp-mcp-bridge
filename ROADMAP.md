@@ -233,7 +233,7 @@ This document outlines the planned evolution of `vp-mcp-bridge` after the initia
    - Ship a thin, workflow-focused `skills/visual-paradigm/SKILL.md` in the repository (topic trigger, high-level modeling/linting conventions, and pointers to `vp_get_guide` / `vp://guides/*` — keeping detailed notation specs single-sourced in the Go server).
 6. **VP Decision Tables (`IDTB*` / `IDM*`):** Read/write modeling support strictly scoped to the API surface verified in `docs/spikes/decision-tables.md`.
 7. **Spike — Use Case Details (Flow of Events) & Business Rules (`BusinessRuleEditorDiagram`):** Audit `.vp-api-index/` and run a disposable VP 18.1 Enterprise probe for structured Use Case scenario flows (main/alternative/exception flows, pre/post-conditions) and Business Rules (creation, linking to Use Cases / Requirements / BPMN tasks, and CE vs. EE capability gating), delivering `docs/spikes/use-case-details-and-business-rules.md`.
-7. **Seam Hygiene & Rollback Symmetry:** Execute high-leverage structural items identified by the `v0.4.2` Seam-Level Architectural Review (targeted vertical package splits where evidence warrants, a concise ~10-line package map in `AGENTS.md`, and `adapter.write` <-> `BatchSnapshotManager` visual/caption rollback alignment).
+8. **Seam Hygiene & Rollback Symmetry:** Execute high-leverage structural items identified by the `v0.4.2` Seam-Level Architectural Review (targeted vertical package splits where evidence warrants, a concise ~10-line package map in `AGENTS.md`, and `adapter.write` <-> `BatchSnapshotManager` visual/caption rollback alignment).
 ---
 
 ## Future / Backlog
