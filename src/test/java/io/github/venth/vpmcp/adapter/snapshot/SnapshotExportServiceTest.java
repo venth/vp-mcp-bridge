@@ -16,6 +16,8 @@ import com.vp.plugin.diagram.shape.IBPPoolUIModel;
 import com.vp.plugin.diagram.shape.IBPSubProcessUIModel;
 import com.vp.plugin.model.IActionTypeCall;
 import com.vp.plugin.model.IActionTypeReturn;
+import com.vp.plugin.model.IActivation;
+import com.vp.plugin.model.IActivity;
 import com.vp.plugin.model.IAssociation;
 import com.vp.plugin.model.IAssociationEnd;
 import com.vp.plugin.model.IAttribute;
@@ -23,20 +25,25 @@ import com.vp.plugin.model.IBPIntermediateEvent;
 import com.vp.plugin.model.IBPPool;
 import com.vp.plugin.model.IBPSubProcess;
 import com.vp.plugin.model.IClass;
+import com.vp.plugin.model.ICombinedFragment;
 import com.vp.plugin.model.IExtend;
 import com.vp.plugin.model.IExtensionPoint;
 import com.vp.plugin.model.IInteractionActor;
 import com.vp.plugin.model.IInteractionLifeLine;
+import com.vp.plugin.model.IInteractionOperand;
 import com.vp.plugin.model.IMessage;
 import com.vp.plugin.model.IModelElement;
+import com.vp.plugin.model.IOperation;
 import com.vp.plugin.model.IPackage;
 import com.vp.plugin.model.IProject;
 import com.vp.plugin.model.IRelationship;
+import com.vp.plugin.model.IState2;
 import com.vp.plugin.model.IStereotype;
 import com.vp.plugin.model.ITaggedValue;
 import com.vp.plugin.model.ITaggedValueContainer;
 import com.vp.plugin.model.property.IModelProperty;
 import io.github.venth.vpmcp.adapter.EdtExecutor;
+import io.github.venth.vpmcp.adapter.TraceabilityService;
 import io.github.venth.vpmcp.domain.snapshot.SnapshotDiagramDto;
 import io.github.venth.vpmcp.domain.snapshot.SnapshotDiagramEdgeDto;
 import io.github.venth.vpmcp.domain.snapshot.SnapshotDiagramNodeDto;
@@ -405,6 +412,426 @@ class SnapshotExportServiceTest {
     assertThat(result.get().getElements())
         .extracting(SnapshotElementDto::getId)
         .containsExactlyInAnyOrder("ll-1", "p-sub", "p-root", "c-target");
+  }
+
+  @Test
+  void shouldClearElementIdForNoiseFilteredNodesAndNonRelationshipEdges() {
+    ICombinedFragment cf =
+        proxy(
+            ICombinedFragment.class,
+            Map.of("getId", "cf-1", "getModelType", "CombinedFragment", "getName", "alt"));
+    IInteractionOperand operand =
+        proxy(
+            IInteractionOperand.class,
+            Map.of(
+                "getId",
+                "op-1",
+                "getModelType",
+                "InteractionOperand",
+                "getName",
+                "then",
+                "getParent",
+                cf));
+    IActivity entryBehavior =
+        proxy(
+            IActivity.class,
+            Map.of("getId", "act-entry", "getModelType", "Activity", "getName", "onEnter"));
+    IState2 state =
+        proxy(
+            IState2.class,
+            Map.of(
+                "getId",
+                "st-1",
+                "getModelType",
+                "State2",
+                "getName",
+                "Running",
+                "getEntry",
+                entryBehavior));
+    setParent(entryBehavior, state);
+    IModelElement nonRelAnchor = basicElement("anc-1", "Anchor", "note-link", null);
+    IActivation modeledActivation =
+        proxy(
+            IActivation.class,
+            Map.of("getId", "act-model-1", "getModelType", "Activation", "getName", ""));
+
+    IShapeUIModel operandShape = shape("sh-op", "InteractionOperand", operand, null);
+    IShapeUIModel entryShape = shape("sh-entry", "Activity", entryBehavior, null);
+    IShapeUIModel activationShape = shape("sh-act-m", "Activation", modeledActivation, null);
+    IConnectorUIModel nonRelConn =
+        connector("edge-anchor", nonRelAnchor, operandShape, entryShape, new Point[0]);
+    IDiagramUIModel diag =
+        diagram(
+            "d-f1",
+            IDiagramTypeConstants.DIAGRAM_TYPE_INTERACTION_DIAGRAM,
+            "F1Diag",
+            new IShapeUIModel[] {operandShape, entryShape, activationShape},
+            new IConnectorUIModel[] {nonRelConn});
+
+    IProject proj =
+        project("F1", List.of(cf, operand, state, entryBehavior, nonRelAnchor), List.of(diag));
+    SnapshotExportService service = serviceFor(proj, 100, 100, 10);
+
+    SnapshotWireDto projectSnap = service.exportProjectSnapshot(true, true);
+    Set<String> projElemIds =
+        projectSnap.getElements().stream()
+            .map(SnapshotElementDto::getId)
+            .collect(Collectors.toSet());
+    assertThat(projElemIds)
+        .contains("cf-1", "st-1")
+        .doesNotContain("op-1", "act-entry", "act-model-1");
+    SnapshotDiagramDto projDiag = projectSnap.getDiagrams().get(0);
+    assertThat(projDiag.getNodes()).allSatisfy(n -> assertThat(n.getElementId()).isNull());
+    assertThat(projDiag.getEdges().get(0).getRelationshipId()).isNull();
+
+    SnapshotWireDto diagSnap = service.exportDiagramSnapshot("d-f1", true, true).orElseThrow();
+    assertThat(diagSnap.getElements())
+        .extracting(SnapshotElementDto::getId)
+        .containsExactlyInAnyOrder("cf-1", "st-1");
+    assertThat(diagSnap.getDiagrams().get(0).getNodes())
+        .allSatisfy(n -> assertThat(n.getElementId()).isNull());
+    assertThat(diagSnap.getDiagrams().get(0).getEdges().get(0).getRelationshipId()).isNull();
+  }
+
+  @Test
+  void shouldEnforceMaxRelationshipsCeilingInDiagramSnapshot() {
+    IClass c1 = simpleClass("c-1", "One", null, null, null);
+    IClass c2 = simpleClass("c-2", "Two", null, null, null);
+    IRelationship r1 = simpleRel("r-1", "Dependency", "d1", c1, c2);
+    IRelationship r2 = simpleRel("r-2", "Dependency", "d2", c1, c2);
+    IRelationship r3 = simpleRel("r-3", "Dependency", "d3", c1, c2);
+
+    IShapeUIModel s1 = shape("sh-1", "Class", c1, null);
+    IShapeUIModel s2 = shape("sh-2", "Class", c2, null);
+    IConnectorUIModel e1 = connector("e-1", r1, s1, s2, new Point[0]);
+    IConnectorUIModel e2 = connector("e-2", r2, s1, s2, new Point[0]);
+    IConnectorUIModel e3 = connector("e-3", r3, s1, s2, new Point[0]);
+    IDiagramUIModel diag =
+        diagram(
+            "d-limit",
+            IDiagramTypeConstants.DIAGRAM_TYPE_CLASS_DIAGRAM,
+            "LimitDiag",
+            new IShapeUIModel[] {s1, s2},
+            new IConnectorUIModel[] {e1, e2, e3});
+
+    IProject proj = project("F2", List.of(c1, c2, r1, r2, r3), List.of(diag));
+    assertThatThrownBy(
+            () -> serviceFor(proj, 100, 2, 10).exportDiagramSnapshot("d-limit", true, true))
+        .isInstanceOf(VpSnapshotLimitExceededException.class)
+        .hasMessageContaining("relationship");
+  }
+
+  @Test
+  void shouldTieBreakSequenceMessagesViaActivationOwnerAndOperationName() {
+    IInteractionLifeLine llAlpha =
+        proxy(
+            IInteractionLifeLine.class,
+            Map.of("getId", "ll-a", "getModelType", "InteractionLifeLine", "getName", "Alpha"));
+    IInteractionLifeLine llBeta =
+        proxy(
+            IInteractionLifeLine.class,
+            Map.of("getId", "ll-b", "getModelType", "InteractionLifeLine", "getName", "Beta"));
+    IInteractionLifeLine llTarget =
+        proxy(
+            IInteractionLifeLine.class,
+            Map.of("getId", "ll-t", "getModelType", "InteractionLifeLine", "getName", "Target"));
+
+    IShapeUIModel shAlpha = shape("sh-ll-a", "InteractionLifeLine", llAlpha, null);
+    IShapeUIModel shBeta = shape("sh-ll-b", "InteractionLifeLine", llBeta, null);
+    IShapeUIModel shTarget = shape("sh-ll-t", "InteractionLifeLine", llTarget, null);
+    IShapeUIModel actAlpha = shape("sh-act-a", "Activation", null, shAlpha);
+    IShapeUIModel actBeta = shape("sh-act-b", "Activation", null, shBeta);
+    IShapeUIModel actTarget = shape("sh-act-t", "Activation", null, shTarget);
+
+    IMessage msgFromAlpha =
+        message("m-a", "handle", llAlpha, llTarget, proxy(IActionTypeCall.class, Map.of()));
+    IMessage msgFromBeta =
+        message("m-b", "handle", llBeta, llTarget, proxy(IActionTypeCall.class, Map.of()));
+
+    Point samePoint = new Point(100, 200);
+    IConnectorUIModel cAlpha =
+        connector("e-alpha", msgFromAlpha, actAlpha, actTarget, new Point[] {samePoint});
+    IConnectorUIModel cBeta =
+        connector("e-beta", msgFromBeta, actBeta, actTarget, new Point[] {samePoint});
+
+    IDiagramUIModel diagFwd =
+        diagram(
+            "seq-act",
+            IDiagramTypeConstants.DIAGRAM_TYPE_INTERACTION_DIAGRAM,
+            "SeqAct",
+            new IShapeUIModel[] {shAlpha, shBeta, shTarget, actAlpha, actBeta, actTarget},
+            new IConnectorUIModel[] {cAlpha, cBeta});
+    IDiagramUIModel diagRev =
+        diagram(
+            "seq-act",
+            IDiagramTypeConstants.DIAGRAM_TYPE_INTERACTION_DIAGRAM,
+            "SeqAct",
+            new IShapeUIModel[] {shAlpha, shBeta, shTarget, actAlpha, actBeta, actTarget},
+            new IConnectorUIModel[] {cBeta, cAlpha});
+
+    List<IModelElement> elems = List.of(llAlpha, llBeta, llTarget, msgFromAlpha, msgFromBeta);
+    SnapshotWireDto wFwd =
+        serviceFor(project("P", elems, List.of(diagFwd)), 100, 100, 10)
+            .exportProjectSnapshot(true, true);
+    SnapshotWireDto wRev =
+        serviceFor(project("P", elems, List.of(diagRev)), 100, 100, 10)
+            .exportProjectSnapshot(true, true);
+
+    List<String> fwdSources =
+        wFwd.getDiagrams().get(0).getEdges().stream()
+            .map(SnapshotDiagramEdgeDto::getSourceNodeId)
+            .collect(Collectors.toList());
+    List<String> revSources =
+        wRev.getDiagrams().get(0).getEdges().stream()
+            .map(SnapshotDiagramEdgeDto::getSourceNodeId)
+            .collect(Collectors.toList());
+    assertThat(fwdSources).containsExactly("sh-act-a", "sh-act-b");
+    assertThat(revSources).isEqualTo(fwdSources);
+    assertThat(wRev.getDiagrams().get(0).getEdges())
+        .extracting(SnapshotDiagramEdgeDto::getSequenceIndex)
+        .containsExactly(0, 1);
+
+    // Unnamed operation-bound messages at same (sortY, sortX) break ties by operationName
+    IOperation opAlpha =
+        proxy(
+            IOperation.class,
+            Map.of("getId", "op-a", "getModelType", "Operation", "getName", "alphaOp"));
+    IOperation opBeta =
+        proxy(
+            IOperation.class,
+            Map.of("getId", "op-b", "getModelType", "Operation", "getName", "betaOp"));
+    IMessage msgOpA =
+        message(
+            "m-op-a",
+            "",
+            llAlpha,
+            llTarget,
+            proxy(IActionTypeCall.class, Map.of("getOperation", opAlpha)));
+    IMessage msgOpB =
+        message(
+            "m-op-b",
+            "",
+            llAlpha,
+            llTarget,
+            proxy(IActionTypeCall.class, Map.of("getOperation", opBeta)));
+    Point opPoint = new Point(100, 300);
+    IConnectorUIModel cOpA =
+        connector("e-op-a", msgOpA, actAlpha, actTarget, new Point[] {opPoint});
+    IConnectorUIModel cOpB =
+        connector("e-op-b", msgOpB, actAlpha, actTarget, new Point[] {opPoint});
+
+    IDiagramUIModel diagOpFwd =
+        diagram(
+            "seq-op",
+            IDiagramTypeConstants.DIAGRAM_TYPE_INTERACTION_DIAGRAM,
+            "SeqOp",
+            new IShapeUIModel[] {shAlpha, shTarget, actAlpha, actTarget},
+            new IConnectorUIModel[] {cOpA, cOpB});
+    IDiagramUIModel diagOpRev =
+        diagram(
+            "seq-op",
+            IDiagramTypeConstants.DIAGRAM_TYPE_INTERACTION_DIAGRAM,
+            "SeqOp",
+            new IShapeUIModel[] {shAlpha, shTarget, actAlpha, actTarget},
+            new IConnectorUIModel[] {cOpB, cOpA});
+    List<IModelElement> opElems = List.of(llAlpha, llTarget, msgOpA, msgOpB);
+    SnapshotWireDto wOpFwd =
+        serviceFor(project("P", opElems, List.of(diagOpFwd)), 100, 100, 10)
+            .exportProjectSnapshot(true, true);
+    SnapshotWireDto wOpRev =
+        serviceFor(project("P", opElems, List.of(diagOpRev)), 100, 100, 10)
+            .exportProjectSnapshot(true, true);
+    assertThat(wOpFwd.getDiagrams().get(0).getEdges())
+        .extracting(SnapshotDiagramEdgeDto::getRelationshipId)
+        .containsExactly("m-op-a", "m-op-b");
+    assertThat(wOpRev.getDiagrams().get(0).getEdges())
+        .extracting(SnapshotDiagramEdgeDto::getRelationshipId)
+        .containsExactly("m-op-a", "m-op-b");
+  }
+
+  @Test
+  void shouldCloseDiagramSnapshotOverRelationshipTaggedValuesAndTransitFrom() {
+    IPackage rootPkg = pkg("p-root", "root", null);
+    IClass taggedRefCls = simpleClass("c-tv-ref", "TaggedRef", rootPkg, null, null);
+    IClass clsA = simpleClass("c-a", "ClassA", null, null, null);
+
+    IModelProperty transitFromProp =
+        new IModelProperty(
+            TraceabilityService.PROP_TRANSIT_FROM, IModelProperty.TYPE_TRANSIT_FROM, null) {
+          @Override
+          public Object getValue() {
+            return new IModelElement[] {clsA};
+          }
+
+          @Override
+          public IModelElement[] getValueAsModelCollection() {
+            return new IModelElement[] {clsA};
+          }
+
+          @Override
+          public void setValue(Object value) {}
+
+          @Override
+          public boolean isAllowModify() {
+            return false;
+          }
+        };
+    IModelElement clsB =
+        (IModelElement)
+            Proxy.newProxyInstance(
+                IClass.class.getClassLoader(),
+                new Class<?>[] {IClass.class},
+                (p, m, a) -> {
+                  switch (m.getName()) {
+                    case "getId":
+                      return "c-b";
+                    case "getModelType":
+                      return "Class";
+                    case "getName":
+                      return "ClassB";
+                    case "getModelPropertyByName":
+                      return TraceabilityService.PROP_TRANSIT_FROM.equals(a[0])
+                          ? transitFromProp
+                          : null;
+                    case "hashCode":
+                      return System.identityHashCode(p);
+                    case "equals":
+                      return p == a[0];
+                    default:
+                      return m.getReturnType() == boolean.class
+                          ? false
+                          : (m.getReturnType() == int.class ? 0 : null);
+                  }
+                });
+
+    ITaggedValue refTag =
+        proxy(
+            ITaggedValue.class,
+            Map.of(
+                "getName",
+                "spec",
+                "getType",
+                ITaggedValue.TYPE_MODEL_ELEMENT,
+                "getValueAsModel",
+                taggedRefCls));
+    ITaggedValueContainer tvContainer =
+        proxy(
+            ITaggedValueContainer.class, Map.of("toTaggedValueArray", new ITaggedValue[] {refTag}));
+    IRelationship rel =
+        proxy(
+            IRelationship.class,
+            Map.of(
+                "getId",
+                "rel-tv",
+                "getModelType",
+                "Dependency",
+                "getName",
+                "uses",
+                "getFrom",
+                clsA,
+                "getTo",
+                clsB,
+                "getTaggedValues",
+                tvContainer));
+
+    IShapeUIModel shA = shape("sh-a", "Class", clsA, null);
+    IShapeUIModel shB = shape("sh-b", "Class", clsB, null);
+    IConnectorUIModel conn = connector("e-tv", rel, shA, shB, new Point[0]);
+    IDiagramUIModel diag =
+        diagram(
+            "d-f4",
+            IDiagramTypeConstants.DIAGRAM_TYPE_CLASS_DIAGRAM,
+            "F4Diag",
+            new IShapeUIModel[] {shA, shB},
+            new IConnectorUIModel[] {conn});
+
+    IProject proj = project("F4", List.of(rootPkg, taggedRefCls, clsA, clsB, rel), List.of(diag));
+    SnapshotWireDto snap =
+        serviceFor(proj, 100, 100, 10).exportDiagramSnapshot("d-f4", true, true).orElseThrow();
+
+    assertThat(snap.getElements())
+        .extracting(SnapshotElementDto::getId)
+        .contains("c-a", "c-b", "c-tv-ref", "p-root");
+    assertThat(snap.getRelationships())
+        .anySatisfy(
+            r -> {
+              assertThat(r.getModelType()).isEqualTo("Transit");
+              assertThat(r.getSourceId()).isEqualTo("c-a");
+              assertThat(r.getTargetId()).isEqualTo("c-b");
+            });
+  }
+
+  @Test
+  void shouldResolveInferredParentAcrossDistinctShapeWrapperInstances() {
+    IPackage parentPkg = pkg("pkg-p", "ParentPkg", null);
+    IClass childCls = simpleClass("cls-c", "ChildCls", null, null, null);
+
+    IShapeUIModel childWrapper1 = shape("sh-child", "Class", childCls, null);
+    IShapeUIModel childWrapper2 = shape("sh-child", "Class", childCls, null);
+    assertThat(childWrapper1).isNotSameAs(childWrapper2);
+
+    Map<String, Object> parentShapeMap = new HashMap<>();
+    parentShapeMap.put("getId", "sh-parent");
+    parentShapeMap.put("getShapeType", "Package");
+    parentShapeMap.put("getModelElement", parentPkg);
+    parentShapeMap.put("toChildArray", new IShapeUIModel[] {childWrapper2});
+    IShapeUIModel parentShape = proxy(IShapeUIModel.class, parentShapeMap);
+
+    IDiagramUIModel diag =
+        diagram(
+            "d-f5",
+            IDiagramTypeConstants.DIAGRAM_TYPE_CLASS_DIAGRAM,
+            "F5Diag",
+            new IShapeUIModel[] {childWrapper1, parentShape},
+            new IConnectorUIModel[0]);
+
+    IProject proj = project("F5", List.of(parentPkg, childCls), List.of(diag));
+    SnapshotWireDto snap = serviceFor(proj, 100, 100, 10).exportProjectSnapshot(true, true);
+
+    SnapshotDiagramNodeDto childNode =
+        snap.getDiagrams().get(0).getNodes().stream()
+            .filter(n -> "sh-child".equals(n.getNodeId()))
+            .findFirst()
+            .orElseThrow();
+    assertThat(childNode.getParentNodeId()).isEqualTo("sh-parent");
+  }
+
+  @Test
+  void shouldFallbackToHtmlDocumentationWhenPlainDocumentationIsWhitespaceOnly() {
+    Map<String, Object> clsMap = new HashMap<>();
+    clsMap.put("getId", "c-doc");
+    clsMap.put("getModelType", "Class");
+    clsMap.put("getName", "DocClass");
+    clsMap.put("getDocumentation", " \n ");
+    clsMap.put("getHTMLDocumentation", "<p>Spec</p>");
+    IClass cls = proxy(IClass.class, clsMap);
+
+    Map<String, Object> relMap = new HashMap<>();
+    relMap.put("getId", "r-doc");
+    relMap.put("getModelType", "Dependency");
+    relMap.put("getName", "docRel");
+    relMap.put("getFrom", cls);
+    relMap.put("getTo", cls);
+    relMap.put("getDocumentation", " \n ");
+    relMap.put("getHTMLDocumentation", "<p>Spec</p>");
+    IRelationship rel = proxy(IRelationship.class, relMap);
+
+    Map<String, Object> diagMap = new HashMap<>();
+    diagMap.put("getId", "d-doc");
+    diagMap.put("getType", IDiagramTypeConstants.DIAGRAM_TYPE_CLASS_DIAGRAM);
+    diagMap.put("getName", "DocDiag");
+    diagMap.put("getDocumentation", " \n ");
+    diagMap.put("getHtmlDocumentation", "<p>Spec</p>");
+    diagMap.put("toShapeUIModelArray", new IShapeUIModel[0]);
+    diagMap.put("toConnectorUIModelArray", new IConnectorUIModel[0]);
+    IDiagramUIModel diag = proxy(IDiagramUIModel.class, diagMap);
+
+    IProject proj = project("F6", List.of(cls, rel), List.of(diag));
+    SnapshotWireDto snap = serviceFor(proj, 100, 100, 10).exportProjectSnapshot(true, true);
+
+    assertThat(snap.getElements().get(0).getDocumentation()).isEqualTo("Spec");
+    assertThat(snap.getRelationships().get(0).getDocumentation()).isEqualTo("Spec");
+    assertThat(snap.getDiagrams().get(0).getDocumentation()).isEqualTo("Spec");
   }
 
   private static void assertNoForbiddenKeys(JsonElement element) {

@@ -68,20 +68,22 @@ final class SnapshotDiagramExtractor {
               SnapshotDiagramEdgeDto::getEdgeId, Comparator.nullsFirst(Comparator.naturalOrder()));
 
   private final TextSanitizer textSanitizer;
-  private final ModelLabelResolver labelResolver;
   private final SemanticDetailExtractor semanticDetailExtractor;
+  private final SnapshotSequenceEdgeSorter sequenceEdgeSorter;
 
   SnapshotDiagramExtractor(
       TextSanitizer textSanitizer,
       ModelLabelResolver labelResolver,
       SemanticDetailExtractor semanticDetailExtractor) {
     this.textSanitizer = Objects.requireNonNull(textSanitizer, "textSanitizer must not be null");
-    this.labelResolver = Objects.requireNonNull(labelResolver, "labelResolver must not be null");
+    Objects.requireNonNull(labelResolver, "labelResolver must not be null");
     this.semanticDetailExtractor =
         Objects.requireNonNull(semanticDetailExtractor, "semanticDetailExtractor must not be null");
+    this.sequenceEdgeSorter = new SnapshotSequenceEdgeSorter(textSanitizer, labelResolver);
   }
 
-  ExtractedDiagram extract(IDiagramUIModel diagram, boolean includeDocs) {
+  ExtractedDiagram extract(
+      IDiagramUIModel diagram, Set<String> attachedBehaviorIds, boolean includeDocs) {
     String id = sanitizePlain(diagram.getId());
     String diagramType = sanitizePlain(diagram.getType());
     String name = sanitizePlain(diagram.getName());
@@ -96,7 +98,7 @@ final class SnapshotDiagramExtractor {
     Map<String, String> modelToShapeId = new HashMap<>();
     Map<String, String> partitionShapeByContainedId = new HashMap<>();
     Map<String, IShapeUIModel> shapeById = new HashMap<>();
-    Map<IShapeUIModel, IDiagramElement> inferredParents = buildInferredParents(diagram);
+    Map<String, String> inferredParents = buildInferredParents(diagram);
 
     for (IShapeUIModel shape : orderedShapes) {
       String shapeId = sanitizePlain(shape.getId());
@@ -132,6 +134,7 @@ final class SnapshotDiagramExtractor {
             diagram, orderedShapes, seenNodeIds, modelToShapeId, this::sanitizePlain);
 
     Set<String> referencedElementIds = new LinkedHashSet<>();
+    Map<String, String> parentNodeByNodeId = new HashMap<>();
     List<SnapshotDiagramNodeDto> nodes = new ArrayList<>(orderedShapes.size());
     for (IShapeUIModel shape : orderedShapes) {
       String nodeId = sanitizePlain(shape.getId());
@@ -139,10 +142,15 @@ final class SnapshotDiagramExtractor {
         continue;
       }
       IModelElement model = shape.getModelElement();
-      String elementId = model != null ? normalizeNonEmpty(sanitizePlain(model.getId())) : null;
-      if (elementId != null) {
-        referencedElementIds.add(elementId);
+      String rawElementId = model != null ? normalizeNonEmpty(sanitizePlain(model.getId())) : null;
+      if (rawElementId != null) {
+        referencedElementIds.add(rawElementId);
       }
+      boolean excludedModel =
+          model != null
+              && SnapshotNoiseFilter.isExcluded(
+                  model, sanitizePlain(model.getModelType()), attachedBehaviorIds);
+      String elementId = excludedModel ? null : rawElementId;
       String shapeType = sanitizePlain(shape.getShapeType());
       String parentNodeId =
           resolveParentNodeId(
@@ -150,12 +158,15 @@ final class SnapshotDiagramExtractor {
               nodeId,
               shapeType,
               model,
-              elementId,
-              inferredParents.get(shape),
+              rawElementId,
+              inferredParents.get(nodeId),
               modelToShapeId,
               partitionShapeByContainedId,
               activationResolver,
               isActivity);
+      if (parentNodeId != null) {
+        parentNodeByNodeId.put(nodeId, parentNodeId);
+      }
       Boolean blackBox = extractBlackBox(shape, model).orElse(null);
       Boolean collapsed = extractCollapsed(shape).orElse(null);
       nodes.add(
@@ -168,7 +179,12 @@ final class SnapshotDiagramExtractor {
     List<IRelationship> referencedRelationships = new ArrayList<>();
     List<SnapshotDiagramEdgeDto> edges =
         extractEdges(
-            diagram, isInteraction, shapeById, referencedRelationshipIds, referencedRelationships);
+            diagram,
+            isInteraction,
+            shapeById,
+            parentNodeByNodeId,
+            referencedRelationshipIds,
+            referencedRelationships);
 
     SnapshotDiagramDto dto =
         new SnapshotDiagramDto(id, diagramType, name, documentation, null, nodes, edges);
@@ -211,8 +227,8 @@ final class SnapshotDiagramExtractor {
     }
   }
 
-  private Map<IShapeUIModel, IDiagramElement> buildInferredParents(IDiagramUIModel diagram) {
-    Map<IShapeUIModel, IDiagramElement> parents = new IdentityHashMap<>();
+  private Map<String, String> buildInferredParents(IDiagramUIModel diagram) {
+    Map<String, String> parents = new HashMap<>();
     IShapeUIModel[] topShapes = diagram.toShapeUIModelArray();
     if (topShapes == null) {
       return parents;
@@ -224,18 +240,20 @@ final class SnapshotDiagramExtractor {
     return parents;
   }
 
-  private static void recordChildParents(
-      IShapeUIModel shape,
-      Map<IShapeUIModel, IDiagramElement> parents,
-      Set<IShapeUIModel> visited) {
+  private void recordChildParents(
+      IShapeUIModel shape, Map<String, String> parents, Set<IShapeUIModel> visited) {
     if (shape == null || !visited.add(shape)) {
       return;
     }
+    String parentId = normalizeNonEmpty(sanitizePlain(shape.getId()));
     IShapeUIModel[] children = shape.toChildArray();
     if (children != null) {
       for (IShapeUIModel child : children) {
         if (child != null) {
-          parents.putIfAbsent(child, shape);
+          String childId = normalizeNonEmpty(sanitizePlain(child.getId()));
+          if (parentId != null && childId != null && !childId.equals(parentId)) {
+            parents.putIfAbsent(childId, parentId);
+          }
           recordChildParents(child, parents, visited);
         }
       }
@@ -248,7 +266,7 @@ final class SnapshotDiagramExtractor {
       String shapeType,
       IModelElement model,
       String elementId,
-      IDiagramElement fallbackParent,
+      String inferredParentId,
       Map<String, String> modelToShapeId,
       Map<String, String> partitionShapeByContainedId,
       SnapshotActivationParentResolver activationResolver,
@@ -257,10 +275,10 @@ final class SnapshotDiagramExtractor {
     if (parent == null) {
       parent = shape.getGroupParent();
     }
-    if (parent == null) {
-      parent = fallbackParent;
-    }
     String parentId = parent != null ? normalizeNonEmpty(sanitizePlain(parent.getId())) : null;
+    if (parentId == null) {
+      parentId = inferredParentId;
+    }
     if (parentId == null && model != null) {
       IModelElement modelParent = model.getParent();
       if (modelParent != null) {
@@ -314,13 +332,14 @@ final class SnapshotDiagramExtractor {
       IDiagramUIModel diagram,
       boolean isInteraction,
       Map<String, IShapeUIModel> shapeById,
+      Map<String, String> parentNodeByNodeId,
       Set<String> referencedRelationshipIds,
       List<IRelationship> referencedRelationships) {
     IConnectorUIModel[] connectors = diagram.toConnectorUIModelArray();
     if (connectors == null || connectors.length == 0) {
       return List.of();
     }
-    List<SortableEdge> sortable = new ArrayList<>(connectors.length);
+    List<SnapshotSequenceEdgeSorter.SortableEdge> sortable = new ArrayList<>(connectors.length);
     for (IConnectorUIModel connector : connectors) {
       if (connector == null) {
         continue;
@@ -330,8 +349,9 @@ final class SnapshotDiagramExtractor {
         continue;
       }
       IModelElement model = connector.getModelElement();
-      String relId = model != null ? normalizeNonEmpty(sanitizePlain(model.getId())) : null;
-      if (relId != null && model instanceof IRelationship) {
+      String relId =
+          model instanceof IRelationship ? normalizeNonEmpty(sanitizePlain(model.getId())) : null;
+      if (relId != null) {
         referencedRelationshipIds.add(relId);
         referencedRelationships.add((IRelationship) model);
       }
@@ -350,25 +370,27 @@ final class SnapshotDiagramExtractor {
       boolean isMessage =
           isInteraction && (model instanceof IMessage || "Message".equals(modelType));
       String messageKind = "";
+      String operationName = "";
       String guard = "";
       if (isMessage && model != null) {
         Optional<MessageDetailsDto> msgDetails =
             semanticDetailExtractor.extractMessageDetails(model);
         if (msgDetails.isPresent()) {
           messageKind = msgDetails.get().getMessageKind().orElse("");
+          operationName = msgDetails.get().getOperationName().orElse("");
           guard = msgDetails.get().getGuard().orElse("");
         }
       }
 
-      IShapeUIModel srcShape = sourceNodeId != null ? shapeById.get(sourceNodeId) : null;
-      IShapeUIModel tgtShape = targetNodeId != null ? shapeById.get(targetNodeId) : null;
-      String srcShapeType = srcShape != null ? sanitizePlain(srcShape.getShapeType()) : "";
-      String tgtShapeType = tgtShape != null ? sanitizePlain(tgtShape.getShapeType()) : "";
-      String srcName = resolveShapeSemanticName(srcShape);
-      String tgtName = resolveShapeSemanticName(tgtShape);
+      SnapshotSequenceEdgeSorter.EndpointSemantic srcSemantic =
+          sequenceEdgeSorter.resolveEndpointSemantic(
+              sourceNodeId, shapeById, parentNodeByNodeId, model, true);
+      SnapshotSequenceEdgeSorter.EndpointSemantic tgtSemantic =
+          sequenceEdgeSorter.resolveEndpointSemantic(
+              targetNodeId, shapeById, parentNodeByNodeId, model, false);
 
       sortable.add(
-          new SortableEdge(
+          new SnapshotSequenceEdgeSorter.SortableEdge(
               edgeId,
               relId,
               modelType,
@@ -379,47 +401,21 @@ final class SnapshotDiagramExtractor {
               isMessage,
               sortY,
               sortX,
-              srcShapeType,
-              srcName,
-              tgtShapeType,
-              tgtName,
+              srcSemantic.shapeType,
+              srcSemantic.name,
+              tgtSemantic.shapeType,
+              tgtSemantic.name,
               messageKind,
+              operationName,
               guard));
     }
 
     if (isInteraction) {
-      // Semantic tie-break: never break (sortY, sortX) ties by random edge.getId().
-      sortable.sort(
-          Comparator.comparingInt((SortableEdge e) -> e.sortY)
-              .thenComparingInt(e -> e.sortX)
-              .thenComparing(e -> e.sourceShapeType)
-              .thenComparing(e -> e.sourceName)
-              .thenComparing(e -> e.targetShapeType)
-              .thenComparing(e -> e.targetName)
-              .thenComparing(e -> e.messageKind)
-              .thenComparing(e -> e.name)
-              .thenComparing(e -> e.guard));
-
-      List<SnapshotDiagramEdgeDto> edges = new ArrayList<>(sortable.size());
-      int seqIndex = 0;
-      for (SortableEdge e : sortable) {
-        Integer assignedSeq = e.isMessage ? Integer.valueOf(seqIndex++) : null;
-        edges.add(
-            new SnapshotDiagramEdgeDto(
-                e.edgeId,
-                e.relationshipId,
-                e.modelType,
-                e.sourceNodeId,
-                e.targetNodeId,
-                e.name,
-                e.stereotypes,
-                assignedSeq));
-      }
-      return List.copyOf(edges);
+      return sequenceEdgeSorter.sortAndIndexInteractionEdges(sortable);
     }
 
     List<SnapshotDiagramEdgeDto> edges = new ArrayList<>(sortable.size());
-    for (SortableEdge e : sortable) {
+    for (SnapshotSequenceEdgeSorter.SortableEdge e : sortable) {
       edges.add(
           new SnapshotDiagramEdgeDto(
               e.edgeId,
@@ -433,13 +429,6 @@ final class SnapshotDiagramExtractor {
     }
     edges.sort(STANDARD_EDGE_COMPARATOR);
     return List.copyOf(edges);
-  }
-
-  private String resolveShapeSemanticName(IShapeUIModel shape) {
-    if (shape == null) {
-      return "";
-    }
-    return sanitizePlain(labelResolver.resolve(shape.getModelElement(), shape).name());
   }
 
   List<String> extractSortedStereotypes(IModelElement model) {
@@ -475,7 +464,7 @@ final class SnapshotDiagramExtractor {
 
   private String extractDiagramDocumentation(IDiagramUIModel diagram) {
     String plain = sanitizePlain(diagram.getDocumentation());
-    if (!plain.isEmpty()) {
+    if (!plain.isBlank()) {
       return plain;
     }
     String html = textSanitizer.sanitize(diagram.getHtmlDocumentation(), true);
@@ -505,60 +494,6 @@ final class SnapshotDiagramExtractor {
       this.referencedElementIds = referencedElementIds;
       this.referencedRelationshipIds = referencedRelationshipIds;
       this.referencedRelationships = referencedRelationships;
-    }
-  }
-
-  private static final class SortableEdge {
-    final String edgeId;
-    final String relationshipId;
-    final String modelType;
-    final String sourceNodeId;
-    final String targetNodeId;
-    final String name;
-    final List<String> stereotypes;
-    final boolean isMessage;
-    final int sortY;
-    final int sortX;
-    final String sourceShapeType;
-    final String sourceName;
-    final String targetShapeType;
-    final String targetName;
-    final String messageKind;
-    final String guard;
-
-    SortableEdge(
-        String edgeId,
-        String relationshipId,
-        String modelType,
-        String sourceNodeId,
-        String targetNodeId,
-        String name,
-        List<String> stereotypes,
-        boolean isMessage,
-        int sortY,
-        int sortX,
-        String sourceShapeType,
-        String sourceName,
-        String targetShapeType,
-        String targetName,
-        String messageKind,
-        String guard) {
-      this.edgeId = edgeId;
-      this.relationshipId = relationshipId;
-      this.modelType = modelType;
-      this.sourceNodeId = sourceNodeId;
-      this.targetNodeId = targetNodeId;
-      this.name = name;
-      this.stereotypes = stereotypes;
-      this.isMessage = isMessage;
-      this.sortY = sortY;
-      this.sortX = sortX;
-      this.sourceShapeType = sourceShapeType;
-      this.sourceName = sourceName;
-      this.targetShapeType = targetShapeType;
-      this.targetName = targetName;
-      this.messageKind = messageKind;
-      this.guard = guard;
     }
   }
 }

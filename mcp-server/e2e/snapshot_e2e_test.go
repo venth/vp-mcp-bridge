@@ -175,8 +175,12 @@ func TestSnapshotWireContractAndDeterminismE2E(t *testing.T) {
 		t.Fatalf("expected domain parent package 'core', got %+v (exists=%v)", corePkg, ok)
 	}
 
+	relByID := make(map[string]vpclient.SnapshotRelationship, len(snap.Relationships))
 	foundNotifierAssoc := false
 	for _, rel := range snap.Relationships {
+		if rel.ID != "" {
+			relByID[rel.ID] = rel
+		}
 		if rel.ModelType == "Association" && rel.Name == "notifier" {
 			foundNotifierAssoc = true
 			if rel.FromEnd == nil || rel.ToEnd == nil {
@@ -193,13 +197,29 @@ func TestSnapshotWireContractAndDeterminismE2E(t *testing.T) {
 	}
 
 	var classDiagramID string
-	foundSeq := false
+	var seqDiagramID string
 	for _, diag := range snap.Diagrams {
+		for _, node := range diag.Nodes {
+			if node.ElementID != "" {
+				if _, ok := elemByID[node.ElementID]; !ok {
+					t.Fatalf("dangling node.elementId %q on diagram %q (%s) node %s (shapeType=%s)",
+						node.ElementID, diag.Name, diag.DiagramType, node.NodeID, node.ShapeType)
+				}
+			}
+		}
+		for _, edge := range diag.Edges {
+			if edge.RelationshipID != "" {
+				if _, ok := relByID[edge.RelationshipID]; !ok {
+					t.Fatalf("dangling edge.relationshipId %q on diagram %q (%s) edge %s (modelType=%s)",
+						edge.RelationshipID, diag.Name, diag.DiagramType, edge.EdgeID, edge.ModelType)
+				}
+			}
+		}
 		if diag.DiagramType == "ClassDiagram" && diag.Name == "Core Domain" {
 			classDiagramID = diag.ID
 		}
 		if diag.DiagramType == "InteractionDiagram" && diag.Name == "Order Checkout Flow" {
-			foundSeq = true
+			seqDiagramID = diag.ID
 			var seqIndices []int
 			for _, edge := range diag.Edges {
 				if edge.SequenceIndex != nil {
@@ -219,7 +239,7 @@ func TestSnapshotWireContractAndDeterminismE2E(t *testing.T) {
 	if classDiagramID == "" {
 		t.Fatal("expected ClassDiagram 'Core Domain' in sample.vpp snapshot")
 	}
-	if !foundSeq {
+	if seqDiagramID == "" {
 		t.Fatal("expected InteractionDiagram 'Order Checkout Flow' in sample.vpp snapshot")
 	}
 
@@ -314,6 +334,41 @@ func TestSnapshotWireContractAndDeterminismE2E(t *testing.T) {
 	}
 	if !hasDomain || !hasCore {
 		t.Fatalf("expected ancestor packages 'domain' and 'core' in diagram snapshot closure (domain=%v, core=%v)", hasDomain, hasCore)
+	}
+
+	// Also assert diagram-scoped referential integrity for InteractionDiagram "Order Checkout Flow"
+	seqSnap, err := client.GetDiagramSnapshot(ctx, seqDiagramID, vpclient.SnapshotOptions{})
+	if err != nil {
+		t.Fatalf("GetDiagramSnapshot(Order Checkout Flow) failed: %v", err)
+	}
+	if len(seqSnap.Diagrams) != 1 || seqSnap.Diagrams[0].ID != seqDiagramID {
+		t.Fatalf("expected exactly 1 diagram %q, got %d", seqDiagramID, len(seqSnap.Diagrams))
+	}
+	seqElems := make(map[string]vpclient.SnapshotElement, len(seqSnap.Elements))
+	for _, el := range seqSnap.Elements {
+		seqElems[el.ID] = el
+	}
+	seqRels := make(map[string]vpclient.SnapshotRelationship, len(seqSnap.Relationships))
+	for _, rel := range seqSnap.Relationships {
+		if rel.ID != "" {
+			seqRels[rel.ID] = rel
+		}
+	}
+	for _, node := range seqSnap.Diagrams[0].Nodes {
+		if node.ElementID != "" {
+			if _, ok := seqElems[node.ElementID]; !ok {
+				t.Fatalf("dangling node.elementId %q on Order Checkout Flow node %s (shapeType=%s)",
+					node.ElementID, node.NodeID, node.ShapeType)
+			}
+		}
+	}
+	for _, edge := range seqSnap.Diagrams[0].Edges {
+		if edge.RelationshipID != "" {
+			if _, ok := seqRels[edge.RelationshipID]; !ok {
+				t.Fatalf("dangling edge.relationshipId %q on Order Checkout Flow edge %s (modelType=%s)",
+					edge.RelationshipID, edge.EdgeID, edge.ModelType)
+			}
+		}
 	}
 
 	_, err = client.GetDiagramSnapshot(ctx, "nonexistent-diagram-id", vpclient.SnapshotOptions{})

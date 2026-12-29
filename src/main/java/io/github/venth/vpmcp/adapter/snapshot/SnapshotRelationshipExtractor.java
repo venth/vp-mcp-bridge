@@ -195,6 +195,18 @@ final class SnapshotRelationshipExtractor {
           addTransitPair(elemId, targetId, transitKeys, result, maxRelationships);
         }
       }
+      List<IModelElement> upstream =
+          traceabilityService.resolveTransitNeighbors(
+              project, element, TraceabilityService.PROP_TRANSIT_FROM);
+      for (IModelElement source : upstream) {
+        if (source == null) {
+          continue;
+        }
+        String sourceId = sanitizePlain(source.getId());
+        if (closedElementIds.contains(sourceId)) {
+          addTransitPair(sourceId, elemId, transitKeys, result, maxRelationships);
+        }
+      }
       if (element instanceof IHasChildrenBaseModelElement) {
         addRawTransitPairs(
             elemId,
@@ -378,7 +390,7 @@ final class SnapshotRelationshipExtractor {
 
   private String extractDocumentation(IModelElement element) {
     String plain = sanitizePlain(element.getDocumentation());
-    if (!plain.isEmpty()) {
+    if (!plain.isBlank()) {
       return plain;
     }
     String html = textSanitizer.sanitize(element.getHTMLDocumentation(), true);

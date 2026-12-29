@@ -340,7 +340,7 @@ final class SnapshotElementMapper {
 
   private String extractDocumentation(IModelElement element) {
     String plain = sanitizePlain(element.getDocumentation());
-    if (!plain.isEmpty()) {
+    if (!plain.isBlank()) {
       return plain;
     }
     String html = textSanitizer.sanitize(element.getHTMLDocumentation(), true);

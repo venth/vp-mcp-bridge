@@ -1,5 +1,6 @@
 package io.github.venth.vpmcp.adapter.snapshot;
 
+import com.vp.plugin.model.IActivation;
 import com.vp.plugin.model.IModelElement;
 import com.vp.plugin.model.IRelationship;
 import com.vp.plugin.model.IRelationshipEnd;
@@ -20,6 +21,7 @@ final class SnapshotNoiseFilter {
 
   private static final Set<String> INLINED_INTERNAL_TYPES =
       Set.of(
+          "Activation",
           "ConstraintElement",
           "CompositeValueSpecification",
           "Trigger",
@@ -38,7 +40,9 @@ final class SnapshotNoiseFilter {
     if (element == null) {
       return true;
     }
-    if (element instanceof IRelationship || element instanceof IRelationshipEnd) {
+    if (element instanceof IRelationship
+        || element instanceof IRelationshipEnd
+        || element instanceof IActivation) {
       return true;
     }
     String id = element.getId();

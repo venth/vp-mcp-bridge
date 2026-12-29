@@ -21,6 +21,7 @@ import io.github.venth.vpmcp.adapter.SemanticDetailExtractor;
 import io.github.venth.vpmcp.adapter.StateMachineDetailExtractor;
 import io.github.venth.vpmcp.adapter.TraceabilityService;
 import io.github.venth.vpmcp.domain.PluginMetadata;
+import io.github.venth.vpmcp.domain.TaggedValueDto;
 import io.github.venth.vpmcp.domain.snapshot.SnapshotDiagramDto;
 import io.github.venth.vpmcp.domain.snapshot.SnapshotElementDto;
 import io.github.venth.vpmcp.domain.snapshot.SnapshotExtendDetailsDto;
@@ -189,7 +190,8 @@ public final class SnapshotExportService implements VpSnapshotGateway {
                   includeTaggedValues,
                   maxRelationships);
 
-          List<SnapshotDiagramDto> diagrams = extractAllDiagrams(project, includeDocs);
+          List<SnapshotDiagramDto> diagrams =
+              extractAllDiagrams(project, index.attachedBehaviorIds, includeDocs);
           return new SnapshotWireDto(
               SnapshotScopeDto.project(), metadata, elements, relationships, diagrams);
         },
@@ -214,7 +216,7 @@ public final class SnapshotExportService implements VpSnapshotGateway {
           SnapshotMetadataDto metadata = buildMetadata(project);
           Index index = indexProject(project);
           SnapshotDiagramExtractor.ExtractedDiagram extracted =
-              diagramExtractor.extract(targetDiagram, includeDocs);
+              diagramExtractor.extract(targetDiagram, index.attachedBehaviorIds, includeDocs);
 
           Map<String, SnapshotRelationshipDto> relsById = new LinkedHashMap<>();
           Set<String> pendingElementIds = new LinkedHashSet<>(extracted.referencedElementIds);
@@ -222,6 +224,10 @@ public final class SnapshotExportService implements VpSnapshotGateway {
             String relId = sanitizePlain(rel.getId());
             if (relId.isEmpty() || relsById.containsKey(relId)) {
               continue;
+            }
+            if (relsById.size() >= maxRelationships) {
+              throw new VpSnapshotLimitExceededException(
+                  "Snapshot relationship count exceeds safety limit of " + maxRelationships);
             }
             SnapshotRelationshipDto relDto =
                 relationshipExtractor.toDto(rel, includeDocs, includeTaggedValues);
@@ -239,6 +245,9 @@ public final class SnapshotExportService implements VpSnapshotGateway {
                     : null,
                 index);
             addExtendOwnerIfPresent(pendingElementIds, relDto.getExtend(), index);
+            for (TaggedValueDto tv : relDto.getTaggedValues()) {
+              addReferenceIfPresent(pendingElementIds, tv.getValueElementId().orElse(null), index);
+            }
           }
 
           Map<String, SnapshotElementDto> closedElements =
@@ -343,7 +352,8 @@ public final class SnapshotExportService implements VpSnapshotGateway {
     }
   }
 
-  private List<SnapshotDiagramDto> extractAllDiagrams(IProject project, boolean includeDocs) {
+  private List<SnapshotDiagramDto> extractAllDiagrams(
+      IProject project, Set<String> attachedBehaviorIds, boolean includeDocs) {
     IDiagramUIModel[] rawDiagrams = project.toDiagramArray();
     if (rawDiagrams == null || rawDiagrams.length == 0) {
       return List.of();
@@ -357,7 +367,7 @@ public final class SnapshotExportService implements VpSnapshotGateway {
         throw new VpSnapshotLimitExceededException(
             "Snapshot diagram count exceeds safety limit of " + maxDiagrams);
       }
-      diagrams.add(diagramExtractor.extract(diagram, includeDocs).diagram);
+      diagrams.add(diagramExtractor.extract(diagram, attachedBehaviorIds, includeDocs).diagram);
     }
     diagrams.sort(DIAGRAM_COMPARATOR);
     return List.copyOf(diagrams);
