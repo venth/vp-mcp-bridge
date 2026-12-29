@@ -43,6 +43,7 @@ class LintPanelHostControllerTest {
 
     assertThat(harness.controller.getMode()).isEqualTo(PresentationMode.DOCKED);
     assertThat(harness.view.getDockToggleButtonText()).isEqualTo("Undock");
+    assertThat(harness.view.isCloseButtonVisible()).isTrue();
     assertThat(harness.dockedHost.events).isEmpty();
     assertThat(harness.undockedHost.events).isEmpty();
   }
@@ -70,10 +71,13 @@ class LintPanelHostControllerTest {
     harness.undockedHost.events.clear();
 
     // DOCKED -> UNDOCKED via toolbar toggle button.
+    harness.undockedHost.onShowAction =
+        () -> assertThat(harness.view.isCloseButtonVisible()).isFalse();
     harness.view.clickDockToggleButton();
 
     assertThat(harness.controller.getMode()).isEqualTo(PresentationMode.UNDOCKED);
     assertThat(harness.view.getDockToggleButtonText()).isEqualTo("Dock");
+    assertThat(harness.view.isCloseButtonVisible()).isFalse();
     assertThat(harness.dockedHost.events).containsExactly("detach:" + LintResultsView.PANE_ID);
     assertThat(harness.undockedHost.events).containsExactly("show:null");
 
@@ -87,6 +91,7 @@ class LintPanelHostControllerTest {
 
     assertThat(harness.controller.getMode()).isEqualTo(PresentationMode.DOCKED);
     assertThat(harness.view.getDockToggleButtonText()).isEqualTo("Undock");
+    assertThat(harness.view.isCloseButtonVisible()).isTrue();
     assertThat(harness.controller.getRememberedBounds()).isEqualTo(movedBounds);
     assertThat(harness.undockedHost.events).containsExactly("closeAndGetBounds");
     assertThat(harness.dockedHost.events).containsExactly("show:" + LintResultsView.PANE_ID);
@@ -137,6 +142,7 @@ class LintPanelHostControllerTest {
 
     assertThat(harness.controller.getMode()).isEqualTo(PresentationMode.DOCKED);
     assertThat(harness.view.getDockToggleButtonText()).isEqualTo("Undock");
+    assertThat(harness.view.isCloseButtonVisible()).isTrue();
     assertThat(harness.controller.getRememberedBounds()).isEqualTo(savedBounds);
     assertThat(harness.navCalls).containsExactly("clearHighlightAsAnimation:diag-1");
     assertThat(harness.undockedHost.events).containsExactly("closeAndGetBounds");
@@ -195,6 +201,7 @@ class LintPanelHostControllerTest {
 
     assertThat(harness.controller.getMode()).isEqualTo(PresentationMode.DOCKED);
     assertThat(harness.view.getDockToggleButtonText()).isEqualTo("Undock");
+    assertThat(harness.view.isCloseButtonVisible()).isTrue();
     assertThat(harness.undockedHost.disposeCalls).isEqualTo(1);
     assertThat(harness.undockedHost.events).containsExactly("dispose");
     assertThat(harness.dockedHost.events).containsExactly("detach:" + LintResultsView.PANE_ID);
@@ -294,11 +301,13 @@ class LintPanelHostControllerTest {
     boolean lastDisposeOnEdt;
     Rectangle nextBounds = new Rectangle(100, 100, 900, 420);
     Rectangle lastShownBounds;
+    Runnable onShowAction = () -> {};
     Runnable userCloseListener = () -> {};
 
     @Override
     public void show(JComponent content, String title, Rectangle bounds) {
       showCalls++;
+      onShowAction.run();
       lastShownBounds = bounds != null ? new Rectangle(bounds) : null;
       events.add("show:" + bounds);
     }

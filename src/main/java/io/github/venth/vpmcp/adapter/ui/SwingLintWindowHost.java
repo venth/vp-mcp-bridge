@@ -3,7 +3,9 @@ package io.github.venth.vpmcp.adapter.ui;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Container;
+import java.awt.Dimension;
 import java.awt.Frame;
+import java.awt.Insets;
 import java.awt.Rectangle;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
@@ -24,6 +26,8 @@ final class SwingLintWindowHost implements UndockedWindowHost {
 
   static final int DEFAULT_WIDTH = 900;
   static final int DEFAULT_HEIGHT = 420;
+  static final int MIN_WIDTH = 640;
+  static final int MIN_HEIGHT = 320;
 
   private final Supplier<Component> parentFrameSupplier;
   private volatile Runnable userCloseListener = () -> {};
@@ -66,14 +70,27 @@ final class SwingLintWindowHost implements UndockedWindowHost {
           content.revalidate();
           content.repaint();
 
+          Dimension minSize = computeMinimumFrameSize(content, frame.getInsets());
+          frame.setMinimumSize(minSize);
+
           if (boundsCopy != null && boundsCopy.width > 0 && boundsCopy.height > 0) {
-            frame.setBounds(new Rectangle(boundsCopy));
+            frame.setBounds(clampBoundsToMinimum(boundsCopy, minSize));
           } else {
-            frame.setSize(DEFAULT_WIDTH, DEFAULT_HEIGHT);
+            Dimension defaultSize = resolveDefaultSize(minSize);
+            frame.setSize(defaultSize.width, defaultSize.height);
             frame.setLocationRelativeTo(resolveParentSafely());
           }
 
           frame.setVisible(true);
+          Dimension realizedMinSize = computeMinimumFrameSize(content, frame.getInsets());
+          if (realizedMinSize.width > minSize.width || realizedMinSize.height > minSize.height) {
+            frame.setMinimumSize(realizedMinSize);
+            int targetWidth = Math.max(frame.getWidth(), realizedMinSize.width);
+            int targetHeight = Math.max(frame.getHeight(), realizedMinSize.height);
+            if (targetWidth != frame.getWidth() || targetHeight != frame.getHeight()) {
+              frame.setSize(targetWidth, targetHeight);
+            }
+          }
           restoreFromIconified(frame);
           frame.toFront();
           frame.requestFocus();
@@ -133,6 +150,32 @@ final class SwingLintWindowHost implements UndockedWindowHost {
         });
   }
 
+  static Dimension computeMinimumFrameSize(JComponent content, Insets frameInsets) {
+    Objects.requireNonNull(content, "content must not be null");
+    Dimension contentMin = content.getMinimumSize();
+    int insetWidth = frameInsets != null ? frameInsets.left + frameInsets.right : 0;
+    int insetHeight = frameInsets != null ? frameInsets.top + frameInsets.bottom : 0;
+    int minWidth = Math.max(MIN_WIDTH, contentMin.width + insetWidth);
+    int minHeight = Math.max(MIN_HEIGHT, contentMin.height + insetHeight);
+    return new Dimension(minWidth, minHeight);
+  }
+
+  static Dimension resolveDefaultSize(Dimension minSize) {
+    Objects.requireNonNull(minSize, "minSize must not be null");
+    return new Dimension(
+        Math.max(DEFAULT_WIDTH, minSize.width), Math.max(DEFAULT_HEIGHT, minSize.height));
+  }
+
+  static Rectangle clampBoundsToMinimum(Rectangle requested, Dimension minSize) {
+    Objects.requireNonNull(requested, "requested must not be null");
+    Objects.requireNonNull(minSize, "minSize must not be null");
+    return new Rectangle(
+        requested.x,
+        requested.y,
+        Math.max(requested.width, minSize.width),
+        Math.max(requested.height, minSize.height));
+  }
+
   boolean hasFrame() {
     return supplyOnEdtSync(() -> frame != null);
   }
@@ -151,6 +194,14 @@ final class SwingLintWindowHost implements UndockedWindowHost {
 
   int getFrameIdentityHash() {
     return supplyOnEdtSync(() -> frame != null ? System.identityHashCode(frame) : 0);
+  }
+
+  Dimension getFrameMinimumSize() {
+    return supplyOnEdtSync(() -> frame != null ? new Dimension(frame.getMinimumSize()) : null);
+  }
+
+  Rectangle getFrameBounds() {
+    return supplyOnEdtSync(() -> frame != null ? new Rectangle(frame.getBounds()) : null);
   }
 
   void simulateUserWindowClosing() {

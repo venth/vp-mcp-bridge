@@ -17,6 +17,8 @@ import java.util.Optional;
 import java.util.function.Consumer;
 import javax.swing.Action;
 import javax.swing.BorderFactory;
+import javax.swing.Box;
+import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
@@ -37,6 +39,7 @@ public final class LintResultsView {
 
   public static final String PANE_ID = "io.github.venth.vpmcp.linter.pane";
   public static final String PANE_TITLE = "VP MCP Linter";
+  static final int HEADER_STATUS_MIN_WIDTH = 220;
 
   private static final String DOCK_BUTTON_LABEL_UNDOCK = "Undock";
   private static final String DOCK_BUTTON_LABEL_DOCK = "Dock";
@@ -54,6 +57,9 @@ public final class LintResultsView {
   private Runnable toggleDockAction;
 
   private final JPanel rootPanel;
+  private final JPanel headerPanel;
+  private final JPanel leftInfoPanel;
+  private final JPanel rightControlsPanel;
   private final JLabel diagramLabel;
   private final JLabel statusBadgeLabel;
   private final JLabel summaryLabel;
@@ -109,6 +115,7 @@ public final class LintResultsView {
 
     this.diagramLabel = new JLabel("No diagram validated yet");
     this.diagramLabel.setFont(this.diagramLabel.getFont().deriveFont(Font.BOLD));
+    this.diagramLabel.setMinimumSize(new Dimension(0, 0));
 
     this.statusBadgeLabel = new JLabel("");
     this.statusBadgeLabel.setFont(this.statusBadgeLabel.getFont().deriveFont(Font.BOLD));
@@ -147,25 +154,31 @@ public final class LintResultsView {
     this.closeButton = new JButton("Close");
     this.closeButton.addActionListener(e -> closePane());
 
-    JPanel headerPanel = new JPanel(new BorderLayout(8, 0));
+    this.headerPanel = new JPanel(new BorderLayout(8, 0));
 
-    JPanel leftInfo = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 2));
-    leftInfo.add(diagramLabel);
-    leftInfo.add(statusBadgeLabel);
-    leftInfo.add(summaryLabel);
+    this.leftInfoPanel = new JPanel();
+    this.leftInfoPanel.setLayout(new BoxLayout(this.leftInfoPanel, BoxLayout.X_AXIS));
+    this.leftInfoPanel.setBorder(BorderFactory.createEmptyBorder(2, 4, 2, 0));
+    this.leftInfoPanel.setMinimumSize(new Dimension(HEADER_STATUS_MIN_WIDTH, 0));
+    this.leftInfoPanel.add(diagramLabel);
+    this.leftInfoPanel.add(Box.createHorizontalStrut(8));
+    this.leftInfoPanel.add(statusBadgeLabel);
+    this.leftInfoPanel.add(Box.createHorizontalStrut(8));
+    this.leftInfoPanel.add(summaryLabel);
+    this.leftInfoPanel.add(Box.createHorizontalGlue());
 
-    JPanel rightControls = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 2));
-    rightControls.add(this.prevButton);
-    rightControls.add(this.nextButton);
-    rightControls.add(new JLabel("Min Severity:"));
-    rightControls.add(severityCombo);
-    rightControls.add(revalidateButton);
-    rightControls.add(clearHighlightButton);
-    rightControls.add(this.dockToggleButton);
-    rightControls.add(this.closeButton);
+    this.rightControlsPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 2));
+    this.rightControlsPanel.add(this.prevButton);
+    this.rightControlsPanel.add(this.nextButton);
+    this.rightControlsPanel.add(new JLabel("Min Severity:"));
+    this.rightControlsPanel.add(severityCombo);
+    this.rightControlsPanel.add(revalidateButton);
+    this.rightControlsPanel.add(clearHighlightButton);
+    this.rightControlsPanel.add(this.dockToggleButton);
+    this.rightControlsPanel.add(this.closeButton);
 
-    headerPanel.add(leftInfo, BorderLayout.WEST);
-    headerPanel.add(rightControls, BorderLayout.EAST);
+    this.headerPanel.add(this.leftInfoPanel, BorderLayout.CENTER);
+    this.headerPanel.add(this.rightControlsPanel, BorderLayout.EAST);
 
     this.table = new JTable(tableModel);
     this.tableMouseAdapter =
@@ -194,8 +207,9 @@ public final class LintResultsView {
 
     this.footerStatusLabel =
         new JLabel("Click a violation, press Enter, or use \u2191/\u2193 to navigate.");
+    this.footerStatusLabel.setMinimumSize(new Dimension(0, 0));
 
-    this.rootPanel.add(headerPanel, BorderLayout.NORTH);
+    this.rootPanel.add(this.headerPanel, BorderLayout.NORTH);
     this.rootPanel.add(this.splitPane, BorderLayout.CENTER);
     this.rootPanel.add(footerStatusLabel, BorderLayout.SOUTH);
   }
@@ -261,10 +275,14 @@ public final class LintResultsView {
     if (undocked) {
       dockToggleButton.setText(DOCK_BUTTON_LABEL_DOCK);
       dockToggleButton.setToolTipText(DOCK_BUTTON_TOOLTIP_DOCK);
+      closeButton.setVisible(false);
     } else {
       dockToggleButton.setText(DOCK_BUTTON_LABEL_UNDOCK);
       dockToggleButton.setToolTipText(DOCK_BUTTON_TOOLTIP_UNDOCK);
+      closeButton.setVisible(true);
     }
+    headerPanel.revalidate();
+    headerPanel.repaint();
   }
 
   JComponent getRootComponent() {
@@ -498,6 +516,26 @@ public final class LintResultsView {
 
   void clickCloseButton() {
     closeButton.doClick();
+  }
+
+  boolean isCloseButtonVisible() {
+    return closeButton.isVisible();
+  }
+
+  Rectangle getHeaderStatusBounds() {
+    return new Rectangle(leftInfoPanel.getBounds());
+  }
+
+  Rectangle getHeaderControlsBounds() {
+    return new Rectangle(rightControlsPanel.getBounds());
+  }
+
+  Rectangle getDiagramLabelBounds() {
+    return new Rectangle(diagramLabel.getBounds());
+  }
+
+  int getDiagramLabelPreferredWidth() {
+    return diagramLabel.getPreferredSize().width;
   }
 
   int getSplitOrientation() {

@@ -18,6 +18,9 @@ import io.github.venth.vpmcp.domain.NodeDto;
 import io.github.venth.vpmcp.domain.linter.DiagramValidationResultDto;
 import io.github.venth.vpmcp.domain.linter.ValidationSeverity;
 import io.github.venth.vpmcp.ports.VpGateway;
+import java.awt.Component;
+import java.awt.Container;
+import java.awt.Rectangle;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -374,16 +377,55 @@ class LintResultsViewTest {
 
     assertThat(view.getDockToggleButtonText()).isEqualTo("Undock");
     assertThat(view.getDockToggleButtonTooltip()).contains("separate window");
+    assertThat(view.isCloseButtonVisible()).isTrue();
 
     view.setUndocked(true);
     assertThat(view.getDockToggleButtonText()).isEqualTo("Dock");
     assertThat(view.getDockToggleButtonTooltip()).contains("Message Pane");
+    assertThat(view.isCloseButtonVisible()).isFalse();
 
     view.clickDockToggleButton();
     assertThat(toggleCount.get()).isEqualTo(1);
 
     view.setUndocked(false);
     assertThat(view.getDockToggleButtonText()).isEqualTo("Undock");
+    assertThat(view.isCloseButtonVisible()).isTrue();
+  }
+
+  @Test
+  void narrowHeaderLayoutShouldShrinkDiagramTitleWithoutOverlappingActionButtons() {
+    String longName =
+        "VeryLongEnterpriseOrderFulfillmentAndInvoiceReconciliationBusinessProcessDiagram";
+    DiagramGraph diagram = mixedSeverityBpmnDiagram("diag-long", longName);
+    List<String> navCalls = new ArrayList<>();
+    LintUiService service = new LintUiService(() -> stubGateway(Map.of("diag-long", diagram)));
+    DiagramNavigator navigator = navigatorForDiagrams(Map.of("diag-long", diagram), navCalls);
+
+    LintResultsView view = new LintResultsView(service, navigator, msg -> {});
+    DiagramValidationResultDto result =
+        service.lintDiagram("diag-long", ValidationSeverity.INFO).orElseThrow();
+    view.displayResult(result, ValidationSeverity.INFO);
+    view.setUndocked(true);
+
+    int preferredTitleWidth = view.getDiagramLabelPreferredWidth();
+    view.getRootComponent().setSize(640, 320);
+    doLayoutRecursively(view.getRootComponent());
+
+    Rectangle statusBounds = view.getHeaderStatusBounds();
+    Rectangle controlsBounds = view.getHeaderControlsBounds();
+    Rectangle titleBounds = view.getDiagramLabelBounds();
+
+    assertThat(statusBounds.x + statusBounds.width).isLessThanOrEqualTo(controlsBounds.x);
+    assertThat(titleBounds.width).isLessThan(preferredTitleWidth);
+  }
+
+  private static void doLayoutRecursively(Container container) {
+    container.doLayout();
+    for (Component child : container.getComponents()) {
+      if (child instanceof Container) {
+        doLayoutRecursively((Container) child);
+      }
+    }
   }
 
   @Test

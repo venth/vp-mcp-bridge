@@ -108,10 +108,15 @@ public final class LintPanelHostController {
       return;
     }
     dockedHost.detach(LintResultsView.PANE_ID);
-    undockedHost.show(
-        view.getRootComponent(), LintResultsView.PANE_TITLE, copyOf(rememberedBounds));
-    mode = PresentationMode.UNDOCKED;
     view.setUndocked(true);
+    try {
+      undockedHost.show(
+          view.getRootComponent(), LintResultsView.PANE_TITLE, copyOf(rememberedBounds));
+      mode = PresentationMode.UNDOCKED;
+    } catch (RuntimeException e) {
+      view.setUndocked(false);
+      throw e;
+    }
   }
 
   void dock() {
