@@ -91,6 +91,20 @@ Run all applicable checks before completing a task or creating a commit:
 - **Architecture boundaries:** Keep `com.vp.*`, `java.awt.*`, and `javax.swing.*` strictly inside `io.github.venth.vpmcp.adapter`, and never use `com.sun.net.httpserver` (unavailable in the bundled VP JRE 11).
 - **Modularity & Extend-by-Delegation:** A new notation, diagram family, or major domain capability must introduce dedicated per-notation delegates/extractors/handlers registered by a thin coordinator, not grow monolithic gateway/executor classes. `ArchitectureBoundaryTest` enforces a line-count ratchet on `src/main/java` (600-line default, legacy files frozen at their current size), and `mcp-server/internal/mcpserver/schema_budget_test.go` enforces a `tools/list` schema-size budget (move verbose guidance into `vp://guides/*` resources instead).
 
+## Package Map
+
+- `src/main/java/.../vpmcp/domain/` (`domain/linter/`): Pure Java 11 DTOs, request/spec value objects, and deterministic UML/BPMN linter (`DiagramLinter`).
+- `src/main/java/.../vpmcp/ports/` & `sanitizer/`: Hexagonal port interfaces (`VpGateway`, `VpWriteGateway`), typed exceptions, and `TextSanitizer`.
+- `src/main/java/.../vpmcp/http/`: Loopback `ServerSocket` HTTP server (`LoopbackHttpServer`, `WriteRequestHandler`, future `ReadRequestHandler`).
+- `src/main/java/.../vpmcp/adapter/`: Plugin lifecycle (`VpBridgePlugin`, `VpPluginRuntime`), `EdtExecutor`, `VpApiGateway`, read `*DetailExtractor`s, `RepositoryNavigationService`, `TraceabilityService`, `VpWriteApiGateway`, `BatchMutationExecutor`.
+- `src/main/java/.../vpmcp/adapter/write/`: Per-notation write delegates, `VpModelElementFactory*`, `VpParentAttachmentSupport`, `CaptionResetHelper`.
+- `src/main/java/.../vpmcp/adapter/batch/`: Phase-1 validators, `$ref` resolver, `BatchStepExecutor`, `BatchDiagramStepExecutor`, `BatchSnapshotManager`.
+- `src/main/java/.../vpmcp/adapter/ui/`: In-VP Swing linter panel (`LintResultsView`, `LintPanelHostController`, `SwingLintWindowHost`, `VpMessagePaneHost`, `DiagramNavigator`).
+- `mcp-server/internal/vpclient/`: Typed Go HTTP client (`client.go`) and wire DTOs (`types.go`) talking to the Java loopback bridge.
+- `mcp-server/internal/mcpserver/`: MCP tools (`server.go`), resources & embedded `guides/*.md` (`resources.go`), prompts (`prompts.go`), and `schema_budget_test.go`.
+- `mcp-server/internal/cli/` & `clientconfig/`: Subcommands (`doctor`, `install-plugin`, `configure-client`) and atomic JSON config merging.
+- `mcp-server/e2e/`: Headless VP E2E harness (`harness_test.go`, `*_e2e_test.go`) and opt-in `//go:build live` visual regression suite (`regression_live_test.go`).
+
 ## Local Git & Commit Policy
 
 - **Dedicated Working Branch:** Develop and commit all implementation work on a dedicated feature branch (e.g., `feat/v0.3.0-p1-repo-audit`), never committing directly to `main`.
