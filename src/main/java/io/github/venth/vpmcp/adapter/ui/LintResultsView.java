@@ -1,8 +1,5 @@
 package io.github.venth.vpmcp.adapter.ui;
 
-import com.vp.plugin.ApplicationManager;
-import com.vp.plugin.ViewManager;
-import io.github.venth.vpmcp.adapter.VpPluginRuntime;
 import io.github.venth.vpmcp.adapter.ui.LintResultsTableSupport.SeverityChoice;
 import io.github.venth.vpmcp.domain.linter.DiagramValidationResultDto;
 import io.github.venth.vpmcp.domain.linter.DiagramViolationDto;
@@ -22,6 +19,7 @@ import javax.swing.Action;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
@@ -29,26 +27,31 @@ import javax.swing.JSplitPane;
 import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.ListSelectionModel;
-import javax.swing.SwingUtilities;
 
 /**
- * Non-blocking Visual Paradigm bottom message pane displaying deterministic linter violations,
- * inline rationales/suggestions, and click-to-highlight navigation. Uses composition over
- * inheritance to keep Swing components cleanly encapsulated and SpotBugs-compliant.
+ * Pure Swing view displaying deterministic linter violations, inline rationales/suggestions, and
+ * click-to-highlight navigation. Hosting (docked Message Pane vs. separate window) is owned by
+ * {@link LintPanelHostController}.
  */
 public final class LintResultsView {
 
   public static final String PANE_ID = "io.github.venth.vpmcp.linter.pane";
   public static final String PANE_TITLE = "VP MCP Linter";
 
-  private static final Object SESSION_LOCK = new Object();
-  private static LintResultsView activeView;
+  private static final String DOCK_BUTTON_LABEL_UNDOCK = "Undock";
+  private static final String DOCK_BUTTON_LABEL_DOCK = "Dock";
+  private static final String DOCK_BUTTON_TOOLTIP_UNDOCK =
+      "Open linter results in a separate window";
+  private static final String DOCK_BUTTON_TOOLTIP_DOCK =
+      "Dock linter results back into Visual Paradigm Message Pane";
 
   private final LintUiService lintService;
   private final DiagramNavigator navigator;
   private final Consumer<String> infoNotifier;
-  private final Runnable closePaneAction;
   private final LintResultsTableModel tableModel;
+
+  private Runnable closePaneAction;
+  private Runnable toggleDockAction;
 
   private final JPanel rootPanel;
   private final JLabel diagramLabel;
@@ -57,6 +60,7 @@ public final class LintResultsView {
   private final JComboBox<SeverityChoice> severityCombo;
   private final JButton prevButton;
   private final JButton nextButton;
+  private final JButton dockToggleButton;
   private final JButton closeButton;
   private final JSplitPane splitPane;
   private final JTable table;
@@ -69,16 +73,12 @@ public final class LintResultsView {
   private boolean updatingUi;
 
   LintResultsView(LintUiService lintService, DiagramNavigator navigator) {
-    this(
-        lintService,
-        navigator,
-        LintResultsView::showInfoMessage,
-        LintResultsView::removeMessagePaneComponentSafely);
+    this(lintService, navigator, msg -> {}, () -> {}, () -> {});
   }
 
   LintResultsView(
       LintUiService lintService, DiagramNavigator navigator, Consumer<String> infoNotifier) {
-    this(lintService, navigator, infoNotifier, LintResultsView::removeMessagePaneComponentSafely);
+    this(lintService, navigator, infoNotifier, () -> {}, () -> {});
   }
 
   LintResultsView(
@@ -86,11 +86,22 @@ public final class LintResultsView {
       DiagramNavigator navigator,
       Consumer<String> infoNotifier,
       Runnable closePaneAction) {
+    this(lintService, navigator, infoNotifier, closePaneAction, () -> {});
+  }
+
+  LintResultsView(
+      LintUiService lintService,
+      DiagramNavigator navigator,
+      Consumer<String> infoNotifier,
+      Runnable closePaneAction,
+      Runnable toggleDockAction) {
     this.lintService = Objects.requireNonNull(lintService, "lintService must not be null");
     this.navigator = Objects.requireNonNull(navigator, "navigator must not be null");
     this.infoNotifier = Objects.requireNonNull(infoNotifier, "infoNotifier must not be null");
     this.closePaneAction =
         Objects.requireNonNull(closePaneAction, "closePaneAction must not be null");
+    this.toggleDockAction =
+        Objects.requireNonNull(toggleDockAction, "toggleDockAction must not be null");
     this.tableModel = new LintResultsTableModel();
 
     this.rootPanel = new JPanel(new BorderLayout(4, 4));
@@ -129,6 +140,10 @@ public final class LintResultsView {
     JButton clearHighlightButton = new JButton("Clear Highlight");
     clearHighlightButton.addActionListener(e -> clearCurrentHighlight());
 
+    this.dockToggleButton = new JButton(DOCK_BUTTON_LABEL_UNDOCK);
+    this.dockToggleButton.setToolTipText(DOCK_BUTTON_TOOLTIP_UNDOCK);
+    this.dockToggleButton.addActionListener(e -> this.toggleDockAction.run());
+
     this.closeButton = new JButton("Close");
     this.closeButton.addActionListener(e -> closePane());
 
@@ -146,6 +161,7 @@ public final class LintResultsView {
     rightControls.add(severityCombo);
     rightControls.add(revalidateButton);
     rightControls.add(clearHighlightButton);
+    rightControls.add(this.dockToggleButton);
     rightControls.add(this.closeButton);
 
     headerPanel.add(leftInfo, BorderLayout.WEST);
@@ -182,32 +198,6 @@ public final class LintResultsView {
     this.rootPanel.add(headerPanel, BorderLayout.NORTH);
     this.rootPanel.add(this.splitPane, BorderLayout.CENTER);
     this.rootPanel.add(footerStatusLabel, BorderLayout.SOUTH);
-  }
-
-  public static void showActiveDiagramValidation() {
-    runOnEdt(
-        () -> {
-          try {
-            LintResultsView view = getOrCreateView();
-            view.runActiveDiagramValidation(view::dockInMessagePane);
-          } catch (RuntimeException e) {
-            showInfoMessage(
-                LintResultsTableSupport.formatErrorMessage("Could not validate active diagram", e));
-          }
-        });
-  }
-
-  public static void showDiagramValidation(String diagramId) {
-    runOnEdt(
-        () -> {
-          try {
-            LintResultsView view = getOrCreateView();
-            view.runDiagramValidation(diagramId, view::dockInMessagePane);
-          } catch (RuntimeException e) {
-            showInfoMessage(
-                LintResultsTableSupport.formatErrorMessage("Could not validate diagram", e));
-          }
-        });
   }
 
   void runActiveDiagramValidation(Runnable dockAction) {
@@ -257,48 +247,28 @@ public final class LintResultsView {
     infoNotifier.accept(message);
   }
 
-  private static LintResultsView getOrCreateView() {
-    synchronized (SESSION_LOCK) {
-      if (activeView == null) {
-        activeView = new LintResultsView(new LintUiService(), new DiagramNavigator());
-      }
-      return activeView;
+  void setClosePaneAction(Runnable closePaneAction) {
+    this.closePaneAction =
+        Objects.requireNonNull(closePaneAction, "closePaneAction must not be null");
+  }
+
+  void setToggleDockAction(Runnable toggleDockAction) {
+    this.toggleDockAction =
+        Objects.requireNonNull(toggleDockAction, "toggleDockAction must not be null");
+  }
+
+  void setUndocked(boolean undocked) {
+    if (undocked) {
+      dockToggleButton.setText(DOCK_BUTTON_LABEL_DOCK);
+      dockToggleButton.setToolTipText(DOCK_BUTTON_TOOLTIP_DOCK);
+    } else {
+      dockToggleButton.setText(DOCK_BUTTON_LABEL_UNDOCK);
+      dockToggleButton.setToolTipText(DOCK_BUTTON_TOOLTIP_UNDOCK);
     }
   }
 
-  private void dockInMessagePane() {
-    ViewManager viewManager = resolveViewManager();
-    if (viewManager == null) {
-      return;
-    }
-    viewManager.showMessagePaneComponent(PANE_ID, PANE_TITLE, rootPanel);
-    VpPluginRuntime.registerUiUnloadHook(LintResultsView::removeMessagePaneOnUnload);
-  }
-
-  private static void removeMessagePaneOnUnload() {
-    runOnEdt(
-        () -> {
-          LintResultsView viewToUnload;
-          synchronized (SESSION_LOCK) {
-            viewToUnload = activeView;
-            activeView = null;
-          }
-          if (viewToUnload != null) {
-            viewToUnload.clearLastHighlightOnUnload();
-          }
-          removeMessagePaneComponentSafely();
-        });
-  }
-
-  private static void removeMessagePaneComponentSafely() {
-    ViewManager viewManager = resolveViewManager();
-    if (viewManager != null) {
-      try {
-        viewManager.removeMessagePaneComponent(PANE_ID);
-      } catch (RuntimeException ignored) {
-        // Ignore if pane was already closed by user or VP is shutting down.
-      }
-    }
+  JComponent getRootComponent() {
+    return rootPanel;
   }
 
   void closePane() {
@@ -514,6 +484,18 @@ public final class LintResultsView {
     nextButton.doClick();
   }
 
+  String getDockToggleButtonText() {
+    return dockToggleButton.getText();
+  }
+
+  String getDockToggleButtonTooltip() {
+    return dockToggleButton.getToolTipText();
+  }
+
+  void clickDockToggleButton() {
+    dockToggleButton.doClick();
+  }
+
   void clickCloseButton() {
     closeButton.doClick();
   }
@@ -544,27 +526,6 @@ public final class LintResultsView {
         severityCombo.setSelectedIndex(i);
         return;
       }
-    }
-  }
-
-  static void showInfoMessage(String message) {
-    showNonModalNotice(resolveViewManager(), message);
-  }
-
-  static void showNonModalNotice(ViewManager viewManager, String message) {
-    LintResultsTableSupport.showNonModalNotice(viewManager, message, PANE_TITLE);
-  }
-
-  private static ViewManager resolveViewManager() {
-    ApplicationManager app = ApplicationManager.instance();
-    return app != null ? app.getViewManager() : null;
-  }
-
-  private static void runOnEdt(Runnable task) {
-    if (SwingUtilities.isEventDispatchThread()) {
-      task.run();
-    } else {
-      SwingUtilities.invokeLater(task);
     }
   }
 }

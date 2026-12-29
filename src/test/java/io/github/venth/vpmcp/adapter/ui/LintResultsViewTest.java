@@ -356,9 +356,34 @@ class LintResultsViewTest {
                   throw new UnsupportedOperationException("Unexpected call: " + method.getName());
                 });
 
-    LintResultsView.showNonModalNotice(viewManager, "No active diagram is open.");
+    VpMessagePaneHost.showNonModalNotice(viewManager, "No active diagram is open.");
     assertThat(messages)
         .containsExactly("No active diagram is open.|" + LintResultsView.PANE_TITLE);
+  }
+
+  @Test
+  void dockToggleButtonShouldSwitchLabelTooltipAndInvokeCallback() {
+    DiagramGraph diagram = validClassDiagram("diag-toggle", "ToggleTest");
+    List<String> navCalls = new ArrayList<>();
+    LintUiService service = new LintUiService(() -> stubGateway(Map.of("diag-toggle", diagram)));
+    DiagramNavigator navigator = navigatorForDiagrams(Map.of("diag-toggle", diagram), navCalls);
+
+    AtomicInteger toggleCount = new AtomicInteger();
+    LintResultsView view =
+        new LintResultsView(service, navigator, msg -> {}, () -> {}, toggleCount::incrementAndGet);
+
+    assertThat(view.getDockToggleButtonText()).isEqualTo("Undock");
+    assertThat(view.getDockToggleButtonTooltip()).contains("separate window");
+
+    view.setUndocked(true);
+    assertThat(view.getDockToggleButtonText()).isEqualTo("Dock");
+    assertThat(view.getDockToggleButtonTooltip()).contains("Message Pane");
+
+    view.clickDockToggleButton();
+    assertThat(toggleCount.get()).isEqualTo(1);
+
+    view.setUndocked(false);
+    assertThat(view.getDockToggleButtonText()).isEqualTo("Undock");
   }
 
   @Test

@@ -20,10 +20,10 @@ public final class LintDiagramContextAction implements VPContextActionController
   public void performAction(VPAction action, VPContext context, ActionEvent event) {
     IDiagramUIModel diagram = context != null ? context.getDiagram() : null;
     if (diagram == null || diagram.getId() == null || diagram.getId().isBlank()) {
-      LintResultsView.showInfoMessage("No diagram is available in the current context.");
+      LintPanelHostController.showInfoMessage("No diagram is available in the current context.");
       return;
     }
-    LintResultsView.showDiagramValidation(diagram.getId());
+    LintPanelHostController.showDiagramValidation(diagram.getId());
   }
 
   @Override
