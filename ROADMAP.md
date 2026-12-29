@@ -191,13 +191,13 @@ This document outlines the planned evolution of `vp-mcp-bridge` after the initia
   - [x] Ensure closing the undocked `JFrame` via system `X` captures bounds, closes cleanly without opening Message Pane, and resets to `DOCKED` for the next lint run; wire idempotent `dispose()` into plugin unload teardown.
   - [x] Cover state transitions and Swing window invariants with headless/non-headless unit tests, verify live on macOS VP 18.1, and document the JIDE quirk in `docs/vp-18-quirks.md`.
 
-### Package 3: Spike — VP Decision Tables (`IDTB*` / `IDM*`) & Enterprise API Reconnaissance *(Time-Sensitive)*
+### Package 3: Spike — VP Decision Tables (`IDTB*` / `IDM*`) & Enterprise API Reconnaissance *(Time-Sensitive)* *(Completed)*
 - **Goal & Outcome:** Verify Visual Paradigm 18.1 Enterprise Open API capabilities while an Enterprise license is active, leaving clear architectural decisions on `main` with zero half-baked production code.
 - **Scope & Deliverables:**
-  - [ ] Audit `.vp-api-index/` and run a disposable runtime spike on live VP 18.1 Enterprise for Decision Tables (`IDTB*` / `IDM*`) covering read, write, layout, and diagram export behavior.
-  - [ ] Read-only reconnaissance: check programmatic BPMN 2.0 XML / XMI export support in VP Open API (to evaluate independent OMG XSD validation for `v0.5.0` Golden Live Tests).
-  - [ ] Check how VP 18.1 Open API exposes edition/license introspection and record a verified capability matrix (Enterprise vs. Community Edition) for supported diagram types and exports, establishing the contract for `v0.5.0` runtime capabilities discovery.
-  - [ ] Deliverables on `main`: `docs/spikes/decision-tables.md` + new entries in `docs/vp-18-quirks.md`.
+  - [x] Audit `.vp-api-index/` and run a disposable runtime spike on live VP 18.1 Enterprise for Decision Tables (`IDTB*` / `IDM*`) covering read, write, layout, and diagram export behavior.
+  - [x] Read-only reconnaissance: check programmatic BPMN 2.0 XML / XMI export support in VP Open API (to evaluate independent OMG XSD validation for `v0.5.0` Golden Live Tests).
+  - [x] Check how VP 18.1 Open API exposes edition/license introspection and record a verified capability matrix (Enterprise vs. Community Edition) for supported diagram types and exports, establishing the contract for `v0.5.0` runtime capabilities discovery.
+  - [x] Deliverables on `main`: `docs/spikes/decision-tables.md` + new entries in `docs/vp-18-quirks.md`.
 
 ### Package 4: Spike — Semantic Model Diffing & Canonical Snapshot Contract
 - **Goal & Outcome:** Design a geometry-noise-free canonical snapshot format and semantic diff engine that serves two goals simultaneously: user-facing model diffing in `v0.5.0` and a reusable `assertSemanticEqual` oracle for automated Golden Live Tests.
@@ -232,6 +232,7 @@ This document outlines the planned evolution of `vp-mcp-bridge` after the initia
    - Add a lightweight read-only `vp_get_guide(topic)` tool mirroring `vp://guides/*` and mention available guide topics in `ServerOptions.Instructions` so MCP clients that do not auto-surface MCP Resources (e.g., Antigravity) reliably fetch notation guides on demand.
    - Ship a thin, workflow-focused `skills/visual-paradigm/SKILL.md` in the repository (topic trigger, high-level modeling/linting conventions, and pointers to `vp_get_guide` / `vp://guides/*` — keeping detailed notation specs single-sourced in the Go server).
 6. **VP Decision Tables (`IDTB*` / `IDM*`):** Read/write modeling support strictly scoped to the API surface verified in `docs/spikes/decision-tables.md`.
+7. **Spike — Use Case Details (Flow of Events) & Business Rules (`BusinessRuleEditorDiagram`):** Audit `.vp-api-index/` and run a disposable VP 18.1 Enterprise probe for structured Use Case scenario flows (main/alternative/exception flows, pre/post-conditions) and Business Rules (creation, linking to Use Cases / Requirements / BPMN tasks, and CE vs. EE capability gating), delivering `docs/spikes/use-case-details-and-business-rules.md`.
 7. **Seam Hygiene & Rollback Symmetry:** Execute high-leverage structural items identified by the `v0.4.2` Seam-Level Architectural Review (targeted vertical package splits where evidence warrants, a concise ~10-line package map in `AGENTS.md`, and `adapter.write` <-> `BatchSnapshotManager` visual/caption rollback alignment).
 ---
 
@@ -239,8 +240,8 @@ This document outlines the planned evolution of `vp-mcp-bridge` after the initia
 
 Prioritized backlog based on verified Visual Paradigm 18.1 `openapi.jar` capabilities:
 
-1. **Physical ERD:** `IDBTable`, `IDBColumn`, `IDBForeignKey`, `IDBIndex`.
-2. **ArchiMate (3.x / 4):** Dedicated element and relationship interfaces (selecting target version per diagram).
+1. **ArchiMate (3.x / 4):** Dedicated element and relationship interfaces (selecting target version per diagram).
+2. **Physical ERD:** `IDBTable`, `IDBColumn`, `IDBForeignKey`, `IDBIndex`.
 3. **Windows Native Tooling:** PowerShell equivalents for helper scripts (`scripts/*.ps1`) and Windows Visual Paradigm installation auto-detection in the E2E harness.
 
 ---
