@@ -211,3 +211,110 @@ func TestUnifiedActivationKeying(t *testing.T) {
 		}
 	}
 }
+
+func TestFingerprintIDInvarianceUnnamedContainersDuplicateDiagramsAndCollidingViews(t *testing.T) {
+	t.Run("unnamed sibling BPSubProcess containers owning distinct tasks", func(t *testing.T) {
+		build := func(sub1ID, sub2ID string) *vpclient.SnapshotWire {
+			return &vpclient.SnapshotWire{
+				WireVersion: 1,
+				Scope:       vpclient.SnapshotScope{Kind: "project"},
+				Elements: []vpclient.SnapshotElement{
+					{ID: "pool", ModelType: "BPPool", Name: "Main"},
+					{ID: sub1ID, ModelType: "BPSubProcess", Name: "", ParentID: "pool"},
+					{ID: sub2ID, ModelType: "BPSubProcess", Name: "", ParentID: "pool"},
+					{ID: "t_a", ModelType: "BPTask", Name: "Approve", ParentID: sub1ID},
+					{ID: "t_b", ModelType: "BPTask", Name: "Reject", ParentID: sub2ID},
+				},
+			}
+		}
+		r1, err := Canonicalize(build("sub_a", "sub_z"), CanonicalizeOptions{StripIDs: true})
+		if err != nil {
+			t.Fatalf("r1 failed: %v", err)
+		}
+		r2, err := Canonicalize(build("sub_z", "sub_a"), CanonicalizeOptions{StripIDs: true})
+		if err != nil {
+			t.Fatalf("r2 failed: %v", err)
+		}
+		if r1.Snapshot.ContentHash != r2.Snapshot.ContentHash {
+			t.Fatalf("unnamed BPSubProcess hash leaked raw VP IDs: %s != %s", r1.Snapshot.ContentHash, r2.Snapshot.ContentHash)
+		}
+		rep, err := Compare(r1.Snapshot, r2.Snapshot, CompareOptions{Mode: ModeGolden})
+		if err != nil || !rep.Equal {
+			t.Fatalf("expected ModeGolden Equal=true, got rep=%+v err=%v", rep, err)
+		}
+	})
+
+	t.Run("same-named ClassDiagrams showing different classes", func(t *testing.T) {
+		build := func(d1ID, d2ID string) *vpclient.SnapshotWire {
+			return &vpclient.SnapshotWire{
+				WireVersion: 1,
+				Scope:       vpclient.SnapshotScope{Kind: "project"},
+				Elements: []vpclient.SnapshotElement{
+					{ID: "c_alpha", ModelType: "Class", Name: "Alpha"},
+					{ID: "c_beta", ModelType: "Class", Name: "Beta"},
+				},
+				Diagrams: []vpclient.SnapshotDiagram{
+					{
+						ID: d1ID, DiagramType: "ClassDiagram", Name: "Overview",
+						Nodes: []vpclient.SnapshotDiagramNode{{NodeID: "n1", ElementID: "c_alpha", ShapeType: "Class"}},
+					},
+					{
+						ID: d2ID, DiagramType: "ClassDiagram", Name: "Overview",
+						Nodes: []vpclient.SnapshotDiagramNode{{NodeID: "n2", ElementID: "c_beta", ShapeType: "Class"}},
+					},
+				},
+			}
+		}
+		r1, err := Canonicalize(build("d_a", "d_z"), CanonicalizeOptions{StripIDs: true})
+		if err != nil {
+			t.Fatalf("r1 failed: %v", err)
+		}
+		r2, err := Canonicalize(build("d_z", "d_a"), CanonicalizeOptions{StripIDs: true})
+		if err != nil {
+			t.Fatalf("r2 failed: %v", err)
+		}
+		if r1.Snapshot.ContentHash != r2.Snapshot.ContentHash {
+			t.Fatalf("duplicate ClassDiagram hash leaked raw VP IDs: %s != %s", r1.Snapshot.ContentHash, r2.Snapshot.ContentHash)
+		}
+		rep, err := Compare(r1.Snapshot, r2.Snapshot, CompareOptions{Mode: ModeGolden})
+		if err != nil || !rep.Equal {
+			t.Fatalf("expected ModeGolden Equal=true, got rep=%+v err=%v", rep, err)
+		}
+	})
+
+	t.Run("colliding diagram views differing in BlackBox and Collapsed", func(t *testing.T) {
+		build := func(n1ID, n2ID string) *vpclient.SnapshotWire {
+			return &vpclient.SnapshotWire{
+				WireVersion: 1,
+				Scope:       vpclient.SnapshotScope{Kind: "project"},
+				Elements: []vpclient.SnapshotElement{
+					{ID: "pool1", ModelType: "BPPool", Name: "Partner"},
+				},
+				Diagrams: []vpclient.SnapshotDiagram{
+					{
+						ID: "d1", DiagramType: "BusinessProcessDiagram", Name: "Collab",
+						Nodes: []vpclient.SnapshotDiagramNode{
+							{NodeID: n1ID, ElementID: "pool1", ShapeType: "BPPool", BlackBox: boolPtr(true), Collapsed: boolPtr(false)},
+							{NodeID: n2ID, ElementID: "pool1", ShapeType: "BPPool", BlackBox: boolPtr(false), Collapsed: boolPtr(true)},
+						},
+					},
+				},
+			}
+		}
+		r1, err := Canonicalize(build("n_a", "n_z"), CanonicalizeOptions{StripIDs: true})
+		if err != nil {
+			t.Fatalf("r1 failed: %v", err)
+		}
+		r2, err := Canonicalize(build("n_z", "n_a"), CanonicalizeOptions{StripIDs: true})
+		if err != nil {
+			t.Fatalf("r2 failed: %v", err)
+		}
+		if r1.Snapshot.ContentHash != r2.Snapshot.ContentHash {
+			t.Fatalf("colliding view hash leaked raw NodeIDs: %s != %s", r1.Snapshot.ContentHash, r2.Snapshot.ContentHash)
+		}
+		rep, err := Compare(r1.Snapshot, r2.Snapshot, CompareOptions{Mode: ModeGolden})
+		if err != nil || !rep.Equal {
+			t.Fatalf("expected ModeGolden Equal=true, got rep=%+v err=%v", rep, err)
+		}
+	})
+}

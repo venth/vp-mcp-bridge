@@ -368,3 +368,174 @@ func TestExcludedBPMessageIDIsAcceptedAndOmitsMessageKeyWithoutWarning(t *testin
 		t.Fatalf("expected MessageName %q, got %q", "Order Request", got.MessageName)
 	}
 }
+
+func TestCanonicalizeParallelOverloadedMessagesStripIDsAndShuffleInvariance(t *testing.T) {
+	makeWire := func(m1ID, m2ID string, swapOrder bool) *vpclient.SnapshotWire {
+		rels := []vpclient.SnapshotRelationship{
+			{
+				ID:        m1ID,
+				ModelType: "Message",
+				Name:      "add",
+				SourceID:  "ll1",
+				TargetID:  "ll2",
+				Message: &vpclient.MessageDetails{
+					MessageKind:   "call",
+					OperationID:   "op_int",
+					OperationName: "add",
+				},
+			},
+			{
+				ID:        m2ID,
+				ModelType: "Message",
+				Name:      "add",
+				SourceID:  "ll1",
+				TargetID:  "ll2",
+				Message: &vpclient.MessageDetails{
+					MessageKind:   "call",
+					OperationID:   "op_str",
+					OperationName: "add",
+				},
+			},
+		}
+		if swapOrder {
+			rels[0], rels[1] = rels[1], rels[0]
+		}
+		return &vpclient.SnapshotWire{
+			WireVersion: 1,
+			Scope:       vpclient.SnapshotScope{Kind: "project"},
+			Elements: []vpclient.SnapshotElement{
+				{
+					ID:        "cls",
+					ModelType: "Class",
+					Name:      "Calc",
+					Operations: []vpclient.SnapshotOperation{
+						{ID: "op_int", Name: "add", Parameters: []vpclient.Parameter{{Name: "x", Type: "int"}}},
+						{ID: "op_str", Name: "add", Parameters: []vpclient.Parameter{{Name: "s", Type: "String"}}},
+					},
+				},
+				{ID: "ll1", ModelType: "InteractionLifeLine", Name: "Client"},
+				{ID: "ll2", ModelType: "InteractionLifeLine", Name: "Server", ClassifierID: "cls"},
+			},
+			Relationships: rels,
+		}
+	}
+
+	// Put m1ID > m2ID while m1 comes first in slice so StripIDs:false sorts differently from StripIDs:true.
+	w1 := makeWire("z_msg_1", "a_msg_2", false)
+	resKeep, err := Canonicalize(w1, CanonicalizeOptions{StripIDs: false})
+	if err != nil {
+		t.Fatalf("Canonicalize(StripIDs:false) failed: %v", err)
+	}
+	resStrip, err := Canonicalize(w1, CanonicalizeOptions{StripIDs: true})
+	if err != nil {
+		t.Fatalf("Canonicalize(StripIDs:true) failed: %v", err)
+	}
+	if resKeep.Snapshot.ContentHash != resStrip.Snapshot.ContentHash {
+		t.Fatalf("StripIDs changed contentHash for parallel overloaded Messages: %s != %s",
+			resKeep.Snapshot.ContentHash, resStrip.Snapshot.ContentHash)
+	}
+
+	// Swapped slice order and swapped vpIds must produce the exact same ContentHash.
+	w2 := makeWire("a_msg_1", "z_msg_2", true)
+	resSwapped, err := Canonicalize(w2, CanonicalizeOptions{StripIDs: false})
+	if err != nil {
+		t.Fatalf("Canonicalize(swapped) failed: %v", err)
+	}
+	if resSwapped.Snapshot.ContentHash != resKeep.Snapshot.ContentHash {
+		t.Fatalf("swapped order/vpIds changed contentHash for parallel overloaded Messages: %s != %s",
+			resSwapped.Snapshot.ContentHash, resKeep.Snapshot.ContentHash)
+	}
+}
+
+func TestNormalizeArtifactsInnerTextAndIgnoreDocumentation(t *testing.T) {
+	crlfSnap := Snapshot{
+		SchemaVersion: SchemaVersion,
+		Scope:         Scope{Kind: "project"},
+		Artifacts: &Artifacts{
+			DecisionTables: []DecisionTable{
+				{
+					Key:        "decisionTables:Approval",
+					DiagramKey: "DTBDecisionTableEditorDiagram:Approval",
+					Name:       "Approval",
+					Conditions: []DecisionTableEntry{{Index: 0, Name: "  Score  ", Description: "Line 1  \r\nLine 2\r\n"}},
+					Actions:    []DecisionTableEntry{{Index: 0, Name: "Decision"}},
+					Rules: []DecisionTableRule{
+						{
+							Index:       0,
+							Name:        " R1 ",
+							Description: "Rule desc\r\nline 2  \r\n",
+							ConditionValues: map[string]DecisionTableCell{
+								"0": {Value: ">= 700\r\n", Description: "Cell\r\ndesc  \r\n"},
+							},
+							ActionValues: map[string]DecisionTableCell{
+								"0": {Value: "Approve\r\n"},
+							},
+						},
+					},
+				},
+			},
+			BusinessRules: []BusinessRuleArtifact{
+				{
+					Key:           "businessRules:BR1",
+					Name:          "  MinScore  ",
+					RuleText:      "Score >= 700\r\nAlways\r\n",
+					Documentation: "Internal author notes\r\n",
+				},
+			},
+		},
+	}
+
+	lfSnap := Snapshot{
+		SchemaVersion: SchemaVersion,
+		Scope:         Scope{Kind: "project"},
+		Artifacts: &Artifacts{
+			DecisionTables: []DecisionTable{
+				{
+					Key:        "decisionTables:Approval",
+					DiagramKey: "DTBDecisionTableEditorDiagram:Approval",
+					Name:       "Approval",
+					Conditions: []DecisionTableEntry{{Index: 0, Name: "Score", Description: "Line 1\nLine 2"}},
+					Actions:    []DecisionTableEntry{{Index: 0, Name: "Decision"}},
+					Rules: []DecisionTableRule{
+						{
+							Index:       0,
+							Name:        "R1",
+							Description: "Rule desc\nline 2",
+							ConditionValues: map[string]DecisionTableCell{
+								"0": {Value: ">= 700", Description: "Cell\ndesc"},
+							},
+							ActionValues: map[string]DecisionTableCell{
+								"0": {Value: "Approve"},
+							},
+						},
+					},
+				},
+			},
+			BusinessRules: []BusinessRuleArtifact{
+				{
+					Key:           "businessRules:BR1",
+					Name:          "MinScore",
+					RuleText:      "Score >= 700\nAlways",
+					Documentation: "",
+				},
+			},
+		},
+	}
+
+	nCRLF, err := NormalizeSnapshot(crlfSnap, CanonicalizeOptions{IgnoreDocumentation: true})
+	if err != nil {
+		t.Fatalf("NormalizeSnapshot(crlf) failed: %v", err)
+	}
+	nLF, err := NormalizeSnapshot(lfSnap, CanonicalizeOptions{IgnoreDocumentation: true})
+	if err != nil {
+		t.Fatalf("NormalizeSnapshot(lf) failed: %v", err)
+	}
+	if nCRLF.ContentHash != nLF.ContentHash {
+		t.Fatalf("CRLF inner text and IgnoreDocumentation on artifacts must normalize identically: %s != %s",
+			nCRLF.ContentHash, nLF.ContentHash)
+	}
+	if nCRLF.Artifacts.BusinessRules[0].Documentation != "" {
+		t.Fatalf("expected BusinessRuleArtifact.Documentation cleared under IgnoreDocumentation, got %q",
+			nCRLF.Artifacts.BusinessRules[0].Documentation)
+	}
+}

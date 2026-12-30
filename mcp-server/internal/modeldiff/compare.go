@@ -49,7 +49,7 @@ func Compare(before, after Snapshot, opts CompareOptions) (DiffReport, error) {
 		}
 	}
 
-	if nb.ContentHash == na.ContentHash {
+	if mode == ModeGolden && nb.ContentHash == na.ContentHash {
 		return DiffReport{
 			Equal:      true,
 			Mode:       mode,
@@ -134,10 +134,56 @@ func filterSnapshotByDiagram(snap Snapshot, filter string) (Snapshot, error) {
 	for _, e := range snap.Elements {
 		elemByKey[e.Key] = e
 	}
-	// Pull in ancestor containers for included elements.
+	relByKey := make(map[string]Relationship, len(snap.Relationships))
+	for _, r := range snap.Relationships {
+		relByKey[r.Key] = r
+	}
+
+	// Transitively close elemKeys over all element and relationship semantic reference keys.
 	queue := make([]string, 0, len(elemKeys))
 	for k := range elemKeys {
 		queue = append(queue, k)
+	}
+	enqueueElem := func(k string) {
+		if k == "" || k == DanglingRef || elemKeys[k] {
+			return
+		}
+		if _, ok := elemByKey[k]; ok {
+			elemKeys[k] = true
+			queue = append(queue, k)
+		}
+	}
+	enqueueRelRefs := func(r Relationship) {
+		enqueueElem(r.SourceKey)
+		enqueueElem(r.TargetKey)
+		for _, tv := range r.TaggedValues {
+			enqueueElem(tv.TargetKey)
+		}
+		if r.Bpmn != nil {
+			enqueueElem(r.Bpmn.PoolKey)
+			enqueueElem(r.Bpmn.ParentLaneKey)
+			enqueueElem(r.Bpmn.CalledElementKey)
+			enqueueElem(r.Bpmn.AttachedToKey)
+			enqueueElem(r.Bpmn.MessageKey)
+		}
+		if r.Activity != nil {
+			enqueueElem(r.Activity.PartitionKey)
+			enqueueElem(r.Activity.RepresentsKey)
+			for _, ck := range r.Activity.ContainedElementKeys {
+				enqueueElem(ck)
+			}
+		}
+		if r.Message != nil && r.Message.OperationKey != "" {
+			enqueueElem(r.Message.OperationKey)
+			if idx := strings.LastIndex(r.Message.OperationKey, "/Operation:"); idx > 0 {
+				enqueueElem(r.Message.OperationKey[:idx])
+			}
+		}
+	}
+	for rk := range relKeys {
+		if r, ok := relByKey[rk]; ok {
+			enqueueRelRefs(r)
+		}
 	}
 	for len(queue) > 0 {
 		k := queue[0]
@@ -146,9 +192,54 @@ func filterSnapshotByDiagram(snap Snapshot, filter string) (Snapshot, error) {
 		if !ok {
 			continue
 		}
-		if e.ParentKey != "" && !elemKeys[e.ParentKey] {
-			elemKeys[e.ParentKey] = true
-			queue = append(queue, e.ParentKey)
+		enqueueElem(e.ParentKey)
+		enqueueElem(e.ClassifierKey)
+		for _, tv := range e.TaggedValues {
+			enqueueElem(tv.TargetKey)
+		}
+		for _, a := range e.Attributes {
+			enqueueElem(a.TypeKey)
+			for _, tv := range a.TaggedValues {
+				enqueueElem(tv.TargetKey)
+			}
+		}
+		for _, o := range e.Operations {
+			enqueueElem(o.ReturnTypeKey)
+			for _, p := range o.Parameters {
+				enqueueElem(p.TypeKey)
+			}
+			for _, tv := range o.TaggedValues {
+				enqueueElem(tv.TargetKey)
+			}
+		}
+		if e.CombinedFragment != nil {
+			for _, lk := range e.CombinedFragment.CoveredLifelineKeys {
+				enqueueElem(lk)
+			}
+		}
+		if e.Bpmn != nil {
+			enqueueElem(e.Bpmn.PoolKey)
+			enqueueElem(e.Bpmn.ParentLaneKey)
+			enqueueElem(e.Bpmn.CalledElementKey)
+			enqueueElem(e.Bpmn.AttachedToKey)
+			enqueueElem(e.Bpmn.MessageKey)
+		}
+		if e.Activity != nil {
+			enqueueElem(e.Activity.PartitionKey)
+			enqueueElem(e.Activity.RepresentsKey)
+			for _, ck := range e.Activity.ContainedElementKeys {
+				enqueueElem(ck)
+			}
+		}
+		if e.Component != nil {
+			enqueueElem(e.Component.TypeKey)
+			enqueueElem(e.Component.OwnerKey)
+		}
+		if e.Requirement != nil {
+			enqueueElem(e.Requirement.ParentRequirementKey)
+		}
+		if e.TestCase != nil {
+			enqueueElem(e.TestCase.ModelKey)
 		}
 	}
 
@@ -165,11 +256,21 @@ func filterSnapshotByDiagram(snap Snapshot, filter string) (Snapshot, error) {
 		}
 	}
 	var arts *Artifacts
-	if snap.Artifacts != nil && len(artifactRefs) > 0 {
+	if snap.Artifacts != nil {
 		var a Artifacts
 		for _, dt := range snap.Artifacts.DecisionTables {
 			if artifactRefs[dt.Key] {
 				a.DecisionTables = append(a.DecisionTables, dt)
+			}
+		}
+		for _, br := range snap.Artifacts.BusinessRules {
+			if artifactRefs[br.Key] {
+				a.BusinessRules = append(a.BusinessRules, br)
+			}
+		}
+		for _, uc := range snap.Artifacts.UseCaseFlows {
+			if uc.OwningUseCaseKey != "" && elemKeys[uc.OwningUseCaseKey] {
+				a.UseCaseFlows = append(a.UseCaseFlows, uc)
 			}
 		}
 		if !a.IsEmpty() {
@@ -556,17 +657,31 @@ func stripOpIDs(in []Operation) []Operation {
 	return out
 }
 
+func indexDuplicateAttributes(attrs []Attribute) map[string]Attribute {
+	groups := make(map[string][]Attribute, len(attrs))
+	for _, a := range attrs {
+		a.VpID = ""
+		groups[a.Name] = append(groups[a.Name], a)
+	}
+	out := make(map[string]Attribute, len(attrs))
+	for nm, grp := range groups {
+		if len(grp) == 1 {
+			out[nm] = grp[0]
+			continue
+		}
+		sort.Slice(grp, func(i, j int) bool {
+			return compactJSONStr(grp[i]) < compactJSONStr(grp[j])
+		})
+		for k, a := range grp {
+			out[fmt.Sprintf("%s#%d", nm, k+1)] = a
+		}
+	}
+	return out
+}
+
 func diffAttributes(section, entityKey string, before, after []Attribute) []DiffChange {
-	bMap := make(map[string]Attribute, len(before))
-	for _, a := range before {
-		a.VpID = ""
-		bMap[a.Name] = a
-	}
-	aMap := make(map[string]Attribute, len(after))
-	for _, a := range after {
-		a.VpID = ""
-		aMap[a.Name] = a
-	}
+	bMap := indexDuplicateAttributes(before)
+	aMap := indexDuplicateAttributes(after)
 	names := unionSortedKeys(bMap, aMap)
 	var changes []DiffChange
 	for _, nm := range names {
@@ -584,24 +699,43 @@ func diffAttributes(section, entityKey string, before, after []Attribute) []Diff
 	return changes
 }
 
-func diffOperations(section, entityKey string, before, after []Operation) []DiffChange {
+func indexDuplicateOperations(ops []Operation) map[string]Operation {
 	opSig := func(o Operation) string {
 		ps := make([]string, len(o.Parameters))
 		for i, p := range o.Parameters {
-			ps[i] = p.Type
+			if p.TypeKey != "" {
+				ps[i] = p.Type + ":" + p.TypeKey
+			} else {
+				ps[i] = p.Type
+			}
 		}
 		return o.Name + "(" + strings.Join(ps, ",") + ")"
 	}
-	bMap := make(map[string]Operation, len(before))
-	for _, o := range before {
+	groups := make(map[string][]Operation, len(ops))
+	for _, o := range ops {
 		o.VpID = ""
-		bMap[opSig(o)] = o
+		sig := opSig(o)
+		groups[sig] = append(groups[sig], o)
 	}
-	aMap := make(map[string]Operation, len(after))
-	for _, o := range after {
-		o.VpID = ""
-		aMap[opSig(o)] = o
+	out := make(map[string]Operation, len(ops))
+	for sig, grp := range groups {
+		if len(grp) == 1 {
+			out[sig] = grp[0]
+			continue
+		}
+		sort.Slice(grp, func(i, j int) bool {
+			return compactJSONStr(grp[i]) < compactJSONStr(grp[j])
+		})
+		for k, o := range grp {
+			out[fmt.Sprintf("%s#%d", sig, k+1)] = o
+		}
 	}
+	return out
+}
+
+func diffOperations(section, entityKey string, before, after []Operation) []DiffChange {
+	bMap := indexDuplicateOperations(before)
+	aMap := indexDuplicateOperations(after)
 	sigs := unionSortedKeys(bMap, aMap)
 	var changes []DiffChange
 	for _, sig := range sigs {

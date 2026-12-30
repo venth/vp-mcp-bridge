@@ -67,7 +67,7 @@ func buildOperationSignature(ownerKey, name string, params []vpclient.Parameter,
 	return fmt.Sprintf("%s/Operation:%s(%s)", ownerKey, escapeKeySegment(normalizeScalar(name)), strings.Join(paramTypes, ","))
 }
 
-func buildDiagramKeyMap(wire *vpclient.SnapshotWire) map[string]string {
+func buildDiagramKeyMap(wire *vpclient.SnapshotWire, elemKeys map[string]string) map[string]string {
 	type diagEntry struct {
 		idx     int
 		id      string
@@ -80,7 +80,15 @@ func buildDiagramKeyMap(wire *vpclient.SnapshotWire) map[string]string {
 		dName := normalizeScalar(d.Name)
 		nodeSigs := make([]string, 0, len(d.Nodes))
 		for _, n := range d.Nodes {
-			nodeSigs = append(nodeSigs, normalizeScalar(n.ShapeType))
+			ek := ""
+			if n.ElementID != "" {
+				if k, ok := elemKeys[n.ElementID]; ok {
+					ek = k
+				} else {
+					ek = DanglingRef
+				}
+			}
+			nodeSigs = append(nodeSigs, normalizeScalar(n.ShapeType)+":"+ek)
 		}
 		sort.Strings(nodeSigs)
 		edgeSigs := make([]string, 0, len(d.Edges))
@@ -544,18 +552,16 @@ func buildElementKeyMap(wire *vpclient.SnapshotWire) map[string]string {
 		f2[el.ID] = shortHash(f1[el.ID], "in2="+strings.Join(inF1, ","), "out2="+strings.Join(outF1, ","))
 	}
 
-	// Secondary geometry/ID-free content hash for deterministic tie-breaking.
-	contentTie := make(map[string]string, n)
-	for _, el := range wire.Elements {
-		contentTie[el.ID] = shortHash(
-			f2[el.ID],
-			normalizeMultiline(el.Documentation),
-			taggedValuesTieSig(el.TaggedValues, prelimPath),
-		)
-	}
-
-	// Compute element depth (safe against cycles).
+	// Compute element depth (safe against cycles) and parent->children index for bottom-up subtree tie-breaking.
 	depth := make(map[string]int, n)
+	childrenByParent := make(map[string][]string, n)
+	for _, el := range wire.Elements {
+		if el.ParentID != "" {
+			if _, okP := elemByID[el.ParentID]; okP {
+				childrenByParent[el.ParentID] = append(childrenByParent[el.ParentID], el.ID)
+			}
+		}
+	}
 	var calcDepth func(id string, stack map[string]bool) int
 	calcDepth = func(id string, stack map[string]bool) int {
 		if d, ok := depth[id]; ok {
@@ -583,6 +589,89 @@ func buildElementKeyMap(wire *vpclient.SnapshotWire) map[string]string {
 		byDepth[d] = append(byDepth[d], el)
 		if d > maxDepth {
 			maxDepth = d
+		}
+	}
+
+	// ID-free diagram labels for SubDiagramIDs tie-breaking.
+	diagLabelByID := make(map[string]string, len(wire.Diagrams))
+	for _, d := range wire.Diagrams {
+		diagLabelByID[d.ID] = normalizeScalar(d.DiagramType) + ":" + normalizeScalar(d.Name)
+	}
+
+	// Secondary geometry/ID-free content hash for deterministic tie-breaking,
+	// including all remaining intrinsic fields and a bottom-up child-subtree signature.
+	contentTieBase := make(map[string]string, n)
+	for _, el := range wire.Elements {
+		var subDiagSig string
+		if len(el.SubDiagramIDs) > 0 {
+			subLabels := make([]string, 0, len(el.SubDiagramIDs))
+			for _, sid := range el.SubDiagramIDs {
+				if sid == "" {
+					continue
+				}
+				if lbl, ok := diagLabelByID[sid]; ok {
+					subLabels = append(subLabels, lbl)
+				} else {
+					subLabels = append(subLabels, DanglingRef)
+				}
+			}
+			sort.Strings(subLabels)
+			subDiagSig = fmt.Sprintf("subDiags[%d]=%s", len(subLabels), strings.Join(subLabels, ","))
+		}
+		var reqSig string
+		if el.Requirement != nil {
+			r := el.Requirement
+			reqSig = strings.Join([]string{
+				normalizeMultiline(r.Text),
+				normalizeScalar(r.Source),
+				normalizeSentinelScalar(r.Kind),
+				normalizeSentinelScalar(r.VerifyMethod),
+				normalizeSentinelScalar(r.Risk),
+				prelimPath(r.ParentRequirementID),
+			}, "|")
+		}
+		var tcSig string
+		if el.TestCase != nil {
+			tc := el.TestCase
+			tcSig = strings.Join([]string{
+				prelimPath(tc.ModelID),
+				normalizeScalar(tc.ModelName),
+				testCaseStepsTieSig(tc.Steps),
+			}, "|")
+		}
+		var depSig string
+		if el.Deployment != nil {
+			dep := el.Deployment
+			depSig = strings.Join([]string{
+				normalizeScalar(dep.DeploymentLocation),
+				normalizeScalar(dep.ExecutionLocation),
+				fmt.Sprintf("manifest=%t", boolVal(dep.IsManifestation)),
+			}, "|")
+		}
+		contentTieBase[el.ID] = shortHash(
+			f2[el.ID],
+			normalizeMultiline(el.Documentation),
+			taggedValuesTieSig(el.TaggedValues, prelimPath),
+			subDiagSig,
+			reqSig,
+			tcSig,
+			depSig,
+		)
+	}
+	contentTie := make(map[string]string, n)
+	for d := maxDepth; d >= 0; d-- {
+		for _, el := range byDepth[d] {
+			kids := childrenByParent[el.ID]
+			if len(kids) == 0 {
+				contentTie[el.ID] = contentTieBase[el.ID]
+				continue
+			}
+			childSigs := make([]string, 0, len(kids))
+			for _, cid := range kids {
+				childSigs = append(childSigs, contentTie[cid])
+			}
+			sort.Strings(childSigs)
+			contentTie[el.ID] = shortHash(contentTieBase[el.ID], "children="+strings.Join(childSigs, ","))
 		}
 	}
 
@@ -715,6 +804,17 @@ func taggedValuesTieSig(tvs []vpclient.TaggedValue, peerLabel func(string) strin
 	return strings.Join(parts, ";")
 }
 
+func testCaseStepsTieSig(steps []vpclient.TestCaseStep) string {
+	if len(steps) == 0 {
+		return ""
+	}
+	parts := make([]string, len(steps))
+	for i, s := range steps {
+		parts[i] = normalizeScalar(s.Name) + ":" + normalizeMultiline(s.Procedure) + ":" + normalizeMultiline(s.ExpectedResults) + "[" + testCaseStepsTieSig(s.Steps) + "]"
+	}
+	return strings.Join(parts, ";")
+}
+
 // buildDiagramNodeKeyMap assigns deterministic, ID-independent nodeKeys for all shapes
 // on a single diagram, including the unified Activation rule:
 // (ownerLifelineOrActorNodeKey, "Activation", firstIncidentMessageIndex).
@@ -799,6 +899,15 @@ func buildDiagramNodeKeyMap(diag vpclient.SnapshotDiagram, elemKeys map[string]s
 			finalKey[grp[0].NodeID] = base
 			continue
 		}
+		parentTieKey := func(parentID string) string {
+			if parentID == "" {
+				return ""
+			}
+			if p, ok := nodeByID[parentID]; ok && normalizeScalar(p.ShapeType) != "Activation" {
+				return resolveNonActivation(p, make(map[string]bool))
+			}
+			return DanglingRef
+		}
 		sort.Slice(grp, func(i, j int) bool {
 			hi, hj := nodeEdgeHash(grp[i].NodeID), nodeEdgeHash(grp[j].NodeID)
 			if hi != hj {
@@ -807,6 +916,18 @@ func buildDiagramNodeKeyMap(diag vpclient.SnapshotDiagram, elemKeys map[string]s
 			si, sj := normalizeScalar(grp[i].ShapeType), normalizeScalar(grp[j].ShapeType)
 			if si != sj {
 				return si < sj
+			}
+			bbi, bbj := boolVal(grp[i].BlackBox), boolVal(grp[j].BlackBox)
+			if bbi != bbj {
+				return !bbi && bbj
+			}
+			ci, cj := boolVal(grp[i].Collapsed), boolVal(grp[j].Collapsed)
+			if ci != cj {
+				return !ci && cj
+			}
+			pi, pj := parentTieKey(grp[i].ParentNodeID), parentTieKey(grp[j].ParentNodeID)
+			if pi != pj {
+				return pi < pj
 			}
 			return grp[i].NodeID < grp[j].NodeID
 		})

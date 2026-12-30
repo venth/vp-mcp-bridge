@@ -31,7 +31,7 @@ func Canonicalize(wire *vpclient.SnapshotWire, opts CanonicalizeOptions) (Canoni
 	}
 
 	elemKeys := buildElementKeyMap(wire)
-	diagKeys := buildDiagramKeyMap(wire)
+	diagKeys := buildDiagramKeyMap(wire, elemKeys)
 
 	// Build operationKey map across all elements' operations.
 	resolveElemKey := func(path, id string) string {
@@ -237,11 +237,17 @@ func Canonicalize(wire *vpclient.SnapshotWire, opts CanonicalizeOptions) (Canoni
 			rel.Deployment = canonicalizeDeployment(w.Deployment)
 		}
 		qualSig := relationshipQualifierDescriptor(w)
+		if rel.Message != nil && rel.Message.OperationKey != "" {
+			if qualSig != "" {
+				qualSig += ";"
+			}
+			qualSig += "opKey=" + rel.Message.OperationKey
+		}
 		baseKey := buildRelationshipBaseKey(rel, qualSig)
 		relEntries = append(relEntries, relEntry{
 			rel:      rel,
 			baseKey:  baseKey,
-			tieHash:  shortHash(rel.Documentation, qualSig, fmt.Sprintf("%v", rel.TaggedValues)),
+			tieHash:  canonicalRelationshipTieHash(rel),
 			rawWireI: i,
 		})
 	}
@@ -265,7 +271,7 @@ func Canonicalize(wire *vpclient.SnapshotWire, opts CanonicalizeOptions) (Canoni
 			if grp[i].tieHash != grp[j].tieHash {
 				return grp[i].tieHash < grp[j].tieHash
 			}
-			return grp[i].rel.VpID < grp[j].rel.VpID
+			return wire.Relationships[grp[i].rawWireI].ID < wire.Relationships[grp[j].rawWireI].ID
 		})
 		for k := range grp {
 			key := fmt.Sprintf("%s#%d", base, k+1)
@@ -390,7 +396,7 @@ func Canonicalize(wire *vpclient.SnapshotWire, opts CanonicalizeOptions) (Canoni
 		if err := json.Unmarshal(raw, &parsed); err != nil {
 			return CanonicalizeResult{}, fmt.Errorf("decode wire artifacts: %w", err)
 		}
-		normalizeArtifacts(&parsed, opts.StripIDs)
+		normalizeArtifacts(&parsed, opts)
 		if !parsed.IsEmpty() {
 			artifacts = &parsed
 		}
@@ -749,7 +755,7 @@ func NormalizeSnapshot(snap Snapshot, opts CanonicalizeOptions) (Snapshot, error
 		if err := json.Unmarshal(raw, &a); err != nil {
 			return Snapshot{}, fmt.Errorf("unmarshal artifacts: %w", err)
 		}
-		normalizeArtifacts(&a, opts.StripIDs)
+		normalizeArtifacts(&a, opts)
 		if !a.IsEmpty() {
 			out.Artifacts = &a
 		}
@@ -868,16 +874,66 @@ func stripIDsCopy(snap Snapshot) Snapshot {
 	return out
 }
 
-func normalizeArtifacts(a *Artifacts, stripIDs bool) {
+func canonicalRelationshipTieHash(rel Relationship) string {
+	cp := rel
+	cp.Key = ""
+	cp.VpID = ""
+	raw, err := json.Marshal(cp)
+	if err != nil {
+		return shortHash(cp.ModelType, cp.SourceKey, cp.TargetKey, cp.Name, cp.Documentation)
+	}
+	canon, err := canonicalizeRawJSON(raw)
+	if err != nil {
+		return shortHash(string(raw))
+	}
+	return shortHash(string(canon))
+}
+
+func normalizeArtifacts(a *Artifacts, opts CanonicalizeOptions) {
 	if len(a.DecisionTables) > 0 {
 		for i := range a.DecisionTables {
 			dt := &a.DecisionTables[i]
-			if stripIDs {
+			if opts.StripIDs {
 				dt.VpID = ""
 			}
 			dt.Key = normalizeScalar(dt.Key)
 			dt.DiagramKey = normalizeScalar(dt.DiagramKey)
 			dt.Name = normalizeScalar(dt.Name)
+			for j := range dt.Conditions {
+				dt.Conditions[j].Name = normalizeScalar(dt.Conditions[j].Name)
+				dt.Conditions[j].Description = normalizeMultiline(dt.Conditions[j].Description)
+				dt.Conditions[j].Filter = normalizeScalar(dt.Conditions[j].Filter)
+			}
+			for j := range dt.Actions {
+				dt.Actions[j].Name = normalizeScalar(dt.Actions[j].Name)
+				dt.Actions[j].Description = normalizeMultiline(dt.Actions[j].Description)
+				dt.Actions[j].Filter = normalizeScalar(dt.Actions[j].Filter)
+			}
+			for j := range dt.Rules {
+				r := &dt.Rules[j]
+				r.Name = normalizeScalar(r.Name)
+				r.Description = normalizeMultiline(r.Description)
+				if len(r.ConditionValues) > 0 {
+					cv := make(map[string]DecisionTableCell, len(r.ConditionValues))
+					for k, cell := range r.ConditionValues {
+						cv[normalizeScalar(k)] = DecisionTableCell{
+							Value:       normalizeMultiline(cell.Value),
+							Description: normalizeMultiline(cell.Description),
+						}
+					}
+					r.ConditionValues = cv
+				}
+				if len(r.ActionValues) > 0 {
+					av := make(map[string]DecisionTableCell, len(r.ActionValues))
+					for k, cell := range r.ActionValues {
+						av[normalizeScalar(k)] = DecisionTableCell{
+							Value:       normalizeMultiline(cell.Value),
+							Description: normalizeMultiline(cell.Description),
+						}
+					}
+					r.ActionValues = av
+				}
+			}
 		}
 		sort.Slice(a.DecisionTables, func(i, j int) bool {
 			return a.DecisionTables[i].Key < a.DecisionTables[j].Key
@@ -887,10 +943,29 @@ func normalizeArtifacts(a *Artifacts, stripIDs bool) {
 	}
 	if len(a.UseCaseFlows) > 0 {
 		for i := range a.UseCaseFlows {
-			if stripIDs {
-				a.UseCaseFlows[i].VpID = ""
+			uc := &a.UseCaseFlows[i]
+			if opts.StripIDs {
+				uc.VpID = ""
 			}
-			a.UseCaseFlows[i].Key = normalizeScalar(a.UseCaseFlows[i].Key)
+			uc.Key = normalizeScalar(uc.Key)
+			uc.OwningUseCaseKey = normalizeScalar(uc.OwningUseCaseKey)
+			uc.PreConditions = normalizeMultiline(uc.PreConditions)
+			uc.PostConditions = normalizeMultiline(uc.PostConditions)
+			if len(uc.ExtensionPoints) > 0 {
+				if norm, err := canonicalizeRawJSON(uc.ExtensionPoints); err == nil {
+					uc.ExtensionPoints = norm
+				}
+			}
+			if len(uc.Scenarios) > 0 {
+				if norm, err := canonicalizeRawJSON(uc.Scenarios); err == nil {
+					uc.Scenarios = norm
+				}
+			}
+			if len(uc.Flows) > 0 {
+				if norm, err := canonicalizeRawJSON(uc.Flows); err == nil {
+					uc.Flows = norm
+				}
+			}
 		}
 		sort.Slice(a.UseCaseFlows, func(i, j int) bool {
 			return a.UseCaseFlows[i].Key < a.UseCaseFlows[j].Key
@@ -900,10 +975,21 @@ func normalizeArtifacts(a *Artifacts, stripIDs bool) {
 	}
 	if len(a.BusinessRules) > 0 {
 		for i := range a.BusinessRules {
-			if stripIDs {
-				a.BusinessRules[i].VpID = ""
+			br := &a.BusinessRules[i]
+			if opts.StripIDs {
+				br.VpID = ""
 			}
-			a.BusinessRules[i].Key = normalizeScalar(a.BusinessRules[i].Key)
+			br.Key = normalizeScalar(br.Key)
+			br.DiagramKey = normalizeScalar(br.DiagramKey)
+			br.Name = normalizeScalar(br.Name)
+			br.RuleText = normalizeMultiline(br.RuleText)
+			br.RuleType = normalizeSentinelScalar(br.RuleType)
+			br.EnforcementLevel = normalizeSentinelScalar(br.EnforcementLevel)
+			if opts.IgnoreDocumentation {
+				br.Documentation = ""
+			} else {
+				br.Documentation = normalizeMultiline(br.Documentation)
+			}
 		}
 		sort.Slice(a.BusinessRules, func(i, j int) bool {
 			return a.BusinessRules[i].Key < a.BusinessRules[j].Key

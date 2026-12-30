@@ -258,10 +258,12 @@ func diffDecisionTableCells(section, entityKey, field string, before, after map[
 func diffUseCaseFlowArtifacts(before, after []UseCaseFlowArtifact) []DiffChange {
 	bMap := make(map[string]UseCaseFlowArtifact, len(before))
 	for _, x := range before {
+		x.VpID = ""
 		bMap[x.Key] = x
 	}
 	aMap := make(map[string]UseCaseFlowArtifact, len(after))
 	for _, x := range after {
+		x.VpID = ""
 		aMap[x.Key] = x
 	}
 	return diffKeyedJSONArtifacts("artifacts.useCaseFlows", bMap, aMap)
@@ -270,10 +272,12 @@ func diffUseCaseFlowArtifacts(before, after []UseCaseFlowArtifact) []DiffChange 
 func diffBusinessRuleArtifacts(before, after []BusinessRuleArtifact) []DiffChange {
 	bMap := make(map[string]BusinessRuleArtifact, len(before))
 	for _, x := range before {
+		x.VpID = ""
 		bMap[x.Key] = x
 	}
 	aMap := make(map[string]BusinessRuleArtifact, len(after))
 	for _, x := range after {
+		x.VpID = ""
 		aMap[x.Key] = x
 	}
 	return diffKeyedJSONArtifacts("artifacts.businessRules", bMap, aMap)

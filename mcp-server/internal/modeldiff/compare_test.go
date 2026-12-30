@@ -314,3 +314,281 @@ func TestCompareAssociationEndsBpmnViewPropsAndIgnoreOptions(t *testing.T) {
 		t.Fatalf("expected filtered Equal=true, got %+v", filtered)
 	}
 }
+
+func TestCompareHashInequalityImpliesNonEqualAndNonEmptyChanges(t *testing.T) {
+	assertStrictInvariant := func(t *testing.T, before, after Snapshot) DiffReport {
+		t.Helper()
+		rep, err := Compare(before, after, CompareOptions{Mode: ModeGolden})
+		if err != nil {
+			t.Fatalf("Compare failed: %v", err)
+		}
+		if rep.BeforeHash == rep.AfterHash {
+			t.Fatalf("test setup error: expected BeforeHash != AfterHash, both were %s", rep.BeforeHash)
+		}
+		if rep.Equal || len(rep.Changes) == 0 {
+			t.Fatalf("invariant violated: BeforeHash (%s) != AfterHash (%s) but Equal=%v Changes=%d",
+				rep.BeforeHash, rep.AfterHash, rep.Equal, len(rep.Changes))
+		}
+		return rep
+	}
+
+	t.Run("unordered diagram edge RelationshipKey and Stereotypes", func(t *testing.T) {
+		base := Snapshot{
+			SchemaVersion: SchemaVersion, Scope: Scope{Kind: "project"},
+			Diagrams: []Diagram{{
+				Key: "ClassDiagram:D", DiagramType: "ClassDiagram", Name: "D",
+				Edges: []DiagramEdge{{
+					ModelType: "Association", SourceNodeKey: "Class:A", TargetNodeKey: "Class:B",
+					Name: "rel", RelationshipKey: "Association|Class:A|Class:B|rel||#1", Stereotypes: []string{"s1"},
+				}},
+			}},
+		}
+		diffRelKey := Snapshot{
+			SchemaVersion: SchemaVersion, Scope: Scope{Kind: "project"},
+			Diagrams: []Diagram{{
+				Key: "ClassDiagram:D", DiagramType: "ClassDiagram", Name: "D",
+				Edges: []DiagramEdge{{
+					ModelType: "Association", SourceNodeKey: "Class:A", TargetNodeKey: "Class:B",
+					Name: "rel", RelationshipKey: "Association|Class:A|Class:B|rel||#2", Stereotypes: []string{"s1"},
+				}},
+			}},
+		}
+		diffStereo := Snapshot{
+			SchemaVersion: SchemaVersion, Scope: Scope{Kind: "project"},
+			Diagrams: []Diagram{{
+				Key: "ClassDiagram:D", DiagramType: "ClassDiagram", Name: "D",
+				Edges: []DiagramEdge{{
+					ModelType: "Association", SourceNodeKey: "Class:A", TargetNodeKey: "Class:B",
+					Name: "rel", RelationshipKey: "Association|Class:A|Class:B|rel||#1", Stereotypes: []string{"s2"},
+				}},
+			}},
+		}
+		assertStrictInvariant(t, base, diffRelKey)
+		assertStrictInvariant(t, base, diffStereo)
+	})
+
+	t.Run("sequence diagram LCS-anchored and reordered edge metadata", func(t *testing.T) {
+		idx0, idx1 := 0, 1
+		bAnchor := Snapshot{
+			SchemaVersion: SchemaVersion, Scope: Scope{Kind: "project"},
+			Diagrams: []Diagram{{
+				Key: "InteractionDiagram:Seq", DiagramType: "InteractionDiagram", Name: "Seq",
+				Edges: []DiagramEdge{{
+					ModelType: "Message", RelationshipKey: "Message|A|B|call||#1",
+					SourceNodeKey: "LL:A", TargetNodeKey: "LL:B", Name: "call",
+					Stereotypes: []string{"sync"}, SequenceIndex: &idx0,
+				}},
+			}},
+		}
+		aAnchor := Snapshot{
+			SchemaVersion: SchemaVersion, Scope: Scope{Kind: "project"},
+			Diagrams: []Diagram{{
+				Key: "InteractionDiagram:Seq", DiagramType: "InteractionDiagram", Name: "Seq",
+				Edges: []DiagramEdge{{
+					ModelType: "Message", RelationshipKey: "Message|A|B|call||#2",
+					SourceNodeKey: "LL:A", TargetNodeKey: "LL:B", Name: "call",
+					Stereotypes: []string{"async"}, SequenceIndex: &idx0,
+				}},
+			}},
+		}
+		repAnchor := assertStrictInvariant(t, bAnchor, aAnchor)
+		var sawRelMod, sawStereoMod bool
+		for _, c := range repAnchor.Changes {
+			if c.Kind == ChangeModified && c.FieldPath == "edges.relationshipKey" {
+				sawRelMod = true
+			}
+			if c.Kind == ChangeModified && c.FieldPath == "edges.stereotypes" {
+				sawStereoMod = true
+			}
+		}
+		if !sawRelMod || !sawStereoMod {
+			t.Fatalf("expected MODIFIED for relationshipKey and stereotypes on anchored sequence edge, got %+v", repAnchor.Changes)
+		}
+
+		// Reordered pair where stereotypes also differ.
+		bReord := Snapshot{
+			SchemaVersion: SchemaVersion, Scope: Scope{Kind: "project"},
+			Diagrams: []Diagram{{
+				Key: "InteractionDiagram:Seq", DiagramType: "InteractionDiagram", Name: "Seq",
+				Edges: []DiagramEdge{
+					{ModelType: "Message", RelationshipKey: "Message|1", SourceNodeKey: "LL:A", TargetNodeKey: "LL:B", Name: "m1", Stereotypes: []string{"v1"}, SequenceIndex: &idx0},
+					{ModelType: "Message", RelationshipKey: "Message|2", SourceNodeKey: "LL:A", TargetNodeKey: "LL:B", Name: "m2", SequenceIndex: &idx1},
+				},
+			}},
+		}
+		aReord := Snapshot{
+			SchemaVersion: SchemaVersion, Scope: Scope{Kind: "project"},
+			Diagrams: []Diagram{{
+				Key: "InteractionDiagram:Seq", DiagramType: "InteractionDiagram", Name: "Seq",
+				Edges: []DiagramEdge{
+					{ModelType: "Message", RelationshipKey: "Message|2", SourceNodeKey: "LL:A", TargetNodeKey: "LL:B", Name: "m2", SequenceIndex: &idx0},
+					{ModelType: "Message", RelationshipKey: "Message|1", SourceNodeKey: "LL:A", TargetNodeKey: "LL:B", Name: "m1", Stereotypes: []string{"v2"}, SequenceIndex: &idx1},
+				},
+			}},
+		}
+		repReord := assertStrictInvariant(t, bReord, aReord)
+		var sawReordStereo bool
+		for _, c := range repReord.Changes {
+			if c.Kind == ChangeModified && c.FieldPath == "edges.stereotypes" {
+				sawReordStereo = true
+			}
+		}
+		if !sawReordStereo {
+			t.Fatalf("expected MODIFIED for stereotypes on reordered sequence edge, got %+v", repReord.Changes)
+		}
+	})
+
+	t.Run("duplicate attribute names", func(t *testing.T) {
+		before := Snapshot{
+			SchemaVersion: SchemaVersion, Scope: Scope{Kind: "project"},
+			Elements: []Element{{
+				Key: "Class:Dup", ModelType: "Class", Name: "Dup",
+				Attributes: []Attribute{
+					{Name: "flag", Type: "bool", InitialValue: "false"},
+					{Name: "flag", Type: "int", InitialValue: "0"},
+				},
+			}},
+		}
+		after := Snapshot{
+			SchemaVersion: SchemaVersion, Scope: Scope{Kind: "project"},
+			Elements: []Element{{
+				Key: "Class:Dup", ModelType: "Class", Name: "Dup",
+				Attributes: []Attribute{
+					{Name: "flag", Type: "bool", InitialValue: "true"},
+					{Name: "flag", Type: "int", InitialValue: "0"},
+				},
+			}},
+		}
+		assertStrictInvariant(t, before, after)
+	})
+
+	t.Run("duplicate operations and parameter TypeKey differences", func(t *testing.T) {
+		before := Snapshot{
+			SchemaVersion: SchemaVersion, Scope: Scope{Kind: "project"},
+			Elements: []Element{{
+				Key: "Class:Svc", ModelType: "Class", Name: "Svc",
+				Operations: []Operation{
+					{Name: "handle", Parameters: []Parameter{{Name: "x", Type: "Item", TypeKey: "Package:a/Class:Item"}}, ReturnType: "void"},
+					{Name: "handle", Parameters: []Parameter{{Name: "x", Type: "Item", TypeKey: "Package:b/Class:Item"}}, ReturnType: "void"},
+				},
+			}},
+		}
+		after := Snapshot{
+			SchemaVersion: SchemaVersion, Scope: Scope{Kind: "project"},
+			Elements: []Element{{
+				Key: "Class:Svc", ModelType: "Class", Name: "Svc",
+				Operations: []Operation{
+					{Name: "handle", Parameters: []Parameter{{Name: "x", Type: "Item", TypeKey: "Package:a/Class:Item"}}, ReturnType: "bool"},
+					{Name: "handle", Parameters: []Parameter{{Name: "x", Type: "Item", TypeKey: "Package:b/Class:Item"}}, ReturnType: "void"},
+				},
+			}},
+		}
+		assertStrictInvariant(t, before, after)
+	})
+}
+
+func TestCompareModeProjectVpIDTrackedNameSwap(t *testing.T) {
+	before := Snapshot{
+		SchemaVersion: SchemaVersion,
+		Scope:         Scope{Kind: "project"},
+		Elements: []Element{
+			{Key: "Class:A", VpID: "id1", ModelType: "Class", Name: "A"},
+			{Key: "Class:B", VpID: "id2", ModelType: "Class", Name: "B"},
+		},
+	}
+	after := Snapshot{
+		SchemaVersion: SchemaVersion,
+		Scope:         Scope{Kind: "project"},
+		Elements: []Element{
+			{Key: "Class:B", VpID: "id1", ModelType: "Class", Name: "B"},
+			{Key: "Class:A", VpID: "id2", ModelType: "Class", Name: "A"},
+		},
+	}
+
+	repProj, err := Compare(before, after, CompareOptions{Mode: ModeProject})
+	if err != nil {
+		t.Fatalf("ModeProject Compare failed: %v", err)
+	}
+	if repProj.Equal || repProj.Summary.Renamed != 2 {
+		t.Fatalf("ModeProject expected 2 RENAMED on vpId-tracked name swap, got equal=%v summary=%+v changes=%+v",
+			repProj.Equal, repProj.Summary, repProj.Changes)
+	}
+
+	repGolden, err := Compare(before, after, CompareOptions{Mode: ModeGolden})
+	if err != nil {
+		t.Fatalf("ModeGolden Compare failed: %v", err)
+	}
+	if !repGolden.Equal {
+		t.Fatalf("ModeGolden expected Equal=true on pure name swap, got %+v", repGolden)
+	}
+}
+
+func TestFilterSnapshotByDiagramTransitiveClosureAndArtifacts(t *testing.T) {
+	snap := Snapshot{
+		SchemaVersion: SchemaVersion,
+		Scope:         Scope{Kind: "project"},
+		Elements: []Element{
+			{Key: "Package:core", ModelType: "Package", Name: "core"},
+			{Key: "Package:core/Class:Money", ModelType: "Class", Name: "Money", ParentKey: "Package:core"},
+			{
+				Key: "Package:core/Class:OrderService", ModelType: "Class", Name: "OrderService", ParentKey: "Package:core",
+				Attributes: []Attribute{{Name: "amount", Type: "Money", TypeKey: "Package:core/Class:Money"}},
+			},
+			{Key: "InteractionLifeLine:svc", ModelType: "InteractionLifeLine", Name: "svc", ClassifierKey: "Package:core/Class:OrderService"},
+			{Key: "UseCase:Checkout", ModelType: "UseCase", Name: "Checkout"},
+			{Key: "Class:Unrelated", ModelType: "Class", Name: "Unrelated"},
+		},
+		Diagrams: []Diagram{
+			{
+				Key: "InteractionDiagram:CheckoutSeq", DiagramType: "InteractionDiagram", Name: "CheckoutSeq",
+				ArtifactRef: "businessRules:BR1",
+				Nodes: []DiagramNode{
+					{NodeKey: "InteractionLifeLine:svc", ElementKey: "InteractionLifeLine:svc", ShapeType: "InteractionLifeLine"},
+					{NodeKey: "UseCase:Checkout", ElementKey: "UseCase:Checkout", ShapeType: "UseCase"},
+				},
+			},
+		},
+		Artifacts: &Artifacts{
+			UseCaseFlows: []UseCaseFlowArtifact{
+				{Key: "useCaseFlows:Checkout", OwningUseCaseKey: "UseCase:Checkout", PreConditions: "Logged in"},
+				{Key: "useCaseFlows:Other", OwningUseCaseKey: "UseCase:Other", PreConditions: "Other"},
+			},
+			BusinessRules: []BusinessRuleArtifact{
+				{Key: "businessRules:BR1", Name: "Rule1", RuleText: "Must be > 0"},
+				{Key: "businessRules:BR2", Name: "Rule2", RuleText: "Unrelated"},
+			},
+		},
+	}
+
+	filtered, err := filterSnapshotByDiagram(snap, "CheckoutSeq")
+	if err != nil {
+		t.Fatalf("filterSnapshotByDiagram failed: %v", err)
+	}
+	gotElems := make(map[string]bool)
+	for _, e := range filtered.Elements {
+		gotElems[e.Key] = true
+	}
+	for _, want := range []string{
+		"InteractionLifeLine:svc",
+		"Package:core/Class:OrderService",
+		"Package:core",
+		"Package:core/Class:Money",
+		"UseCase:Checkout",
+	} {
+		if !gotElems[want] {
+			t.Errorf("expected element %q in transitive diagram closure, got %v", want, gotElems)
+		}
+	}
+	if gotElems["Class:Unrelated"] {
+		t.Errorf("did not expect Class:Unrelated in filtered snapshot")
+	}
+	if filtered.Artifacts == nil {
+		t.Fatal("expected filtered Artifacts to be non-nil")
+	}
+	if len(filtered.Artifacts.UseCaseFlows) != 1 || filtered.Artifacts.UseCaseFlows[0].Key != "useCaseFlows:Checkout" {
+		t.Fatalf("expected only useCaseFlows:Checkout, got %+v", filtered.Artifacts.UseCaseFlows)
+	}
+	if len(filtered.Artifacts.BusinessRules) != 1 || filtered.Artifacts.BusinessRules[0].Key != "businessRules:BR1" {
+		t.Fatalf("expected only businessRules:BR1, got %+v", filtered.Artifacts.BusinessRules)
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 	"strconv"
+	"strings"
 )
 
 // MessageTuple is the semantic identity tuple aligned by LCS on InteractionDiagram messages.
@@ -134,6 +135,42 @@ func diffSequenceEdges(diagramKey string, before, after []DiagramEdge, relByKeyB
 	entityKey := func(t MessageTuple) string {
 		return fmt.Sprintf("%s/message[%s]", diagramKey, t.label())
 	}
+	diffEdgeMetadata := func(bItem, aItem seqItem) {
+		ek := entityKey(aItem.tuple)
+		if bItem.edge.ModelType != aItem.edge.ModelType {
+			changes = append(changes, DiffChange{
+				Section: "diagrams", EntityKey: ek, Kind: ChangeModified,
+				FieldPath: "edges.modelType", Before: bItem.edge.ModelType, After: aItem.edge.ModelType,
+			})
+		}
+		if bItem.edge.Name != aItem.edge.Name {
+			changes = append(changes, DiffChange{
+				Section: "diagrams", EntityKey: ek, Kind: ChangeModified,
+				FieldPath: "edges.name", Before: bItem.edge.Name, After: aItem.edge.Name,
+			})
+		}
+		if bItem.edge.RelationshipKey != aItem.edge.RelationshipKey {
+			changes = append(changes, DiffChange{
+				Section: "diagrams", EntityKey: ek, Kind: ChangeModified,
+				FieldPath: "edges.relationshipKey", Before: bItem.edge.RelationshipKey, After: aItem.edge.RelationshipKey,
+			})
+		}
+		bSt := append([]string(nil), bItem.edge.Stereotypes...)
+		aSt := append([]string(nil), aItem.edge.Stereotypes...)
+		sort.Strings(bSt)
+		sort.Strings(aSt)
+		if strings.Join(bSt, ",") != strings.Join(aSt, ",") {
+			changes = append(changes, DiffChange{
+				Section: "diagrams", EntityKey: ek, Kind: ChangeModified,
+				FieldPath: "edges.stereotypes", Before: strings.Join(bSt, ","), After: strings.Join(aSt, ","),
+			})
+		}
+	}
+
+	// Compare edge metadata on LCS-anchored pairs.
+	for _, p := range anchors {
+		diffEdgeMetadata(bMsgs[p[0]], aMsgs[p[1]])
+	}
 
 	// 1. Pair identical unmatched tuples across the sequence as REORDERED (handles swaps cleanly).
 	afterByTuple := make(map[MessageTuple][]int)
@@ -159,6 +196,7 @@ func diffSequenceEdges(diagramKey string, before, after []DiagramEdge, relByKeyB
 				Before:    strconv.Itoa(it.idx),
 				After:     strconv.Itoa(aMsgs[j].idx),
 			})
+			diffEdgeMetadata(it, aMsgs[j])
 		}
 	}
 
@@ -254,7 +292,9 @@ func diffSequenceEdges(diagramKey string, before, after []DiagramEdge, relByKeyB
 
 func diffUnorderedDiagramEdges(diagramKey string, before, after []DiagramEdge) []DiffChange {
 	sig := func(e DiagramEdge) string {
-		return fmt.Sprintf("%s|%s|%s|%s", e.ModelType, e.SourceNodeKey, e.TargetNodeKey, e.Name)
+		sts := append([]string(nil), e.Stereotypes...)
+		sort.Strings(sts)
+		return fmt.Sprintf("%s|%s|%s|%s|%s|%s", e.ModelType, e.SourceNodeKey, e.TargetNodeKey, e.Name, e.RelationshipKey, strings.Join(sts, ","))
 	}
 	bCount := make(map[string]int, len(before))
 	for _, e := range before {

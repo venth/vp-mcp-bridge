@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/venth/vp-mcp-bridge/mcp-server/e2e"
 	"github.com/venth/vp-mcp-bridge/mcp-server/internal/modeldiff"
 	"github.com/venth/vp-mcp-bridge/mcp-server/internal/vpclient"
 )
@@ -382,17 +383,10 @@ func TestSnapshotWireContractAndDeterminismE2E(t *testing.T) {
 	// Allow only orphaned cyclic Generalization endpoints leaked by TestDiagramLinterE2E/uml_class_valid_flawed_and_min_severity
 	// (VP 18.1 throws StackOverflowError at v.cjy.bsf.a(:103) when deleting Generalizations in an active CycleA<->CycleB cycle,
 	// leaving both sourceId and targetId dangling after clsA/clsB are deleted).
-	orphanedCycleGenPaths := make(map[string]bool)
-	for i, rel := range snap.Relationships {
-		if rel.ModelType == "Generalization" && rel.SourceID != "" && rel.TargetID != "" {
-			_, srcOK := elemByID[rel.SourceID]
-			_, dstOK := elemByID[rel.TargetID]
-			if !srcOK && !dstOK {
-				prefix := "$.relationships[" + strconv.Itoa(i) + "]"
-				orphanedCycleGenPaths[prefix+".sourceId"] = true
-				orphanedCycleGenPaths[prefix+".targetId"] = true
-			}
-		}
+	orphanedCycleGenPaths := e2e.FindOrphanedGeneralizationCyclePaths(snap)
+	if len(orphanedCycleGenPaths) > 4 {
+		t.Fatalf("expected at most 4 allowlisted orphaned cyclic Generalization paths, got %d: %v",
+			len(orphanedCycleGenPaths), orphanedCycleGenPaths)
 	}
 	var unexpectedViolations []modeldiff.WireViolation
 	for _, v := range modeldiff.ValidateWire(snap) {
@@ -438,6 +432,19 @@ func TestSnapshotWireContractAndDeterminismE2E(t *testing.T) {
 	if len(canonRes.Warnings) != len(orphanedCycleGenPaths) {
 		t.Fatalf("expected %d canonicalization warnings (matching orphaned cyclic Generalizations), got %d: %v",
 			len(orphanedCycleGenPaths), len(canonRes.Warnings), canonRes.Warnings)
+	}
+	for _, w := range canonRes.Warnings {
+		matched := false
+		for path := range orphanedCycleGenPaths {
+			if strings.Contains(w, " at "+path+" replaced with ") {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			t.Fatalf("canonicalization warning %q did not map to an allowlisted orphaned cyclic Generalization path (%v)",
+				w, orphanedCycleGenPaths)
+		}
 	}
 	if canonRes.Snapshot.ContentHash == "" {
 		t.Fatal("expected non-empty contentHash on canonicalized sample.vpp")
