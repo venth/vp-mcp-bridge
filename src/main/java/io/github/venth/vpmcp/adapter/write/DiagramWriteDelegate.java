@@ -19,6 +19,7 @@ import io.github.venth.vpmcp.domain.DiagramSummary;
 import io.github.venth.vpmcp.domain.LayoutDiagramRequest;
 import io.github.venth.vpmcp.domain.LinkSubdiagramRequest;
 import io.github.venth.vpmcp.domain.SubdiagramLinkDto;
+import io.github.venth.vpmcp.domain.VpUnsupportedFeatureException;
 import io.github.venth.vpmcp.ports.VpConflictException;
 import io.github.venth.vpmcp.ports.VpNotFoundException;
 import io.github.venth.vpmcp.ports.VpValidationException;
@@ -101,7 +102,16 @@ public final class DiagramWriteDelegate {
           return VpWriteSupport.inTransaction(
               project,
               () -> {
-                IDiagramUIModel diagram = diagramManager.createDiagram(vpDiagramType);
+                IDiagramUIModel diagram;
+                try {
+                  diagram = diagramManager.createDiagram(vpDiagramType);
+                } catch (UnsupportedOperationException e) {
+                  String message =
+                      e.getMessage() != null && !e.getMessage().isBlank()
+                          ? e.getMessage()
+                          : normalizedType + " is not supported by this Visual Paradigm edition";
+                  throw new VpUnsupportedFeatureException(message, e);
+                }
                 if (diagram == null) {
                   throw new VpConflictException(
                       "Visual Paradigm could not create diagram of type: " + normalizedType);

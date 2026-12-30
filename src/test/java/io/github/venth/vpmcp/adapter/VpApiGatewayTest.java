@@ -129,8 +129,57 @@ class VpApiGatewayTest {
     VpApiGateway noManagerGateway =
         new VpApiGateway(new EdtExecutor(), () -> null, new TextSanitizer());
 
-    assertThat(noProjectGateway.getHealth()).isEqualTo(new HealthStatus("ok", false, ""));
-    assertThat(noManagerGateway.getHealth()).isEqualTo(new HealthStatus("ok", false, ""));
+    io.github.venth.vpmcp.domain.CapabilitiesDto unknownCaps =
+        new VpCapabilitiesResolver().resolveFromNames(null, null);
+    HealthStatus expected =
+        new HealthStatus(
+            "ok",
+            false,
+            "",
+            null,
+            io.github.venth.vpmcp.domain.PluginMetadata.getPluginVersion(),
+            null,
+            unknownCaps);
+
+    assertThat(noProjectGateway.getHealth()).isEqualTo(expected);
+    assertThat(noManagerGateway.getHealth()).isEqualTo(expected);
+  }
+
+  @Test
+  void shouldIncludeProjectFileBasenameAndMatchingCapabilitiesAcrossHealthAndProjectInfo() {
+    AtomicBoolean modifiedCalled = new AtomicBoolean(false);
+    IProject project =
+        new ProjectStubBuilder()
+            .nameSupplier(() -> "SandboxModel")
+            .projectFileSupplier(() -> new File("/tmp/private-dir/sandbox.vpp"))
+            .build();
+    VpApiGateway gateway =
+        new VpApiGateway(
+            new EdtExecutor(),
+            () -> stubProjectManager(project),
+            () -> null,
+            () -> null,
+            new VpProductMetadata(
+                () -> "Visual Paradigm Enterprise",
+                () -> "Visual Paradigm Enterprise",
+                () -> "18.1",
+                () -> "20260914"),
+            new TextSanitizer(),
+            VpApiGateway.MAX_EXPORT_IMAGE_BYTES);
+
+    HealthStatus health = gateway.getHealth();
+    io.github.venth.vpmcp.domain.ProjectInfoDto info = gateway.getProjectInfo();
+
+    assertThat(modifiedCalled.get()).isFalse();
+    assertThat(health.getProjectFileName()).isEqualTo("sandbox.vpp");
+    assertThat(health.getCapabilities()).isNotNull();
+    assertThat(health.getCapabilities().getEditionTier()).isEqualTo("enterprise");
+    assertThat(health.getCapabilities().getDiagramTypes())
+        .contains("BusinessProcessDiagram", "RequirementDiagram");
+    assertThat(health.getCapabilities().getExportFormats())
+        .containsExactly("bpmn_xml", "png", "svg");
+    assertThat(info.getCapabilities()).isEqualTo(health.getCapabilities());
+    assertThat(info.getProjectFileName()).isEqualTo("sandbox.vpp");
   }
 
   @Test
@@ -2287,6 +2336,7 @@ class VpApiGatewayTest {
 
   private static final class ProjectStubBuilder {
     private Supplier<String> nameSupplier = () -> "";
+    private Supplier<File> projectFileSupplier = () -> null;
     private Supplier<IDiagramUIModel[]> diagramsSupplier = () -> null;
     private java.util.function.Function<String, IDiagramUIModel> getDiagramFn = id -> null;
     private java.util.function.Function<String, IModelElement> getElementFn = id -> null;
@@ -2294,6 +2344,11 @@ class VpApiGatewayTest {
 
     ProjectStubBuilder nameSupplier(Supplier<String> supplier) {
       this.nameSupplier = supplier;
+      return this;
+    }
+
+    ProjectStubBuilder projectFileSupplier(Supplier<File> supplier) {
+      this.projectFileSupplier = supplier;
       return this;
     }
 
@@ -2326,6 +2381,10 @@ class VpApiGatewayTest {
                 switch (method.getName()) {
                   case "getName":
                     return nameSupplier.get();
+                  case "getProjectFile":
+                    return projectFileSupplier.get();
+                  case "isModified":
+                    return false;
                   case "toDiagramArray":
                     return diagramsSupplier.get();
                   case "getDiagramById":
@@ -2334,6 +2393,8 @@ class VpApiGatewayTest {
                     return getElementFn.apply((String) args[0]);
                   case "allLevelModelElementIterator":
                     return allElementsSupplier.get();
+                  case "toModelElementArray":
+                    return new IModelElement[0];
                   default:
                     return handleObjectMethods(proxy, method.getName(), args);
                 }

@@ -2,6 +2,7 @@ package io.github.venth.vpmcp.http;
 
 import com.google.gson.Gson;
 import io.github.venth.vpmcp.domain.ErrorResponse;
+import io.github.venth.vpmcp.domain.VpUnsupportedFeatureException;
 import io.github.venth.vpmcp.ports.VpBatchExecutionException;
 import io.github.venth.vpmcp.ports.VpConflictException;
 import io.github.venth.vpmcp.ports.VpGateway;
@@ -543,7 +544,7 @@ public final class LoopbackHttpServer implements AutoCloseable {
       writeErrorResponse(socket, in, out, 409, "Conflict", e.getMessage());
     } catch (VpPayloadTooLargeException e) {
       writeErrorResponse(socket, in, out, 413, "Payload Too Large", e.getMessage());
-    } catch (VpSnapshotLimitExceededException e) {
+    } catch (VpSnapshotLimitExceededException | VpUnsupportedFeatureException e) {
       writeErrorResponse(socket, in, out, 422, "Unprocessable Entity", e.getMessage());
     } catch (VpGatewayTimeoutException e) {
       writeErrorResponse(
@@ -825,7 +826,7 @@ public final class LoopbackHttpServer implements AutoCloseable {
         out,
         status,
         reasonPhrase,
-        new ErrorResponse(status, reasonPhrase, message),
+        ErrorResponse.forStatus(status, reasonPhrase, message),
         extraHeaders);
   }
 

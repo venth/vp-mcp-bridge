@@ -8,6 +8,8 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import io.github.venth.vpmcp.domain.AttributeDetailsDto;
 import io.github.venth.vpmcp.domain.BoundsDto;
+import io.github.venth.vpmcp.domain.CapabilitiesDto;
+import io.github.venth.vpmcp.domain.CreateDiagramRequest;
 import io.github.venth.vpmcp.domain.DiagramGraph;
 import io.github.venth.vpmcp.domain.DiagramImageExportDto;
 import io.github.venth.vpmcp.domain.DiagramRefDto;
@@ -24,13 +26,16 @@ import io.github.venth.vpmcp.domain.ModelRelationshipDto;
 import io.github.venth.vpmcp.domain.NodeDto;
 import io.github.venth.vpmcp.domain.OperationDetailsDto;
 import io.github.venth.vpmcp.domain.ParameterDto;
+import io.github.venth.vpmcp.domain.ProjectInfoDto;
 import io.github.venth.vpmcp.domain.TaggedValueDto;
 import io.github.venth.vpmcp.domain.UseCaseDetailsDto;
 import io.github.venth.vpmcp.domain.UseCaseScenarioDto;
 import io.github.venth.vpmcp.domain.UseCaseStepDto;
+import io.github.venth.vpmcp.domain.VpUnsupportedFeatureException;
 import io.github.venth.vpmcp.ports.VpGateway;
 import io.github.venth.vpmcp.ports.VpGatewayTimeoutException;
 import io.github.venth.vpmcp.ports.VpPayloadTooLargeException;
+import io.github.venth.vpmcp.ports.VpWriteGateway;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -1104,6 +1109,118 @@ class LoopbackHttpServerTest {
                     HttpRequest.newBuilder(healthUri).GET().build(),
                     HttpResponse.BodyHandlers.ofString()))
         .isInstanceOf(ConnectException.class);
+  }
+
+  @Test
+  void shouldMapVpUnsupportedFeatureTo422WithCodeWhileKeepingRawUnsupportedOperationAt500()
+      throws Exception {
+    VpWriteGateway writeGateway =
+        (VpWriteGateway)
+            java.lang.reflect.Proxy.newProxyInstance(
+                VpWriteGateway.class.getClassLoader(),
+                new Class<?>[] {VpWriteGateway.class},
+                (proxy, method, args) -> {
+                  if ("createDiagram".equals(method.getName())) {
+                    CreateDiagramRequest request = (CreateDiagramRequest) args[0];
+                    if ("BusinessProcessDiagram".equals(request.getDiagramType())) {
+                      throw new VpUnsupportedFeatureException(
+                          "BusinessProcessDiagram is not supported.");
+                    }
+                    throw new UnsupportedOperationException("Unimplemented stub bug");
+                  }
+                  throw new UnsupportedOperationException("Unexpected call: " + method.getName());
+                });
+
+    server = new LoopbackHttpServer(stubGateway(), writeGateway, 0);
+    server.start();
+
+    HttpResponse<String> gatedRes =
+        httpClient.send(
+            HttpRequest.newBuilder(uri("/diagrams"))
+                .header("Content-Type", "application/json")
+                .POST(
+                    HttpRequest.BodyPublishers.ofString(
+                        "{\"diagramType\":\"BusinessProcessDiagram\",\"name\":\"Order\"}"))
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
+
+    assertThat(gatedRes.statusCode()).isEqualTo(422);
+    JsonObject gatedJson = JsonParser.parseString(gatedRes.body()).getAsJsonObject();
+    assertThat(gatedJson.get("status").getAsInt()).isEqualTo(422);
+    assertThat(gatedJson.get("error").getAsString()).isEqualTo("Unprocessable Entity");
+    assertThat(gatedJson.get("code").getAsString()).isEqualTo("unprocessable_entity");
+    assertThat(gatedJson.get("message").getAsString())
+        .isEqualTo("BusinessProcessDiagram is not supported.");
+
+    HttpResponse<String> bugRes =
+        httpClient.send(
+            HttpRequest.newBuilder(uri("/diagrams"))
+                .header("Content-Type", "application/json")
+                .POST(
+                    HttpRequest.BodyPublishers.ofString(
+                        "{\"diagramType\":\"ClassDiagram\",\"name\":\"Bug\"}"))
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
+
+    assertThat(bugRes.statusCode()).isEqualTo(500);
+    JsonObject bugJson = JsonParser.parseString(bugRes.body()).getAsJsonObject();
+    assertThat(bugJson.get("status").getAsInt()).isEqualTo(500);
+    assertThat(bugJson.has("code")).isFalse();
+    assertThat(bugJson.get("message").getAsString()).contains("UnsupportedOperationException");
+  }
+
+  @Test
+  void shouldSerializeSharedSnakeCaseCapabilitiesAcrossHealthAndProject() throws Exception {
+    CapabilitiesDto caps =
+        new CapabilitiesDto(
+            "community",
+            List.of("ClassDiagram", "ActivityDiagram"),
+            List.of("png", "svg"),
+            "product_info");
+    VpGateway gateway =
+        new StubVpGateway() {
+          @Override
+          public HealthStatus getHealth() {
+            return new HealthStatus("ok", true, "Sandbox", "sandbox.vpp", "0.5.0", "18.1", caps);
+          }
+
+          @Override
+          public ProjectInfoDto getProjectInfo() {
+            return new ProjectInfoDto(
+                "Sandbox",
+                true,
+                "sandbox.vpp",
+                false,
+                2,
+                java.util.Map.of("ClassDiagram", 2),
+                10,
+                "Visual Paradigm Community Edition",
+                caps);
+          }
+        };
+
+    server = new LoopbackHttpServer(gateway, 0);
+    server.start();
+
+    HttpResponse<String> healthRes =
+        httpClient.send(
+            HttpRequest.newBuilder(uri("/health")).GET().build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertThat(healthRes.statusCode()).isEqualTo(200);
+    JsonObject healthJson = JsonParser.parseString(healthRes.body()).getAsJsonObject();
+    assertThat(healthJson.get("projectFileName").getAsString()).isEqualTo("sandbox.vpp");
+
+    HttpResponse<String> projectRes =
+        httpClient.send(
+            HttpRequest.newBuilder(uri("/project")).GET().build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertThat(projectRes.statusCode()).isEqualTo(200);
+    JsonObject projectJson = JsonParser.parseString(projectRes.body()).getAsJsonObject();
+
+    assertThat(healthJson.getAsJsonObject("capabilities"))
+        .isEqualTo(projectJson.getAsJsonObject("capabilities"));
+    assertThat(healthJson.getAsJsonObject("capabilities").get("edition_tier").getAsString())
+        .isEqualTo("community");
   }
 
   private String sendRawHttp(String rawRequest) throws Exception {

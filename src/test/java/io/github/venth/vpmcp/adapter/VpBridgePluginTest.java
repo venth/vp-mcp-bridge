@@ -40,15 +40,28 @@ class VpBridgePluginTest {
   }
 
   @Test
-  void shouldStartServerOnLoadedLogMessagesAndStopOnUnloaded() throws Exception {
+  void shouldStartServerOnLoadedLogMessagesAndStopOnUnloadedInGuiMode() throws Exception {
     List<String> messages = new CopyOnWriteArrayList<>();
+    List<String> stderrLines = new CopyOnWriteArrayList<>();
     ViewManager viewManager = stubViewManager(messages);
 
     VpBridgePlugin plugin =
         new VpBridgePlugin(
             () -> healthOnlyGateway(new HealthStatus("ok", true, "BridgeSmokeProject")),
+            () -> null,
+            () -> null,
             () -> 0,
-            () -> viewManager);
+            () -> viewManager,
+            () -> null,
+            path -> {},
+            new VpProductMetadata(
+                () -> "Visual Paradigm Enterprise",
+                () -> "Visual Paradigm Enterprise",
+                () -> "18.1",
+                () -> "20260914"),
+            new VpCapabilitiesResolver(),
+            () -> false,
+            stderrLines::add);
 
     try {
       plugin.loaded(new VPPluginInfo("io.github.venth.vpmcp", new File(".")));
@@ -56,7 +69,21 @@ class VpBridgePluginTest {
 
       int port = plugin.getRunningPort();
       assertThat(port).isPositive();
-      assertThat(messages).anyMatch(msg -> msg.contains("127.0.0.1:" + port));
+      String expectedUrl = "http://127.0.0.1:" + port;
+      assertThat(messages)
+          .anyMatch(
+              msg ->
+                  msg.contains(io.github.venth.vpmcp.domain.PluginMetadata.getPluginVersion())
+                      && msg.contains(expectedUrl)
+                      && msg.contains("Visual Paradigm Enterprise 18.1 build 20260914")
+                      && msg.contains("tier=enterprise")
+                      && msg.contains("diagram_types=9"));
+      assertThat(stderrLines)
+          .anyMatch(
+              line ->
+                  line.contains(expectedUrl)
+                      && line.contains("Visual Paradigm Enterprise 18.1 build 20260914")
+                      && line.contains("tier=enterprise"));
 
       HttpClient client = HttpClient.newHttpClient();
       URI healthUri = URI.create("http://127.0.0.1:" + port + "/health");
@@ -72,6 +99,7 @@ class VpBridgePluginTest {
       flushEdt();
 
       assertThat(plugin.getRunningPort()).isEqualTo(-1);
+      assertThat(messages).anyMatch(msg -> msg.contains("stopped"));
       assertThatCode(
               () ->
                   client.send(
@@ -84,17 +112,118 @@ class VpBridgePluginTest {
   }
 
   @Test
+  void shouldNeverTouchViewManagerInHeadlessModeAndAvoidDuplicateBannerAcrossLoadedAndInvoke()
+      throws Exception {
+    AtomicBoolean viewManagerTouched = new AtomicBoolean(false);
+    List<String> stderrLines = new CopyOnWriteArrayList<>();
+
+    int ephemeralPort;
+    try (java.net.ServerSocket probe = new java.net.ServerSocket(0)) {
+      ephemeralPort = probe.getLocalPort();
+    }
+
+    VpBridgePlugin plugin =
+        new VpBridgePlugin(
+            () -> healthOnlyGateway(new HealthStatus("ok", true, "HeadlessBannerProject")),
+            () -> null,
+            () -> null,
+            () -> ephemeralPort,
+            () -> {
+              viewManagerTouched.set(true);
+              throw new AssertionError("ViewManager must never be touched in headless mode");
+            },
+            () -> null,
+            path -> {},
+            new VpProductMetadata(
+                () -> "Visual Paradigm Community Edition",
+                () -> "Visual Paradigm Community Edition",
+                () -> "18.1",
+                () -> "20260914"),
+            new VpCapabilitiesResolver(),
+            () -> true,
+            stderrLines::add);
+
+    ExecutorService executor = Executors.newSingleThreadExecutor();
+    try {
+      // Simulate VP headless CLI calling loaded() first, then invoke() on the same port.
+      plugin.loaded(new VPPluginInfo("io.github.venth.vpmcp", new File(".")));
+      assertThat(viewManagerTouched.get()).isFalse();
+      assertThat(stderrLines).hasSize(1);
+      assertThat(stderrLines.get(0))
+          .contains("http://127.0.0.1:" + ephemeralPort)
+          .contains("Visual Paradigm Community Edition 18.1 build 20260914")
+          .contains("tier=community")
+          .contains("diagram_types=7");
+
+      Future<?> invokeFuture =
+          executor.submit(
+              () ->
+                  plugin.invoke(
+                      new String[] {
+                        "--port=" + ephemeralPort,
+                        "--shutdown-token=headless-dedup-token",
+                        "--timeout-seconds=10"
+                      }));
+
+      HttpClient client = HttpClient.newHttpClient();
+      HttpResponse<String> shutdownRes = null;
+      long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+      while (System.nanoTime() < deadline) {
+        try {
+          HttpResponse<String> candidate =
+              client.send(
+                  HttpRequest.newBuilder(
+                          URI.create("http://127.0.0.1:" + ephemeralPort + "/shutdown"))
+                      .header("X-VP-Bridge-Shutdown-Token", "headless-dedup-token")
+                      .POST(HttpRequest.BodyPublishers.noBody())
+                      .build(),
+                  HttpResponse.BodyHandlers.ofString());
+          if (candidate.statusCode() == 200) {
+            shutdownRes = candidate;
+            break;
+          }
+        } catch (ConnectException ignored) {
+          // Server is restarting between loaded() stop and invoke() start.
+        }
+        Thread.sleep(25);
+      }
+      assertThat(shutdownRes).isNotNull();
+      assertThat(shutdownRes.statusCode()).isEqualTo(200);
+      invokeFuture.get(5, TimeUnit.SECONDS);
+
+      assertThat(viewManagerTouched.get()).isFalse();
+      long startupBannerCount =
+          stderrLines.stream()
+              .filter(line -> line.contains("started at http://127.0.0.1:"))
+              .count();
+      assertThat(startupBannerCount).isEqualTo(1L);
+    } finally {
+      plugin.unloaded();
+      executor.shutdownNow();
+    }
+  }
+
+  @Test
   void shouldNotThrowFromLoadedWhenPortConfigurationFailsAndShouldLogFailure() throws Exception {
     List<String> messages = new CopyOnWriteArrayList<>();
+    List<String> stderrLines = new CopyOnWriteArrayList<>();
     ViewManager viewManager = stubViewManager(messages);
 
     VpBridgePlugin plugin =
         new VpBridgePlugin(
             () -> healthOnlyGateway(new HealthStatus("ok", false, "")),
+            () -> null,
+            () -> null,
             () -> {
               throw new IllegalArgumentException("Invalid port");
             },
-            () -> viewManager);
+            () -> viewManager,
+            () -> null,
+            path -> {},
+            new VpProductMetadata(() -> null, () -> null, () -> null, () -> null),
+            new VpCapabilitiesResolver(),
+            () -> false,
+            stderrLines::add);
 
     assertThatCode(() -> plugin.loaded(new VPPluginInfo("io.github.venth.vpmcp", new File("."))))
         .doesNotThrowAnyException();
@@ -102,6 +231,7 @@ class VpBridgePluginTest {
 
     assertThat(plugin.getRunningPort()).isEqualTo(-1);
     assertThat(messages).anyMatch(msg -> msg.contains("Invalid port"));
+    assertThat(stderrLines).anyMatch(line -> line.contains("Invalid port"));
   }
 
   @Test

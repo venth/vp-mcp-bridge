@@ -7,11 +7,13 @@ public final class HealthStatus {
   private final String status;
   private final boolean projectLoaded;
   private final String projectName;
+  private final String projectFileName;
   private final String pluginVersion;
   private final String vpVersion;
+  private final CapabilitiesDto capabilities;
 
   public HealthStatus(String status, boolean projectLoaded, String projectName) {
-    this(status, projectLoaded, projectName, PluginMetadata.getPluginVersion(), null);
+    this(status, projectLoaded, projectName, null, PluginMetadata.getPluginVersion(), null, null);
   }
 
   public HealthStatus(
@@ -20,6 +22,17 @@ public final class HealthStatus {
       String projectName,
       String pluginVersion,
       String vpVersion) {
+    this(status, projectLoaded, projectName, null, pluginVersion, vpVersion, null);
+  }
+
+  public HealthStatus(
+      String status,
+      boolean projectLoaded,
+      String projectName,
+      String projectFileName,
+      String pluginVersion,
+      String vpVersion,
+      CapabilitiesDto capabilities) {
     Objects.requireNonNull(status, "status must not be null");
     if (status.isBlank()) {
       throw new IllegalArgumentException("status must not be blank");
@@ -27,8 +40,10 @@ public final class HealthStatus {
     this.status = status;
     this.projectLoaded = projectLoaded;
     this.projectName = Objects.requireNonNull(projectName, "projectName must not be null");
+    this.projectFileName = projectLoaded ? sanitizeBasename(projectFileName) : null;
     this.pluginVersion = normalizeOptional(pluginVersion);
     this.vpVersion = normalizeOptional(vpVersion);
+    this.capabilities = capabilities;
   }
 
   private static String normalizeOptional(String value) {
@@ -36,6 +51,16 @@ public final class HealthStatus {
       return null;
     }
     return value.trim();
+  }
+
+  private static String sanitizeBasename(String name) {
+    String trimmed = normalizeOptional(name);
+    if (trimmed == null) {
+      return null;
+    }
+    int lastSlash = Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\'));
+    String base = lastSlash >= 0 ? trimmed.substring(lastSlash + 1).trim() : trimmed;
+    return base.isEmpty() ? null : base;
   }
 
   public String getStatus() {
@@ -50,12 +75,20 @@ public final class HealthStatus {
     return projectName;
   }
 
+  public String getProjectFileName() {
+    return projectFileName;
+  }
+
   public String getPluginVersion() {
     return pluginVersion;
   }
 
   public String getVpVersion() {
     return vpVersion;
+  }
+
+  public CapabilitiesDto getCapabilities() {
+    return capabilities;
   }
 
   @Override
@@ -70,13 +103,22 @@ public final class HealthStatus {
     return projectLoaded == that.projectLoaded
         && status.equals(that.status)
         && projectName.equals(that.projectName)
+        && Objects.equals(projectFileName, that.projectFileName)
         && Objects.equals(pluginVersion, that.pluginVersion)
-        && Objects.equals(vpVersion, that.vpVersion);
+        && Objects.equals(vpVersion, that.vpVersion)
+        && Objects.equals(capabilities, that.capabilities);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(status, projectLoaded, projectName, pluginVersion, vpVersion);
+    return Objects.hash(
+        status,
+        projectLoaded,
+        projectName,
+        projectFileName,
+        pluginVersion,
+        vpVersion,
+        capabilities);
   }
 
   @Override
@@ -87,10 +129,14 @@ public final class HealthStatus {
         + projectLoaded
         + ", projectName='"
         + projectName
+        + "', projectFileName='"
+        + projectFileName
         + "', pluginVersion='"
         + pluginVersion
         + "', vpVersion='"
         + vpVersion
-        + "'}";
+        + "', capabilities="
+        + capabilities
+        + "}";
   }
 }

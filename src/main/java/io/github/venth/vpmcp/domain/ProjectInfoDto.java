@@ -32,6 +32,9 @@ public final class ProjectInfoDto {
   @SerializedName("vp_edition")
   private final String vpEdition;
 
+  @SerializedName("capabilities")
+  private final CapabilitiesDto capabilities;
+
   public ProjectInfoDto(
       String projectName,
       boolean hasProjectFile,
@@ -41,6 +44,28 @@ public final class ProjectInfoDto {
       Map<String, Integer> diagramCountsByType,
       int modelElementCount,
       String vpEdition) {
+    this(
+        projectName,
+        hasProjectFile,
+        projectFileName,
+        dirty,
+        diagramCount,
+        diagramCountsByType,
+        modelElementCount,
+        vpEdition,
+        null);
+  }
+
+  public ProjectInfoDto(
+      String projectName,
+      boolean hasProjectFile,
+      String projectFileName,
+      boolean dirty,
+      int diagramCount,
+      Map<String, Integer> diagramCountsByType,
+      int modelElementCount,
+      String vpEdition,
+      CapabilitiesDto capabilities) {
     this.projectName = Objects.requireNonNull(projectName, "projectName must not be null");
     this.hasProjectFile = hasProjectFile;
     this.projectFileName =
@@ -55,6 +80,20 @@ public final class ProjectInfoDto {
             : Collections.unmodifiableMap(new LinkedHashMap<>(diagramCountsByType));
     this.modelElementCount = Math.max(0, modelElementCount);
     this.vpEdition = vpEdition != null && !vpEdition.isBlank() ? vpEdition : null;
+    this.capabilities = capabilities;
+  }
+
+  public ProjectInfoDto withCapabilities(CapabilitiesDto newCapabilities) {
+    return new ProjectInfoDto(
+        projectName,
+        hasProjectFile,
+        projectFileName,
+        dirty,
+        diagramCount,
+        diagramCountsByType,
+        modelElementCount,
+        vpEdition,
+        newCapabilities);
   }
 
   private static String sanitizeBasename(String name) {
@@ -93,5 +132,9 @@ public final class ProjectInfoDto {
 
   public String getVpEdition() {
     return vpEdition;
+  }
+
+  public CapabilitiesDto getCapabilities() {
+    return capabilities;
   }
 }
