@@ -170,6 +170,8 @@ func TestDiagramLinterE2E(t *testing.T) {
 
 	// 2. Valid & flawed BPMN 2.0 diagrams (gracefully skipped on Community Edition).
 	t.Run("bpmn_valid_and_flawed", func(t *testing.T) {
+		requireDiagramTypeSupportedE2E(t, ctx, "BusinessProcessDiagram")
+
 		cleanRes, err := session.CallTool(ctx, &mcp.CallToolParams{
 			Name: "vp_create_diagram",
 			Arguments: map[string]any{
@@ -182,8 +184,7 @@ func TestDiagramLinterE2E(t *testing.T) {
 		}
 		if cleanRes.IsError {
 			errText := extractToolText(t, cleanRes)
-			if strings.Contains(errText, "BusinessProcessDiagram is not supported") ||
-				strings.Contains(errText, "UnsupportedOperationException") {
+			if isEditionUnsupportedErrorE2E(errText) {
 				t.Skipf("skipping BPMN 2.0 linter E2E subtest on edition without BPMN support: %s", errText)
 			}
 			t.Fatalf("vp_create_diagram(BPMN) failed: %s", errText)
@@ -604,6 +605,8 @@ func TestDiagramLinterE2E(t *testing.T) {
 
 	// 7. Requirement Diagram: complete traced Requirement passes while incomplete Requirement triggers UML-REQ-001.
 	t.Run("uml_requirement_complete_vs_incomplete", func(t *testing.T) {
+		requireDiagramTypeSupportedE2E(t, ctx, "RequirementDiagram")
+
 		reqDiag := callCreateDiagram(t, ctx, session, map[string]any{
 			"diagram_type": "RequirementDiagram",
 			"name":         "E2E_Linter_Req_" + suffix,

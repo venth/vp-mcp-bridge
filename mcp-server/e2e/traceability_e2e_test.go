@@ -46,15 +46,7 @@ func TestTraceabilityE2E(t *testing.T) {
 
 	// Check whether BPMN is supported in the active VP edition/fixture.
 	var midElem *vpclient.ElementDetails
-	diagrams := callListDiagramsE2E(t, ctx, session)
-	hasBpmn := false
-	for _, d := range diagrams {
-		if d.Type == "BusinessProcessDiagram" {
-			hasBpmn = true
-			break
-		}
-	}
-	if hasBpmn {
+	if bridgeSupportsDiagramTypeE2E(t, ctx, session, "BusinessProcessDiagram") {
 		midElem = tryCreateBpmnTask(t, ctx, session, rootPkg.ID, "TraceValidateOrderTask")
 	}
 	if midElem == nil {

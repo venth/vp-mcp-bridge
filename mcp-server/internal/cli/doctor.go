@@ -199,6 +199,24 @@ func RunDoctor(args []string, env *Env, cliVersion string) int {
 					)
 				}
 			}
+
+			caps := health.Capabilities
+			if caps == nil && projErr == nil && proj != nil {
+				caps = proj.Capabilities
+			}
+			if caps != nil {
+				tier := strings.TrimSpace(caps.EditionTier)
+				if tier == "" {
+					tier = "unknown"
+				}
+				fmt.Fprintf(
+					env.Stdout,
+					"[OK]   Capabilities: edition_tier=%s, diagram_types=[%s], export_formats=[%s]\n",
+					tier,
+					strings.Join(caps.DiagramTypes, ", "),
+					strings.Join(caps.ExportFormats, ", "),
+				)
+			}
 		}
 	}
 
