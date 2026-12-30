@@ -322,3 +322,49 @@ func TestArtifactsExtraRoundTripAndHashInclusion(t *testing.T) {
 		t.Fatalf("expected preserved Extra key, got %+v", roundTripped.Artifacts)
 	}
 }
+
+func TestExcludedBPMessageIDIsAcceptedAndOmitsMessageKeyWithoutWarning(t *testing.T) {
+	wire := &vpclient.SnapshotWire{
+		WireVersion: 1,
+		Scope:       vpclient.SnapshotScope{Kind: "project"},
+		Elements: []vpclient.SnapshotElement{
+			{ID: "p1", ModelType: "BPPool", Name: "Buyer"},
+			{ID: "p2", ModelType: "BPPool", Name: "Seller"},
+		},
+		Relationships: []vpclient.SnapshotRelationship{
+			{
+				ID:        "mf1",
+				ModelType: "BPMessageFlow",
+				SourceID:  "p1",
+				TargetID:  "p2",
+				Bpmn: &vpclient.BpmnDetails{
+					ElementKind: "message_flow",
+					MessageID:   "excluded_bp_message_id",
+					MessageName: "Order Request",
+				},
+			},
+		},
+	}
+
+	if vs := ValidateWire(wire); len(vs) != 0 {
+		t.Fatalf("expected 0 ValidateWire violations for excluded BPMessage bpmn.messageId, got %v", vs)
+	}
+
+	res, err := Canonicalize(wire, CanonicalizeOptions{StripIDs: true})
+	if err != nil {
+		t.Fatalf("Canonicalize failed: %v", err)
+	}
+	if len(res.Warnings) != 0 {
+		t.Fatalf("expected 0 warnings for excluded BPMessage bpmn.messageId, got %v", res.Warnings)
+	}
+	if len(res.Snapshot.Relationships) != 1 || res.Snapshot.Relationships[0].Bpmn == nil {
+		t.Fatalf("expected 1 BPMessageFlow relationship with bpmn details, got %+v", res.Snapshot.Relationships)
+	}
+	got := res.Snapshot.Relationships[0].Bpmn
+	if got.MessageKey != "" {
+		t.Fatalf("expected MessageKey to be omitted, got %q", got.MessageKey)
+	}
+	if got.MessageName != "Order Request" {
+		t.Fatalf("expected MessageName %q, got %q", "Order Request", got.MessageName)
+	}
+}
