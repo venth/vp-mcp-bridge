@@ -3,12 +3,10 @@ package cli
 import (
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
-	"time"
 
 	"github.com/venth/vp-mcp-bridge/mcp-server/internal/vpclient"
 )
@@ -57,7 +55,7 @@ func DefaultEnv() *Env {
 		Stdout:      os.Stdout,
 		Stderr:      os.Stderr,
 		NewBridgeClient: func(baseURL string) (*vpclient.Client, error) {
-			return vpclient.NewClient(baseURL, &http.Client{Timeout: 3 * time.Second})
+			return vpclient.NewClient(baseURL, nil)
 		},
 	}
 }
@@ -90,7 +88,7 @@ func (e *Env) normalize() *Env {
 	}
 	if cp.NewBridgeClient == nil {
 		cp.NewBridgeClient = func(baseURL string) (*vpclient.Client, error) {
-			return vpclient.NewClient(baseURL, &http.Client{Timeout: 3 * time.Second})
+			return vpclient.NewClient(baseURL, nil)
 		}
 	}
 	return &cp

@@ -66,6 +66,8 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "  vp-mcp-bridge install-plugin      Install or upgrade the Visual Paradigm plugin atomically")
 	fmt.Fprintln(w, "  vp-mcp-bridge configure-client    Configure an MCP client (antigravity, claude-desktop, claude-code, cursor)")
 	fmt.Fprintln(w, "  vp-mcp-bridge doctor              Verify Visual Paradigm, plugin, and loopback bridge health")
+	fmt.Fprintln(w, "  vp-mcp-bridge snapshot            Export a canonical semantic snapshot from Visual Paradigm")
+	fmt.Fprintln(w, "  vp-mcp-bridge diff                Compare two canonical snapshots (or a snapshot against --live)")
 	fmt.Fprintln(w, "  vp-mcp-bridge version             Print CLI version")
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "Flags (stdio MCP server mode):")
@@ -95,6 +97,10 @@ func dispatchSubcommand(args []string, env *cli.Env) (bool, int) {
 		return true, cli.RunConfigureClient(args[1:], env)
 	case "doctor":
 		return true, cli.RunDoctor(args[1:], env, version)
+	case "snapshot":
+		return true, cli.RunSnapshot(args[1:], env)
+	case "diff":
+		return true, cli.RunDiff(args[1:], env)
 	case "help":
 		printUsage(env.Stdout)
 		return true, 0
