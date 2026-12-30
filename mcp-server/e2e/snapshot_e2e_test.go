@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/venth/vp-mcp-bridge/mcp-server/internal/modeldiff"
 	"github.com/venth/vp-mcp-bridge/mcp-server/internal/vpclient"
 )
 
@@ -375,6 +376,94 @@ func TestSnapshotWireContractAndDeterminismE2E(t *testing.T) {
 	var apiErr *vpclient.APIError
 	if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusNotFound {
 		t.Fatalf("expected 404 APIError for unknown diagram ID, got %v", err)
+	}
+
+	// 5. modeldiff wire invariants, projection consistency across all diagrams, and canonical diff self-equality
+	// Allow only orphaned cyclic Generalization endpoints leaked by TestDiagramLinterE2E/uml_class_valid_flawed_and_min_severity
+	// (VP 18.1 throws StackOverflowError at v.cjy.bsf.a(:103) when deleting Generalizations in an active CycleA<->CycleB cycle,
+	// leaving both sourceId and targetId dangling after clsA/clsB are deleted).
+	orphanedCycleGenPaths := make(map[string]bool)
+	for i, rel := range snap.Relationships {
+		if rel.ModelType == "Generalization" && rel.SourceID != "" && rel.TargetID != "" {
+			_, srcOK := elemByID[rel.SourceID]
+			_, dstOK := elemByID[rel.TargetID]
+			if !srcOK && !dstOK {
+				prefix := "$.relationships[" + strconv.Itoa(i) + "]"
+				orphanedCycleGenPaths[prefix+".sourceId"] = true
+				orphanedCycleGenPaths[prefix+".targetId"] = true
+			}
+		}
+	}
+	var unexpectedViolations []modeldiff.WireViolation
+	for _, v := range modeldiff.ValidateWire(snap) {
+		if v.Code == "DANGLING_REF" && orphanedCycleGenPaths[v.Path] {
+			continue
+		}
+		unexpectedViolations = append(unexpectedViolations, v)
+	}
+	if len(unexpectedViolations) != 0 {
+		t.Fatalf("project wire violated invariants (%d): %v", len(unexpectedViolations), unexpectedViolations)
+	}
+
+	for _, d := range snap.Diagrams {
+		diagWire, err := client.GetDiagramSnapshot(ctx, d.ID, vpclient.SnapshotOptions{})
+		if err != nil {
+			t.Fatalf("GetDiagramSnapshot(%s / %q) failed: %v", d.ID, d.Name, err)
+		}
+		if vs := modeldiff.ValidateWire(diagWire); len(vs) != 0 {
+			t.Fatalf("diagram %s (%s %q) wire violated invariants (%d): %v", d.ID, d.DiagramType, d.Name, len(vs), vs)
+		}
+		if pvs := modeldiff.CheckDiagramProjectionConsistency(snap, diagWire); len(pvs) != 0 {
+			t.Fatalf("diagram %s (%s %q) projection inconsistent (%d): %v", d.ID, d.DiagramType, d.Name, len(pvs), pvs)
+		}
+		if d.ID == classDiagramID || d.ID == seqDiagramID {
+			dRes, err := modeldiff.Canonicalize(diagWire, modeldiff.CanonicalizeOptions{})
+			if err != nil {
+				t.Fatalf("Canonicalize(diagram %q) failed: %v", d.Name, err)
+			}
+			if len(dRes.Warnings) != 0 {
+				t.Fatalf("expected 0 canonicalization warnings on diagram %q, got %v", d.Name, dRes.Warnings)
+			}
+			dSelf, err := modeldiff.Compare(dRes.Snapshot, dRes.Snapshot, modeldiff.CompareOptions{Mode: modeldiff.ModeGolden})
+			if err != nil || !dSelf.Equal {
+				t.Fatalf("expected ModeGolden self-compare Equal=true on diagram %q, got rep=%+v err=%v", d.Name, dSelf, err)
+			}
+		}
+	}
+
+	canonRes, err := modeldiff.Canonicalize(snap, modeldiff.CanonicalizeOptions{})
+	if err != nil {
+		t.Fatalf("Canonicalize(projectWire) failed: %v", err)
+	}
+	if len(canonRes.Warnings) != len(orphanedCycleGenPaths) {
+		t.Fatalf("expected %d canonicalization warnings (matching orphaned cyclic Generalizations), got %d: %v",
+			len(orphanedCycleGenPaths), len(canonRes.Warnings), canonRes.Warnings)
+	}
+	if canonRes.Snapshot.ContentHash == "" {
+		t.Fatal("expected non-empty contentHash on canonicalized sample.vpp")
+	}
+
+	selfReport, err := modeldiff.Compare(canonRes.Snapshot, canonRes.Snapshot, modeldiff.CompareOptions{Mode: modeldiff.ModeGolden})
+	if err != nil {
+		t.Fatalf("ModeGolden self-compare failed: %v", err)
+	}
+	if !selfReport.Equal {
+		t.Fatalf("expected ModeGolden self-compare Equal=true, got %+v", selfReport)
+	}
+
+	strippedRes, err := modeldiff.Canonicalize(snap, modeldiff.CanonicalizeOptions{StripIDs: true})
+	if err != nil {
+		t.Fatalf("Canonicalize(StripIDs=true) failed: %v", err)
+	}
+	if strippedRes.Snapshot.ContentHash != canonRes.Snapshot.ContentHash {
+		t.Fatalf("StripIDs must not change contentHash: %s vs %s", strippedRes.Snapshot.ContentHash, canonRes.Snapshot.ContentHash)
+	}
+	strippedReport, err := modeldiff.Compare(canonRes.Snapshot, strippedRes.Snapshot, modeldiff.CompareOptions{Mode: modeldiff.ModeGolden})
+	if err != nil {
+		t.Fatalf("ModeGolden compare vs stripped snapshot failed: %v", err)
+	}
+	if !strippedReport.Equal {
+		t.Fatalf("expected ModeGolden Equal=true vs stripped snapshot, got %+v", strippedReport)
 	}
 }
 
