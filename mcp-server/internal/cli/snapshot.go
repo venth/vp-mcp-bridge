@@ -11,11 +11,14 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/venth/vp-mcp-bridge/mcp-server/internal/modeldiff"
 	"github.com/venth/vp-mcp-bridge/mcp-server/internal/vpclient"
 )
+
+var validDiagramIDPattern = regexp.MustCompile(`^[a-zA-Z0-9._:-]{1,128}$`)
 
 // RunSnapshot executes `vp-mcp-bridge snapshot` and returns an exit code.
 //
@@ -151,13 +154,18 @@ func fetchLiveWireSnapshot(env *Env, bridgeURLFlag, diagramRef string, excludeDo
 		return client.GetProjectSnapshot(ctx, opts)
 	}
 
-	wire, err := client.GetDiagramSnapshot(ctx, diagramRef, opts)
-	if err == nil {
-		return wire, nil
-	}
-	var apiErr *vpclient.APIError
-	if !errors.As(err, &apiErr) || (apiErr.StatusCode != http.StatusNotFound && apiErr.StatusCode != http.StatusBadRequest) {
-		return nil, err
+	if validDiagramIDPattern.MatchString(diagramRef) {
+		wire, err := client.GetDiagramSnapshot(ctx, diagramRef, opts)
+		if err == nil {
+			return wire, nil
+		}
+		var apiErr *vpclient.APIError
+		isNotFound := errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusNotFound
+		isInvalidID400 := errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusBadRequest &&
+			strings.Contains(strings.ToLower(apiErr.Message), "invalid diagram identifier")
+		if !isNotFound && !isInvalidID400 {
+			return nil, err
+		}
 	}
 
 	diagrams, listErr := client.ListDiagrams(ctx)

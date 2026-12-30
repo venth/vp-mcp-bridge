@@ -146,4 +146,42 @@ func TestAssertMatchesGoldenSnapshot(t *testing.T) {
 			t.Fatal("expected malformed golden file to fail")
 		}
 	})
+
+	t.Run("rejects invalid Mode even when VP_UPDATE_GOLDEN=1", func(t *testing.T) {
+		goldenPath := filepath.Join(t.TempDir(), "invalid-mode.json")
+		actual := makeTestSnapshot(t, "Order", "")
+
+		t.Setenv(e2e.EnvUpdateGolden, "1")
+		spy := &spyTB{TB: t}
+		e2e.AssertMatchesGoldenSnapshot(spy, actual, goldenPath, modeldiff.CompareOptions{
+			Mode: modeldiff.CompareMode("bogus"),
+		})
+		if !spy.failed {
+			t.Fatal("expected invalid Mode to fail under VP_UPDATE_GOLDEN=1")
+		}
+		if _, err := os.Stat(goldenPath); !os.IsNotExist(err) {
+			t.Fatalf("expected golden file not to be written on invalid Mode, stat err=%v", err)
+		}
+	})
+
+	t.Run("rejects non-empty DiagramFilter when VP_UPDATE_GOLDEN=1", func(t *testing.T) {
+		goldenPath := filepath.Join(t.TempDir(), "filtered-update.json")
+		actual := makeTestSnapshot(t, "Order", "")
+
+		t.Setenv(e2e.EnvUpdateGolden, "1")
+		spy := &spyTB{TB: t}
+		e2e.AssertMatchesGoldenSnapshot(spy, actual, goldenPath, modeldiff.CompareOptions{
+			DiagramFilter: "Core Domain",
+		})
+		if !spy.failed {
+			t.Fatal("expected non-empty DiagramFilter to fail under VP_UPDATE_GOLDEN=1")
+		}
+		joined := strings.Join(spy.messages, "\n")
+		if !strings.Contains(strings.ToLower(joined), "diagram-scoped") {
+			t.Fatalf("expected failure message to instruct passing a diagram-scoped snapshot, got:\n%s", joined)
+		}
+		if _, err := os.Stat(goldenPath); !os.IsNotExist(err) {
+			t.Fatalf("expected golden file not to be written when DiagramFilter is set, stat err=%v", err)
+		}
+	})
 }

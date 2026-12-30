@@ -7,8 +7,10 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/venth/vp-mcp-bridge/mcp-server/internal/modeldiff"
 	"github.com/venth/vp-mcp-bridge/mcp-server/internal/vpclient"
@@ -230,6 +232,77 @@ func TestRunSnapshotSuccessAndFlags(t *testing.T) {
 			t.Fatalf("stdout JSON corrupted when warnings present: %v\n%s", err, stdout.String())
 		}
 	})
+
+	t.Run("-o - writes canonical JSON to stdout", func(t *testing.T) {
+		srv := newFakeSnapshotServer(t, sampleWireSnapshot(), nil, nil)
+		defer srv.Close()
+
+		var stdout, stderr bytes.Buffer
+		code := RunSnapshot([]string{"--bridge-url", srv.URL, "-o", "-"}, &Env{
+			Stdout: &stdout,
+			Stderr: &stderr,
+			Getenv: func(string) string { return "" },
+		})
+		if code != 0 {
+			t.Fatalf("code = %d, want 0 (stderr=%s)", code, stderr.String())
+		}
+		var snap modeldiff.Snapshot
+		if err := json.Unmarshal(stdout.Bytes(), &snap); err != nil {
+			t.Fatalf("stdout is not valid Snapshot JSON: %v\n%s", err, stdout.String())
+		}
+	})
+
+	t.Run("matching -o and --output paths succeed", func(t *testing.T) {
+		srv := newFakeSnapshotServer(t, sampleWireSnapshot(), nil, nil)
+		defer srv.Close()
+
+		outPath := filepath.Join(t.TempDir(), "same.json")
+		var stdout, stderr bytes.Buffer
+		code := RunSnapshot([]string{"--bridge-url", srv.URL, "-o", outPath, "--output", outPath}, &Env{
+			Stdout: &stdout,
+			Stderr: &stderr,
+			Getenv: func(string) string { return "" },
+		})
+		if code != 0 {
+			t.Fatalf("code = %d, want 0 (stderr=%s)", code, stderr.String())
+		}
+		if _, err := os.Stat(outPath); err != nil {
+			t.Fatalf("expected output file at %s: %v", outPath, err)
+		}
+	})
+
+	t.Run("diagram name with spaces skips direct ID lookup and resolves via diagram list", func(t *testing.T) {
+		directCalled := false
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			switch r.URL.Path {
+			case "/diagrams":
+				_ = json.NewEncoder(w).Encode([]vpclient.DiagramSummary{
+					{ID: "diag-1", Name: "Core Domain", Type: "ClassDiagram"},
+				})
+			case "/diagrams/diag-1/snapshot":
+				_ = json.NewEncoder(w).Encode(sampleDiagramWireSnapshot())
+			default:
+				directCalled = true
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = w.Write([]byte(`{"error":"Bad Request","message":"Invalid diagram identifier"}`))
+			}
+		}))
+		defer srv.Close()
+
+		var stdout, stderr bytes.Buffer
+		code := RunSnapshot([]string{"--bridge-url", srv.URL, "--diagram", "Core Domain"}, &Env{
+			Stdout: &stdout,
+			Stderr: &stderr,
+			Getenv: func(string) string { return "" },
+		})
+		if code != 0 {
+			t.Fatalf("code = %d, want 0 (stderr=%s)", code, stderr.String())
+		}
+		if directCalled {
+			t.Fatal("expected diagram name with spaces to skip direct /diagrams/<name>/snapshot request")
+		}
+	})
 }
 
 func TestRunSnapshotErrorsExit2(t *testing.T) {
@@ -293,6 +366,20 @@ func TestRunSnapshotErrorsExit2(t *testing.T) {
 		}
 	})
 
+	t.Run("conflicting -o and --output paths exit 2", func(t *testing.T) {
+		var stdout, stderr bytes.Buffer
+		code := RunSnapshot([]string{"-o", "a.json", "--output", "b.json"}, &Env{
+			Stdout: &stdout,
+			Stderr: &stderr,
+		})
+		if code != 2 {
+			t.Fatalf("code = %d, want 2", code)
+		}
+		if !strings.Contains(stderr.String(), "-o and --output") {
+			t.Fatalf("expected conflict error on stderr, got %q", stderr.String())
+		}
+	})
+
 	t.Run("output path IO error exits 2", func(t *testing.T) {
 		srv := newFakeSnapshotServer(t, sampleWireSnapshot(), nil, nil)
 		defer srv.Close()
@@ -303,6 +390,94 @@ func TestRunSnapshotErrorsExit2(t *testing.T) {
 			t.Fatalf("code = %d, want 2", code)
 		}
 	})
+
+	t.Run("non-ID HTTP 400 propagates verbatim instead of falling back to diagram list", func(t *testing.T) {
+		listCalled := false
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			switch r.URL.Path {
+			case "/diagrams/diag-bad/snapshot":
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = w.Write([]byte(`{"error":"Bad Request","message":"query validation failed"}`))
+			case "/diagrams":
+				listCalled = true
+				_ = json.NewEncoder(w).Encode([]vpclient.DiagramSummary{})
+			default:
+				w.WriteHeader(http.StatusNotFound)
+			}
+		}))
+		defer srv.Close()
+
+		var stdout, stderr bytes.Buffer
+		code := RunSnapshot([]string{"--bridge-url", srv.URL, "--diagram", "diag-bad"}, &Env{
+			Stdout: &stdout,
+			Stderr: &stderr,
+			Getenv: func(string) string { return "" },
+		})
+		if code != 2 {
+			t.Fatalf("code = %d, want 2 (stderr=%q)", code, stderr.String())
+		}
+		if listCalled {
+			t.Fatal("expected non-ID HTTP 400 not to fall back to GET /diagrams")
+		}
+		if !strings.Contains(stderr.String(), "query validation failed") {
+			t.Fatalf("expected verbatim 400 message in stderr, got %q", stderr.String())
+		}
+		if strings.Contains(stderr.String(), "not found") {
+			t.Fatalf("expected non-ID 400 not to be masked as 'not found', got %q", stderr.String())
+		}
+	})
+
+	t.Run("ambiguous duplicate diagram names fail explicitly with exit 2", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			switch r.URL.Path {
+			case "/diagrams":
+				_ = json.NewEncoder(w).Encode([]vpclient.DiagramSummary{
+					{ID: "diag-1", Name: "Core Domain", Type: "ClassDiagram"},
+					{ID: "diag-2", Name: "Core Domain", Type: "ClassDiagram"},
+				})
+			default:
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = w.Write([]byte(`{"error":"Bad Request","message":"Invalid diagram identifier"}`))
+			}
+		}))
+		defer srv.Close()
+
+		var stdout, stderr bytes.Buffer
+		code := RunSnapshot([]string{"--bridge-url", srv.URL, "--diagram", "Core Domain"}, &Env{
+			Stdout: &stdout,
+			Stderr: &stderr,
+			Getenv: func(string) string { return "" },
+		})
+		if code != 2 {
+			t.Fatalf("code = %d, want 2 (stderr=%q)", code, stderr.String())
+		}
+		if !strings.Contains(stderr.String(), "ambiguous") || !strings.Contains(stderr.String(), "diag-1") || !strings.Contains(stderr.String(), "diag-2") {
+			t.Fatalf("expected ambiguous error listing both IDs, got %q", stderr.String())
+		}
+	})
+}
+
+func TestDefaultEnvBridgeClientTimeout(t *testing.T) {
+	checkTimeout := func(t *testing.T, label string, env *Env) {
+		t.Helper()
+		client, err := env.NewBridgeClient(vpclient.DefaultBaseURL)
+		if err != nil {
+			t.Fatalf("%s NewBridgeClient failed: %v", label, err)
+		}
+		httpClientVal := reflect.ValueOf(client).Elem().FieldByName("httpClient")
+		if !httpClientVal.IsValid() || httpClientVal.IsNil() {
+			t.Fatalf("%s: expected non-nil httpClient on vpclient.Client", label)
+		}
+		timeout := time.Duration(httpClientVal.Elem().FieldByName("Timeout").Int())
+		if timeout < vpclient.DefaultTimeout {
+			t.Fatalf("%s: bridge client timeout = %v, want >= %v", label, timeout, vpclient.DefaultTimeout)
+		}
+	}
+
+	checkTimeout(t, "DefaultEnv()", DefaultEnv())
+	checkTimeout(t, "(&Env{}).normalize()", (&Env{}).normalize())
 }
 
 func writeCanonicalFixture(t *testing.T, dir, name string, wire *vpclient.SnapshotWire) string {
@@ -431,6 +606,45 @@ func TestRunDiffExitCodesFormatsAndOptions(t *testing.T) {
 		}
 		if !strings.Contains(stdout.String(), "RENAMED") {
 			t.Fatalf("expected RENAMED in mode=project live diff, got %q", stdout.String())
+		}
+	})
+
+	t.Run("snapshot --diagram then diff --live --diagram --mode golden with out-of-scope subDiagramId exits 0", func(t *testing.T) {
+		projectWire := sampleWireSnapshot()
+		projectWire.Elements[1].SubDiagramIDs = []string{"diag-other"}
+		projectWire.Diagrams = append(projectWire.Diagrams, vpclient.SnapshotDiagram{
+			ID:          "diag-other",
+			DiagramType: "ClassDiagram",
+			Name:        "Other Diagram",
+			Nodes:       []vpclient.SnapshotDiagramNode{},
+			Edges:       []vpclient.SnapshotDiagramEdge{},
+		})
+
+		diagramWire := sampleDiagramWireSnapshot()
+		diagramWire.Elements[1].SubDiagramIDs = []string{"diag-other"}
+
+		srv := newFakeSnapshotServer(t, projectWire, diagramWire, nil)
+		defer srv.Close()
+
+		beforePath := filepath.Join(t.TempDir(), "before-diagram.json")
+		var snapOut, snapErr bytes.Buffer
+		snapCode := RunSnapshot([]string{"--bridge-url", srv.URL, "--diagram", "Core Domain", "-o", beforePath}, &Env{
+			Stdout: &snapOut,
+			Stderr: &snapErr,
+			Getenv: func(string) string { return "" },
+		})
+		if snapCode != 0 {
+			t.Fatalf("snapshot --diagram exited %d (stderr=%s)", snapCode, snapErr.String())
+		}
+
+		var diffOut, diffErr bytes.Buffer
+		diffCode := RunDiff([]string{beforePath, "--live", "--bridge-url", srv.URL, "--diagram", "Core Domain", "--mode", "golden"}, &Env{
+			Stdout: &diffOut,
+			Stderr: &diffErr,
+			Getenv: func(string) string { return "" },
+		})
+		if diffCode != 0 {
+			t.Fatalf("diff --live --diagram --mode golden exited %d, want 0 (stdout=%s stderr=%s)", diffCode, diffOut.String(), diffErr.String())
 		}
 	})
 }

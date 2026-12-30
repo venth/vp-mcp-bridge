@@ -89,7 +89,15 @@ func RunDiff(args []string, env *Env) int {
 
 	var afterSnap modeldiff.Snapshot
 	if *live {
-		wire, fetchErr := fetchLiveWireSnapshot(env, *bridgeURLFlag, "", false, false)
+		targetDiagram := ""
+		if beforeSnap.Scope.Kind == "diagram" {
+			targetDiagram = resolveLiveDiagramTarget(beforeSnap, strings.TrimSpace(*diagramFlag), mode)
+			if targetDiagram == "" {
+				fmt.Fprintln(env.Stderr, "diff: cannot determine target diagram for diagram-scoped --live comparison; pass --diagram <id-or-name>")
+				return 2
+			}
+		}
+		wire, fetchErr := fetchLiveWireSnapshot(env, *bridgeURLFlag, targetDiagram, false, false)
 		if fetchErr != nil {
 			fmt.Fprintf(env.Stderr, "diff: fetch live snapshot: %v\n", fetchErr)
 			return 2
@@ -137,6 +145,28 @@ func RunDiff(args []string, env *Env) int {
 		return 1
 	}
 	return 0
+}
+
+func resolveLiveDiagramTarget(beforeSnap modeldiff.Snapshot, diagramFlag string, mode modeldiff.CompareMode) string {
+	if diagramFlag != "" {
+		for _, d := range beforeSnap.Diagrams {
+			if d.Key == diagramFlag && d.Name != "" {
+				return d.Name
+			}
+		}
+		return diagramFlag
+	}
+	if len(beforeSnap.Diagrams) == 1 {
+		d := beforeSnap.Diagrams[0]
+		if mode != modeldiff.ModeGolden && d.VpID != "" {
+			return d.VpID
+		}
+		if d.Name != "" {
+			return d.Name
+		}
+		return d.VpID
+	}
+	return ""
 }
 
 func loadSnapshotFile(path string) (modeldiff.Snapshot, error) {

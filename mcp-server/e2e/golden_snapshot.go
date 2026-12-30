@@ -30,8 +30,16 @@ func AssertMatchesGoldenSnapshot(t testing.TB, got modeldiff.Snapshot, goldenPat
 	if opts.Mode == "" {
 		opts.Mode = modeldiff.ModeGolden
 	}
+	if opts.Mode != modeldiff.ModeProject && opts.Mode != modeldiff.ModeGolden {
+		t.Fatalf("unsupported compare mode %q (expected %q or %q)", opts.Mode, modeldiff.ModeProject, modeldiff.ModeGolden)
+		return
+	}
 
 	if isUpdateGoldenEnabled() {
+		if strings.TrimSpace(opts.DiagramFilter) != "" {
+			t.Fatalf("cannot update golden snapshot %s with non-empty DiagramFilter %q: pass a diagram-scoped snapshot instead of an unfiltered project snapshot", goldenPath, opts.DiagramFilter)
+			return
+		}
 		norm, err := modeldiff.NormalizeSnapshot(got, modeldiff.CanonicalizeOptions{
 			StripIDs:            opts.Mode == modeldiff.ModeGolden,
 			IgnoreDocumentation: opts.IgnoreDocumentation,
