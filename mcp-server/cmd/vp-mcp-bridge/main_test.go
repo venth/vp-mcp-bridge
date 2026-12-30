@@ -172,6 +172,30 @@ func TestDispatchSubcommand(t *testing.T) {
 		}
 	})
 
+	t.Run("snapshot help exits 0", func(t *testing.T) {
+		var stdout, stderr bytes.Buffer
+		env := &cli.Env{Stdout: &stdout, Stderr: &stderr}
+		handled, code := dispatchSubcommand([]string{"snapshot", "--help"}, env)
+		if !handled || code != 0 {
+			t.Fatalf("got handled=%v code=%d, want true, 0", handled, code)
+		}
+		if !strings.Contains(stdout.String(), "vp-mcp-bridge snapshot") {
+			t.Fatalf("expected snapshot usage in stdout, got %q", stdout.String())
+		}
+	})
+
+	t.Run("diff help exits 0", func(t *testing.T) {
+		var stdout, stderr bytes.Buffer
+		env := &cli.Env{Stdout: &stdout, Stderr: &stderr}
+		handled, code := dispatchSubcommand([]string{"diff", "--help"}, env)
+		if !handled || code != 0 {
+			t.Fatalf("got handled=%v code=%d, want true, 0", handled, code)
+		}
+		if !strings.Contains(stdout.String(), "vp-mcp-bridge diff") {
+			t.Fatalf("expected diff usage in stdout, got %q", stdout.String())
+		}
+	})
+
 	t.Run("unknown subcommand exits 2", func(t *testing.T) {
 		var stdout, stderr bytes.Buffer
 		env := &cli.Env{Stdout: &stdout, Stderr: &stderr}
