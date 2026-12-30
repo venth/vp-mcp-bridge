@@ -94,6 +94,11 @@ func newFakeSnapshotServer(t *testing.T, projectWire, diagramWire *vpclient.Snap
 			}
 			_ = json.NewEncoder(w).Encode(diagramWire)
 		default:
+			if strings.Contains(r.URL.Path, " ") {
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = w.Write([]byte(`{"error":"Bad Request","message":"Invalid diagram identifier"}`))
+				return
+			}
 			w.WriteHeader(http.StatusNotFound)
 			_, _ = w.Write([]byte(`{"error":"Not Found","message":"not found"}`))
 		}

@@ -156,7 +156,7 @@ func fetchLiveWireSnapshot(env *Env, bridgeURLFlag, diagramRef string, excludeDo
 		return wire, nil
 	}
 	var apiErr *vpclient.APIError
-	if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusNotFound {
+	if !errors.As(err, &apiErr) || (apiErr.StatusCode != http.StatusNotFound && apiErr.StatusCode != http.StatusBadRequest) {
 		return nil, err
 	}
 
