@@ -139,7 +139,7 @@ func TestValidateWireCatchesInvariantViolations(t *testing.T) {
 		wantMissing := []string{
 			"missing-parent", "missing-classifier", "missing-diag", "missing-tv",
 			"missing-attr-type", "missing-ret-type", "missing-param-type", "missing-ll",
-			"missing-pool", "missing-lane", "missing-called", "missing-attach", "missing-msg",
+			"missing-pool", "missing-lane", "missing-called", "missing-attach",
 			"missing-part", "missing-rep", "missing-cont", "missing-ctype", "missing-cowner",
 			"missing-req", "missing-tc", "missing-op", "missing-node", "missing-rel",
 			"missing-src-node", "missing-tgt-node",

@@ -183,7 +183,7 @@ func ValidateWire(wire *vpclient.SnapshotWire) []WireViolation {
 			checkElemRef(elPath+".bpmn.parentLaneId", el.Bpmn.ParentLaneID)
 			checkElemRef(elPath+".bpmn.calledElementId", el.Bpmn.CalledElementID)
 			checkElemRef(elPath+".bpmn.attachedToId", el.Bpmn.AttachedToID)
-			checkElemRef(elPath+".bpmn.messageId", el.Bpmn.MessageID)
+			// bpmn.messageId references BPMessage, excluded by SnapshotNoiseFilter; bpmn.messageName carries the semantic name.
 		}
 		if el.Activity != nil {
 			checkElemRef(elPath+".activity.partitionId", el.Activity.PartitionID)
@@ -223,7 +223,7 @@ func ValidateWire(wire *vpclient.SnapshotWire) []WireViolation {
 			checkElemRef(rp+".bpmn.parentLaneId", rel.Bpmn.ParentLaneID)
 			checkElemRef(rp+".bpmn.calledElementId", rel.Bpmn.CalledElementID)
 			checkElemRef(rp+".bpmn.attachedToId", rel.Bpmn.AttachedToID)
-			checkElemRef(rp+".bpmn.messageId", rel.Bpmn.MessageID)
+			// bpmn.messageId references BPMessage, excluded by SnapshotNoiseFilter; bpmn.messageName carries the semantic name.
 		}
 		if rel.Activity != nil {
 			checkElemRef(rp+".activity.partitionId", rel.Activity.PartitionID)

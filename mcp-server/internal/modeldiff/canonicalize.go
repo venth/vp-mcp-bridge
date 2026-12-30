@@ -141,7 +141,7 @@ func Canonicalize(wire *vpclient.SnapshotWire, opts CanonicalizeOptions) (Canoni
 			el.CombinedFragment = canonicalizeCombinedFragment(w.CombinedFragment, elPath+".combinedFragment", resolveElemKey)
 		}
 		if w.Bpmn != nil {
-			el.Bpmn = canonicalizeBpmn(w.Bpmn, elPath+".bpmn", resolveElemKey)
+			el.Bpmn = canonicalizeBpmn(w.Bpmn, elPath+".bpmn", resolveElemKey, resolveTypeKeyQuiet)
 		}
 		if w.Activity != nil {
 			el.Activity = canonicalizeActivity(w.Activity, elPath+".activity", resolveElemKey)
@@ -208,7 +208,7 @@ func Canonicalize(wire *vpclient.SnapshotWire, opts CanonicalizeOptions) (Canoni
 			}
 		}
 		if w.Bpmn != nil {
-			rel.Bpmn = canonicalizeBpmn(w.Bpmn, rp+".bpmn", resolveElemKey)
+			rel.Bpmn = canonicalizeBpmn(w.Bpmn, rp+".bpmn", resolveElemKey, resolveTypeKeyQuiet)
 		}
 		if w.Activity != nil {
 			rel.Activity = canonicalizeActivity(w.Activity, rp+".activity", resolveElemKey)
@@ -1086,7 +1086,7 @@ func canonicalizeCombinedFragment(in *vpclient.CombinedFragmentDetails, path str
 	return cf
 }
 
-func canonicalizeBpmn(in *vpclient.BpmnDetails, path string, resolveElem func(string, string) string) *BpmnDetails {
+func canonicalizeBpmn(in *vpclient.BpmnDetails, path string, resolveElem func(string, string) string, resolveOptionalElem func(string) string) *BpmnDetails {
 	b := &BpmnDetails{
 		ElementKind:         normalizeSentinelScalar(in.ElementKind),
 		BlackBox:            boolVal(in.BlackBox),
@@ -1112,7 +1112,7 @@ func canonicalizeBpmn(in *vpclient.BpmnDetails, path string, resolveElem func(st
 		ConditionType:       normalizeSentinelScalar(in.ConditionType),
 		ConditionExpression: normalizeScalar(in.ConditionExpression),
 		IsDefault:           boolVal(in.IsDefault),
-		MessageKey:          resolveElem(path+".messageId", in.MessageID),
+		MessageKey:          resolveOptionalElem(in.MessageID),
 		MessageName:         normalizeScalar(in.MessageName),
 	}
 	return normalizeBpmnStruct(b)
