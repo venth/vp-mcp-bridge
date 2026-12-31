@@ -1,0 +1,311 @@
+{
+  "contentHash": "sha256:19662f132e831e31f975f0b0eba945b584bf4823fa0b306c899843281616c18a",
+  "diagrams": [
+    {
+      "diagramType": "InteractionDiagram",
+      "documentation": "Canonical UML 2.5 Order Checkout interaction sequence.",
+      "edges": [
+        {
+          "modelType": "Message",
+          "name": "checkout",
+          "relationshipKey": "Message|InteractionLifeLine:order|InteractionLifeLine:service|checkout|mk=synch;op=checkout;opKey=Package%3AOrderDomain%2FClass%3AOrderService%2FOperation%3Acheckout(String,double)|",
+          "sequenceIndex": 0,
+          "sourceNodeKey": "InteractionLifeLine:order",
+          "targetNodeKey": "InteractionLifeLine:service"
+        },
+        {
+          "modelType": "Message",
+          "name": "attachCorrelationId",
+          "relationshipKey": "Message|InteractionLifeLine:order|InteractionLifeLine:service|attachCorrelationId|mk=asynch|",
+          "sequenceIndex": 1,
+          "sourceNodeKey": "InteractionLifeLine:order",
+          "targetNodeKey": "InteractionLifeLine:service"
+        },
+        {
+          "modelType": "Message",
+          "name": "validateOrder",
+          "relationshipKey": "Message|InteractionLifeLine:service|InteractionLifeLine:service|validateOrder|mk=synch;op=validateOrder;opKey=Package%3AOrderDomain%2FClass%3AOrderService%2FOperation%3AvalidateOrder(String)|",
+          "sequenceIndex": 2,
+          "sourceNodeKey": "InteractionLifeLine:service",
+          "targetNodeKey": "InteractionLifeLine:service"
+        },
+        {
+          "modelType": "Message",
+          "name": "charge",
+          "relationshipKey": "Message|InteractionLifeLine:service|InteractionLifeLine:gateway|charge|mk=synch;op=charge;opKey=Package%3AOrderDomain%2FClass%3AStripeGateway%2FOperation%3Acharge(String,double)|",
+          "sequenceIndex": 3,
+          "sourceNodeKey": "InteractionLifeLine:service",
+          "targetNodeKey": "InteractionLifeLine:gateway"
+        },
+        {
+          "modelType": "Message",
+          "name": "paymentConfirmed",
+          "relationshipKey": "Message|InteractionLifeLine:gateway|InteractionLifeLine:service|paymentConfirmed|mk=reply|",
+          "sequenceIndex": 4,
+          "sourceNodeKey": "InteractionLifeLine:gateway",
+          "targetNodeKey": "InteractionLifeLine:service"
+        },
+        {
+          "modelType": "Message",
+          "name": "orderConfirmed",
+          "relationshipKey": "Message|InteractionLifeLine:service|InteractionLifeLine:order|orderConfirmed|mk=reply|",
+          "sequenceIndex": 5,
+          "sourceNodeKey": "InteractionLifeLine:service",
+          "targetNodeKey": "InteractionLifeLine:order"
+        }
+      ],
+      "key": "InteractionDiagram:Golden UML 2.5 — Order Checkout Sequence",
+      "name": "Golden UML 2.5 — Order Checkout Sequence",
+      "nodes": [
+        {
+          "elementKey": "CombinedFragment:ChargePayment",
+          "nodeKey": "CombinedFragment:ChargePayment",
+          "shapeType": "CombinedFragment"
+        },
+        {
+          "elementKey": "InteractionLifeLine:gateway",
+          "nodeKey": "InteractionLifeLine:gateway",
+          "shapeType": "InteractionLifeLine"
+        },
+        {
+          "elementKey": "InteractionLifeLine:order",
+          "nodeKey": "InteractionLifeLine:order",
+          "shapeType": "InteractionLifeLine"
+        },
+        {
+          "elementKey": "InteractionLifeLine:service",
+          "nodeKey": "InteractionLifeLine:service",
+          "shapeType": "InteractionLifeLine"
+        },
+        {
+          "nodeKey": "CombinedFragment:ChargePayment/InteractionOperand:~fp(52e4dc27d67a123b)",
+          "parentNodeKey": "CombinedFragment:ChargePayment",
+          "shapeType": "InteractionOperand"
+        }
+      ]
+    }
+  ],
+  "elements": [
+    {
+      "combinedFragment": {
+        "coveredLifelineKeys": [
+          "InteractionLifeLine:gateway",
+          "InteractionLifeLine:service"
+        ],
+        "operands": [
+          {
+            "guard": "amount \u003e 0",
+            "name": "PositiveTotal"
+          }
+        ],
+        "operator": "opt"
+      },
+      "key": "CombinedFragment:ChargePayment",
+      "modelType": "CombinedFragment",
+      "name": "ChargePayment"
+    },
+    {
+      "classifierKey": "Package:OrderDomain/Class:StripeGateway",
+      "key": "InteractionLifeLine:gateway",
+      "modelType": "InteractionLifeLine",
+      "name": "gateway"
+    },
+    {
+      "classifierKey": "Package:OrderDomain/Class:OnlineOrder",
+      "key": "InteractionLifeLine:order",
+      "modelType": "InteractionLifeLine",
+      "name": "order"
+    },
+    {
+      "classifierKey": "Package:OrderDomain/Class:OrderService",
+      "key": "InteractionLifeLine:service",
+      "modelType": "InteractionLifeLine",
+      "name": "service"
+    },
+    {
+      "key": "Package:OrderDomain",
+      "modelType": "Package",
+      "name": "OrderDomain"
+    },
+    {
+      "attributes": [
+        {
+          "multiplicity": "1",
+          "name": "totalAmount",
+          "scope": "instance",
+          "type": "double",
+          "visibility": "private"
+        }
+      ],
+      "classifier": {
+        "visibility": "public"
+      },
+      "key": "Package:OrderDomain/Class:OnlineOrder",
+      "modelType": "Class",
+      "name": "OnlineOrder",
+      "parentKey": "Package:OrderDomain"
+    },
+    {
+      "attributes": [
+        {
+          "initialValue": "3",
+          "multiplicity": "1",
+          "name": "maxRetries",
+          "scope": "instance",
+          "type": "int",
+          "visibility": "private"
+        }
+      ],
+      "classifier": {
+        "visibility": "public"
+      },
+      "key": "Package:OrderDomain/Class:OrderService",
+      "modelType": "Class",
+      "name": "OrderService",
+      "operations": [
+        {
+          "name": "checkout",
+          "parameters": [
+            {
+              "direction": "inout",
+              "name": "orderId",
+              "type": "String"
+            },
+            {
+              "direction": "inout",
+              "name": "amount",
+              "type": "double"
+            }
+          ],
+          "returnType": "boolean",
+          "scope": "instance",
+          "visibility": "public"
+        },
+        {
+          "name": "validateOrder",
+          "parameters": [
+            {
+              "direction": "inout",
+              "name": "orderId",
+              "type": "String"
+            }
+          ],
+          "returnType": "boolean",
+          "scope": "instance",
+          "visibility": "private"
+        }
+      ],
+      "parentKey": "Package:OrderDomain",
+      "stereotypes": [
+        "service"
+      ]
+    },
+    {
+      "classifier": {
+        "visibility": "public"
+      },
+      "key": "Package:OrderDomain/Class:StripeGateway",
+      "modelType": "Class",
+      "name": "StripeGateway",
+      "operations": [
+        {
+          "name": "charge",
+          "parameters": [
+            {
+              "direction": "inout",
+              "name": "orderId",
+              "type": "String"
+            },
+            {
+              "direction": "inout",
+              "name": "amount",
+              "type": "double"
+            }
+          ],
+          "returnType": "boolean",
+          "scope": "instance",
+          "visibility": "public"
+        }
+      ],
+      "parentKey": "Package:OrderDomain"
+    }
+  ],
+  "metadata": {
+    "pluginVersion": "0.4.2",
+    "projectName": "sandbox",
+    "vpVersion": "18.1"
+  },
+  "relationships": [
+    {
+      "key": "Message|InteractionLifeLine:gateway|InteractionLifeLine:service|paymentConfirmed|mk=reply|",
+      "message": {
+        "messageKind": "reply"
+      },
+      "modelType": "Message",
+      "name": "paymentConfirmed",
+      "sourceKey": "InteractionLifeLine:gateway",
+      "targetKey": "InteractionLifeLine:service"
+    },
+    {
+      "key": "Message|InteractionLifeLine:order|InteractionLifeLine:service|attachCorrelationId|mk=asynch|",
+      "message": {
+        "messageKind": "asynch"
+      },
+      "modelType": "Message",
+      "name": "attachCorrelationId",
+      "sourceKey": "InteractionLifeLine:order",
+      "targetKey": "InteractionLifeLine:service"
+    },
+    {
+      "key": "Message|InteractionLifeLine:order|InteractionLifeLine:service|checkout|mk=synch;op=checkout;opKey=Package%3AOrderDomain%2FClass%3AOrderService%2FOperation%3Acheckout(String,double)|",
+      "message": {
+        "messageKind": "synch",
+        "operationKey": "Package:OrderDomain/Class:OrderService/Operation:checkout(String,double)",
+        "operationName": "checkout"
+      },
+      "modelType": "Message",
+      "name": "checkout",
+      "sourceKey": "InteractionLifeLine:order",
+      "targetKey": "InteractionLifeLine:service"
+    },
+    {
+      "key": "Message|InteractionLifeLine:service|InteractionLifeLine:gateway|charge|mk=synch;op=charge;opKey=Package%3AOrderDomain%2FClass%3AStripeGateway%2FOperation%3Acharge(String,double)|",
+      "message": {
+        "messageKind": "synch",
+        "operationKey": "Package:OrderDomain/Class:StripeGateway/Operation:charge(String,double)",
+        "operationName": "charge"
+      },
+      "modelType": "Message",
+      "name": "charge",
+      "sourceKey": "InteractionLifeLine:service",
+      "targetKey": "InteractionLifeLine:gateway"
+    },
+    {
+      "key": "Message|InteractionLifeLine:service|InteractionLifeLine:order|orderConfirmed|mk=reply|",
+      "message": {
+        "messageKind": "reply"
+      },
+      "modelType": "Message",
+      "name": "orderConfirmed",
+      "sourceKey": "InteractionLifeLine:service",
+      "targetKey": "InteractionLifeLine:order"
+    },
+    {
+      "key": "Message|InteractionLifeLine:service|InteractionLifeLine:service|validateOrder|mk=synch;op=validateOrder;opKey=Package%3AOrderDomain%2FClass%3AOrderService%2FOperation%3AvalidateOrder(String)|",
+      "message": {
+        "messageKind": "synch",
+        "operationKey": "Package:OrderDomain/Class:OrderService/Operation:validateOrder(String)",
+        "operationName": "validateOrder"
+      },
+      "modelType": "Message",
+      "name": "validateOrder",
+      "sourceKey": "InteractionLifeLine:service",
+      "targetKey": "InteractionLifeLine:service"
+    }
+  ],
+  "schemaVersion": 1,
+  "scope": {
+    "kind": "diagram",
+    "rootDiagramKey": "InteractionDiagram:Golden UML 2.5 — Order Checkout Sequence"
+  }
+}

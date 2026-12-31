@@ -1,0 +1,292 @@
+{
+  "contentHash": "sha256:5c65e32a9f417d0df8b90aa0491b4388d02a79069ee75ca02807513cfedd6b51",
+  "diagrams": [
+    {
+      "diagramType": "RequirementDiagram",
+      "documentation": "Canonical SysML Braking Safety requirements and verification traceability.",
+      "edges": [
+        {
+          "modelType": "RequirementDerive",
+          "relationshipKey": "RequirementDerive|Package:BrakingSafety/Requirement:Emergency Braking Safety[reqId=REQ-BRK-001]|Package:BrakingSafety/Requirement:ABS Wheel Lock Prevention[reqId=REQ-BRK-003]|||",
+          "sourceNodeKey": "Package:BrakingSafety/Requirement:Emergency Braking Safety[reqId=REQ-BRK-001]",
+          "targetNodeKey": "Package:BrakingSafety/Requirement:ABS Wheel Lock Prevention[reqId=REQ-BRK-003]"
+        },
+        {
+          "modelType": "RequirementDerive",
+          "relationshipKey": "RequirementDerive|Package:BrakingSafety/Requirement:Emergency Braking Safety[reqId=REQ-BRK-001]|Package:BrakingSafety/Requirement:Stopping Distance Limit[reqId=REQ-BRK-002]|||",
+          "sourceNodeKey": "Package:BrakingSafety/Requirement:Emergency Braking Safety[reqId=REQ-BRK-001]",
+          "targetNodeKey": "Package:BrakingSafety/Requirement:Stopping Distance Limit[reqId=REQ-BRK-002]"
+        },
+        {
+          "modelType": "Satisfy",
+          "relationshipKey": "Satisfy|Package:BrakingSafety/Component:BrakingController|Package:BrakingSafety/Requirement:ABS Wheel Lock Prevention[reqId=REQ-BRK-003]|||",
+          "sourceNodeKey": "Package:BrakingSafety/Component:BrakingController",
+          "targetNodeKey": "Package:BrakingSafety/Requirement:ABS Wheel Lock Prevention[reqId=REQ-BRK-003]"
+        },
+        {
+          "modelType": "Verify",
+          "relationshipKey": "Verify|Package:BrakingSafety/TestCase:Verify Emergency Stopping Distance|Package:BrakingSafety/Requirement:Stopping Distance Limit[reqId=REQ-BRK-002]|||",
+          "sourceNodeKey": "Package:BrakingSafety/TestCase:Verify Emergency Stopping Distance",
+          "targetNodeKey": "Package:BrakingSafety/Requirement:Stopping Distance Limit[reqId=REQ-BRK-002]"
+        }
+      ],
+      "key": "RequirementDiagram:Golden SysML — Braking Safety Requirements",
+      "name": "Golden SysML — Braking Safety Requirements",
+      "nodes": [
+        {
+          "elementKey": "Package:BrakingSafety/Component:BrakingController",
+          "nodeKey": "Package:BrakingSafety/Component:BrakingController",
+          "shapeType": "Component"
+        },
+        {
+          "elementKey": "Package:BrakingSafety/Requirement:ABS Wheel Lock Prevention[reqId=REQ-BRK-003]",
+          "nodeKey": "Package:BrakingSafety/Requirement:ABS Wheel Lock Prevention[reqId=REQ-BRK-003]",
+          "shapeType": "Requirement"
+        },
+        {
+          "elementKey": "Package:BrakingSafety/Requirement:Emergency Braking Safety[reqId=REQ-BRK-001]",
+          "nodeKey": "Package:BrakingSafety/Requirement:Emergency Braking Safety[reqId=REQ-BRK-001]",
+          "shapeType": "Requirement"
+        },
+        {
+          "elementKey": "Package:BrakingSafety/Requirement:Stopping Distance Limit[reqId=REQ-BRK-002]",
+          "nodeKey": "Package:BrakingSafety/Requirement:Stopping Distance Limit[reqId=REQ-BRK-002]",
+          "shapeType": "Requirement"
+        },
+        {
+          "elementKey": "Package:BrakingSafety/TestCase:Verify Emergency Stopping Distance",
+          "nodeKey": "Package:BrakingSafety/TestCase:Verify Emergency Stopping Distance",
+          "shapeType": "TestCase"
+        }
+      ]
+    }
+  ],
+  "elements": [
+    {
+      "key": "Package:BrakingSafety",
+      "modelType": "Package",
+      "name": "BrakingSafety"
+    },
+    {
+      "component": {
+        "indirectlyInstantiated": true
+      },
+      "key": "Package:BrakingSafety/Component:BrakingController",
+      "modelType": "Component",
+      "name": "BrakingController",
+      "parentKey": "Package:BrakingSafety"
+    },
+    {
+      "documentation": "Wheel slip ratio shall remain below 20 percent during full pedal actuation.",
+      "key": "Package:BrakingSafety/Requirement:ABS Wheel Lock Prevention[reqId=REQ-BRK-003]",
+      "modelType": "Requirement",
+      "name": "ABS Wheel Lock Prevention",
+      "parentKey": "Package:BrakingSafety",
+      "requirement": {
+        "kind": "Functional",
+        "requirementId": "REQ-BRK-003",
+        "risk": "Medium",
+        "source": "ChassisSpec-v2",
+        "text": "Wheel slip ratio shall remain below 20 percent during full pedal actuation.",
+        "verifyMethod": "Demonstration"
+      },
+      "stereotypes": [
+        "requirement"
+      ],
+      "taggedValues": [
+        {
+          "name": "ID",
+          "stereotype": "requirement",
+          "type": "string",
+          "value": "REQ-BRK-003"
+        },
+        {
+          "name": "kind",
+          "stereotype": "requirement",
+          "type": "unknown",
+          "value": "Functional"
+        },
+        {
+          "name": "risk",
+          "stereotype": "requirement",
+          "type": "unknown",
+          "value": "Medium"
+        },
+        {
+          "name": "source",
+          "stereotype": "requirement",
+          "type": "string",
+          "value": "ChassisSpec-v2"
+        },
+        {
+          "name": "verifyMethod",
+          "stereotype": "requirement",
+          "type": "unknown",
+          "value": "Demonstration"
+        }
+      ]
+    },
+    {
+      "documentation": "The braking subsystem shall decelerate the vehicle safely without loss of steering control.",
+      "key": "Package:BrakingSafety/Requirement:Emergency Braking Safety[reqId=REQ-BRK-001]",
+      "modelType": "Requirement",
+      "name": "Emergency Braking Safety",
+      "parentKey": "Package:BrakingSafety",
+      "requirement": {
+        "kind": "Safety",
+        "requirementId": "REQ-BRK-001",
+        "risk": "High",
+        "source": "ISO-26262-ASIL-D",
+        "text": "The braking subsystem shall decelerate the vehicle safely without loss of steering control.",
+        "verifyMethod": "Test"
+      },
+      "stereotypes": [
+        "requirement"
+      ],
+      "taggedValues": [
+        {
+          "name": "ID",
+          "stereotype": "requirement",
+          "type": "string",
+          "value": "REQ-BRK-001"
+        },
+        {
+          "name": "kind",
+          "stereotype": "requirement",
+          "type": "unknown",
+          "value": "Safety"
+        },
+        {
+          "name": "risk",
+          "stereotype": "requirement",
+          "type": "unknown",
+          "value": "High"
+        },
+        {
+          "name": "source",
+          "stereotype": "requirement",
+          "type": "string",
+          "value": "ISO-26262-ASIL-D"
+        },
+        {
+          "name": "verifyMethod",
+          "stereotype": "requirement",
+          "type": "unknown",
+          "value": "Test"
+        }
+      ]
+    },
+    {
+      "documentation": "Emergency braking from 100 km/h on dry asphalt shall complete within 36 meters.",
+      "key": "Package:BrakingSafety/Requirement:Stopping Distance Limit[reqId=REQ-BRK-002]",
+      "modelType": "Requirement",
+      "name": "Stopping Distance Limit",
+      "parentKey": "Package:BrakingSafety",
+      "requirement": {
+        "kind": "Performance",
+        "requirementId": "REQ-BRK-002",
+        "risk": "High",
+        "source": "VehicleSpec-v2",
+        "text": "Emergency braking from 100 km/h on dry asphalt shall complete within 36 meters.",
+        "verifyMethod": "Test"
+      },
+      "stereotypes": [
+        "requirement"
+      ],
+      "taggedValues": [
+        {
+          "name": "ID",
+          "stereotype": "requirement",
+          "type": "string",
+          "value": "REQ-BRK-002"
+        },
+        {
+          "name": "kind",
+          "stereotype": "requirement",
+          "type": "unknown",
+          "value": "Performance"
+        },
+        {
+          "name": "risk",
+          "stereotype": "requirement",
+          "type": "unknown",
+          "value": "High"
+        },
+        {
+          "name": "source",
+          "stereotype": "requirement",
+          "type": "string",
+          "value": "VehicleSpec-v2"
+        },
+        {
+          "name": "verifyMethod",
+          "stereotype": "requirement",
+          "type": "unknown",
+          "value": "Test"
+        }
+      ]
+    },
+    {
+      "key": "Package:BrakingSafety/TestCase:Verify Emergency Stopping Distance",
+      "modelType": "TestCase",
+      "name": "Verify Emergency Stopping Distance",
+      "parentKey": "Package:BrakingSafety",
+      "testCase": {
+        "steps": [
+          {
+            "expectedResults": "Telemetry confirms 100 km/h +/- 1 km/h.",
+            "name": "Accelerate to 100 km/h",
+            "procedure": "Stabilize vehicle speed at 100 km/h on dry test track."
+          },
+          {
+            "expectedResults": "Measured stopping distance \u003c= 36 meters with zero wheel lock.",
+            "name": "Apply full emergency brake",
+            "procedure": "Actuate brake pedal to 100 percent until full stop."
+          }
+        ]
+      }
+    }
+  ],
+  "metadata": {
+    "pluginVersion": "0.4.2",
+    "projectName": "sandbox",
+    "vpVersion": "18.1"
+  },
+  "relationships": [
+    {
+      "key": "RequirementDerive|Package:BrakingSafety/Requirement:Emergency Braking Safety[reqId=REQ-BRK-001]|Package:BrakingSafety/Requirement:ABS Wheel Lock Prevention[reqId=REQ-BRK-003]|||",
+      "modelType": "RequirementDerive",
+      "sourceKey": "Package:BrakingSafety/Requirement:Emergency Braking Safety[reqId=REQ-BRK-001]",
+      "targetKey": "Package:BrakingSafety/Requirement:ABS Wheel Lock Prevention[reqId=REQ-BRK-003]"
+    },
+    {
+      "key": "RequirementDerive|Package:BrakingSafety/Requirement:Emergency Braking Safety[reqId=REQ-BRK-001]|Package:BrakingSafety/Requirement:Stopping Distance Limit[reqId=REQ-BRK-002]|||",
+      "modelType": "RequirementDerive",
+      "sourceKey": "Package:BrakingSafety/Requirement:Emergency Braking Safety[reqId=REQ-BRK-001]",
+      "targetKey": "Package:BrakingSafety/Requirement:Stopping Distance Limit[reqId=REQ-BRK-002]"
+    },
+    {
+      "key": "Satisfy|Package:BrakingSafety/Component:BrakingController|Package:BrakingSafety/Requirement:ABS Wheel Lock Prevention[reqId=REQ-BRK-003]|||",
+      "modelType": "Satisfy",
+      "sourceKey": "Package:BrakingSafety/Component:BrakingController",
+      "targetKey": "Package:BrakingSafety/Requirement:ABS Wheel Lock Prevention[reqId=REQ-BRK-003]"
+    },
+    {
+      "key": "Transit|Package:BrakingSafety/Requirement:Emergency Braking Safety[reqId=REQ-BRK-001]|Package:BrakingSafety/Requirement:Stopping Distance Limit[reqId=REQ-BRK-002]|||",
+      "modelType": "Transit",
+      "sourceKey": "Package:BrakingSafety/Requirement:Emergency Braking Safety[reqId=REQ-BRK-001]",
+      "targetKey": "Package:BrakingSafety/Requirement:Stopping Distance Limit[reqId=REQ-BRK-002]"
+    },
+    {
+      "key": "Verify|Package:BrakingSafety/TestCase:Verify Emergency Stopping Distance|Package:BrakingSafety/Requirement:Stopping Distance Limit[reqId=REQ-BRK-002]|||",
+      "modelType": "Verify",
+      "sourceKey": "Package:BrakingSafety/TestCase:Verify Emergency Stopping Distance",
+      "targetKey": "Package:BrakingSafety/Requirement:Stopping Distance Limit[reqId=REQ-BRK-002]"
+    }
+  ],
+  "schemaVersion": 1,
+  "scope": {
+    "kind": "diagram",
+    "rootDiagramKey": "RequirementDiagram:Golden SysML — Braking Safety Requirements"
+  }
+}

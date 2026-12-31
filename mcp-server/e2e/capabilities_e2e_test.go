@@ -94,6 +94,9 @@ func TestRuntimeCapabilitiesAndDoctorE2E(t *testing.T) {
 	}
 	// Verify raw /health JSON explicitly reports "sandbox": false on sample.vpp.
 	if testEnv.mode == "headless" && strings.EqualFold(health.ProjectFileName, "sample.vpp") {
+		if health.Sandbox {
+			t.Fatalf("expected vpclient HealthStatus.Sandbox=false on sample.vpp, got true")
+		}
 		rawResp, err := http.Get(testEnv.baseURL + "/health")
 		if err != nil {
 			t.Fatalf("raw GET /health failed: %v", err)
