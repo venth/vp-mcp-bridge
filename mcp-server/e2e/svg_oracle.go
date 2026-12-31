@@ -483,7 +483,7 @@ func CheckSVGInvariants(svgMarkup string, opts SVGOracleOptions) ([]SVGViolation
 			}
 			allowed := false
 			for _, exp := range expectedEllipsisLabels {
-				if trimmed == exp || strings.Contains(trimmed, exp) {
+				if strings.HasSuffix(trimmed, exp) {
 					allowed = true
 					break
 				}

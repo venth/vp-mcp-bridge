@@ -1822,6 +1822,74 @@ class DiagramLinterTest {
           .extracting(v -> v.getDiagramElementId().orElse(""))
           .containsExactlyInAnyOrder("r-leaf-untraced", "r-incomplete");
     }
+
+    @Test
+    void req002TreatsRequirementDeriveTargetAsNonLeafAndContainmentSourceAsNonLeaf() {
+      DiagramGraph diagram =
+          new DiagramGraph(
+              "d-req-derive",
+              "Derived Requirements",
+              "RequirementDiagram",
+              "",
+              List.of(
+                  reqNode(
+                      "r-source",
+                      "mr-source",
+                      "Braking Safety",
+                      "",
+                      new RequirementNodeSummaryDto(
+                          null, "REQ-100", "Vehicle must stop safely", null, null, null)),
+                  reqNode(
+                      "r-derived-traced",
+                      "mr-derived-traced",
+                      "Stopping Distance",
+                      "",
+                      new RequirementNodeSummaryDto(
+                          null, "REQ-101", "Stop within 36m", null, null, null)),
+                  reqNode(
+                      "r-derived-untraced",
+                      "mr-derived-untraced",
+                      "ABS Slip Ratio",
+                      "",
+                      new RequirementNodeSummaryDto(
+                          null, "REQ-102", "Slip ratio below 20 percent", null, null, null)),
+                  reqNode(
+                      "r-container",
+                      "mr-container",
+                      "Safety Package Req",
+                      "",
+                      new RequirementNodeSummaryDto(
+                          null, "REQ-200", "Container requirement", null, null, null)),
+                  reqNode(
+                      "r-contained-untraced",
+                      "mr-contained-untraced",
+                      "Contained Leaf Req",
+                      "",
+                      new RequirementNodeSummaryDto(
+                          null, "REQ-201", "Contained leaf requirement", null, null, null)),
+                  node("tc-1", "mtc-1", "VerifyStopping", "TestCase", "")),
+              List.of(
+                  // SysML 1.6 RequirementDerive / DeriveReqt direction: derived -> source
+                  edge(
+                      "e-der-1", "mder-1", "", "RequirementDerive", "r-derived-traced", "r-source"),
+                  edge("e-der-2", "mder-2", "", "DeriveReqt", "r-derived-untraced", "r-source"),
+                  // Containment direction: container/parent -> contained child
+                  edge(
+                      "e-cnt-1",
+                      "mcnt-1",
+                      "",
+                      "Containment",
+                      "r-container",
+                      "r-contained-untraced"),
+                  edge("e-ver-1", "mver-1", "", "Verify", "tc-1", "r-derived-traced")));
+
+      DiagramValidationResultDto res = DiagramLinter.validate(diagram);
+      assertAllViolationsHaveGuidance(res);
+      assertThat(res.getViolations())
+          .filteredOn(v -> "UML-REQ-002".equals(v.getRuleId()))
+          .extracting(v -> v.getDiagramElementId().orElse(""))
+          .containsExactlyInAnyOrder("r-derived-untraced", "r-contained-untraced");
+    }
   }
 
   @Nested

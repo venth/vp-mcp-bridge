@@ -72,7 +72,7 @@ func assertAllThreeOracles(
 		Graph:          graph,
 	})
 
-	// Oracle 3: Deterministic diagram linter (0 errors, 0 warnings).
+	// Oracle 3: Deterministic diagram linter (0 errors, 0 warnings, 0 infos).
 	valRaw := callLiveToolText(t, ctx, session, "vp_validate_diagram", map[string]any{
 		"diagram_id": diagramID,
 	})
@@ -80,10 +80,10 @@ func assertAllThreeOracles(
 	if err := json.Unmarshal([]byte(valRaw), &valRes); err != nil {
 		t.Fatalf("unmarshal vp_validate_diagram(%s): %v", diagramID, err)
 	}
-	if valRes.Summary.ErrorCount != 0 || valRes.Summary.WarningCount != 0 {
+	if valRes.Summary.ErrorCount != 0 || valRes.Summary.WarningCount != 0 || valRes.Summary.InfoCount != 0 || len(valRes.Violations) != 0 {
 		t.Fatalf(
-			"expected 0 errors and 0 warnings from vp_validate_diagram(%s), got errors=%d warnings=%d violations=%+v",
-			diagramID, valRes.Summary.ErrorCount, valRes.Summary.WarningCount, valRes.Violations,
+			"expected 0 errors, 0 warnings, and 0 infos from vp_validate_diagram(%s), got errors=%d warnings=%d infos=%d violations=%+v",
+			diagramID, valRes.Summary.ErrorCount, valRes.Summary.WarningCount, valRes.Summary.InfoCount, valRes.Violations,
 		)
 	}
 	return svgMarkup, graph
@@ -95,7 +95,7 @@ func assertAllThreeOracles(
 // both diagrams against all three oracles:
 //   - strict ModeGolden semantic snapshot match,
 //   - pure-Go SVG geometric invariants, and
-//   - vp_validate_diagram (0 errors, 0 warnings).
+//   - vp_validate_diagram (0 errors, 0 warnings, 0 infos).
 func TestGoldenUML25OrderProcessingLive(t *testing.T) {
 	session, client, health, closeSession := connectLiveMCPSession(t)
 	t.Cleanup(closeSession)

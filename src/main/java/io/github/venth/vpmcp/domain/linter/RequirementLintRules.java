@@ -121,16 +121,20 @@ final class RequirementLintRules {
         }
 
         for (EdgeDto edge : ctx.edges()) {
-          // VP 18.1 RequirementDerive verified direction: from = base/parent Requirement, to =
-          // derived Requirement
-          if (DiagramLintContext.hasType(edge, "RequirementDerive", "DeriveReqt", "Containment")) {
+          boolean isDerive = DiagramLintContext.hasType(edge, "RequirementDerive", "DeriveReqt");
+          boolean isContainment = DiagramLintContext.hasType(edge, "Containment");
+          if (isDerive || isContainment) {
             Optional<NodeDto> src = ctx.findNodeById(edge.getSourceId());
             Optional<NodeDto> tgt = ctx.findNodeById(edge.getTargetId());
             if (src.isPresent()
                 && tgt.isPresent()
                 && isRequirement(src.get())
                 && isRequirement(tgt.get())) {
-              nonLeafRequirementShapeIds.add(src.get().getId());
+              // SysML 1.6 RequirementDerive / DeriveReqt: from = derived Requirement, to =
+              // source/base Requirement (target is non-leaf).
+              // Containment: from = container/parent Requirement, to = nested child Requirement
+              // (source is non-leaf).
+              nonLeafRequirementShapeIds.add(isDerive ? tgt.get().getId() : src.get().getId());
             }
           }
         }

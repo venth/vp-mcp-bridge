@@ -622,6 +622,21 @@ func TestSVGOracle_DetectsEllipsisTruncation(t *testing.T) {
 		}
 	})
 
+	t.Run("expected ellipsis prefix does not mask trailing truncation", func(t *testing.T) {
+		svg := `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
+			<rect x="20" y="20" width="260" height="80"/>
+			<text x="30" y="50">Loading... retry attempt trun...</text>
+		</svg>`
+
+		violations, err := e2e.CheckSVGInvariants(svg, e2e.SVGOracleOptions{
+			ExpectedLabels: []string{"Loading..."},
+		})
+		if err != nil {
+			t.Fatalf("CheckSVGInvariants error: %v", err)
+		}
+		assertHasViolationRule(t, violations, "TEXT_TRUNCATED")
+	})
+
 	t.Run("full non-truncated operation signature passes cleanly", func(t *testing.T) {
 		svg := `<svg xmlns="http://www.w3.org/2000/svg" width="420" height="200">
 			<g transform="translate(20, 20)">
