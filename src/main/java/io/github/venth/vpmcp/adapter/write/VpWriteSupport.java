@@ -3,7 +3,10 @@ package io.github.venth.vpmcp.adapter.write;
 import com.vp.plugin.diagram.IDiagramElement;
 import com.vp.plugin.diagram.IDiagramUIModel;
 import com.vp.plugin.diagram.IShapeUIModel;
+import com.vp.plugin.model.IBPMessage;
+import com.vp.plugin.model.IBPMessageFlow;
 import com.vp.plugin.model.IEndRelationship;
+import com.vp.plugin.model.IMessage;
 import com.vp.plugin.model.IModelElement;
 import com.vp.plugin.model.IProject;
 import com.vp.plugin.model.IProjectTransaction;
@@ -115,11 +118,33 @@ public final class VpWriteSupport {
     }
   }
 
-  public static void deleteOrphanRelationship(IRelationship rel, VpConflictException conflict) {
+  public static void deleteOrphanRelationship(IRelationship rel, RuntimeException primary) {
+    if (rel == null) {
+      return;
+    }
     try {
+      if (rel instanceof IBPMessageFlow) {
+        IBPMessageFlow flow = (IBPMessageFlow) rel;
+        IBPMessage msg = flow.getMessage();
+        if (msg != null) {
+          flow.setMessage(null);
+          msg.delete();
+        }
+      }
+      if (rel instanceof IMessage) {
+        IMessage message = (IMessage) rel;
+        IModelElement actionType = message.getActionType();
+        if (actionType != null) {
+          message.setActionType(null);
+          actionType.delete();
+        }
+      }
+      ActivityStateWriteDelegate.deleteBehavioralSubElements(rel);
       rel.delete();
     } catch (RuntimeException suppressed) {
-      conflict.addSuppressed(suppressed);
+      if (primary != null) {
+        primary.addSuppressed(suppressed);
+      }
     }
   }
 

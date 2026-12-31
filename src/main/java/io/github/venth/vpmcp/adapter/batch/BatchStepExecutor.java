@@ -37,6 +37,7 @@ import io.github.venth.vpmcp.adapter.batch.BatchSnapshots.ElementSnapshot;
 import io.github.venth.vpmcp.adapter.batch.BatchSnapshots.ShapeSnapshot;
 import io.github.venth.vpmcp.adapter.write.ActivityStateWriteDelegate;
 import io.github.venth.vpmcp.adapter.write.DiagramWriteDelegate;
+import io.github.venth.vpmcp.adapter.write.SequenceGeometrySupport;
 import io.github.venth.vpmcp.adapter.write.TraceabilityWriteDelegate;
 import io.github.venth.vpmcp.adapter.write.VpWriteSupport;
 import io.github.venth.vpmcp.domain.ActivityElementSpec;
@@ -336,15 +337,12 @@ public final class BatchStepExecutor {
     if (!DiagramWriteDelegate.isInteractionDiagram(diagram)) {
       return Map.of();
     }
-    IShapeUIModel[] shapes = diagram.toShapeUIModelArray();
-    if (shapes == null || shapes.length == 0) {
+    List<IShapeUIModel> participants = SequenceGeometrySupport.collectParticipantShapes(diagram);
+    if (participants.isEmpty()) {
       return Map.of();
     }
     Map<String, ShapeSnapshot> snapshots = new LinkedHashMap<>();
-    for (IShapeUIModel shape : shapes) {
-      if (!DiagramWriteDelegate.isInteractionParticipantShape(shape)) {
-        continue;
-      }
+    for (IShapeUIModel shape : participants) {
       String shapeId = support.sanitizePlain(shape.getId());
       if (shapeId.isEmpty() || snapshots.containsKey(shapeId)) {
         continue;

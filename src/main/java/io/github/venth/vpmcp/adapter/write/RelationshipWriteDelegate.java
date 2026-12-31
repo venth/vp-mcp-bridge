@@ -329,12 +329,16 @@ public final class RelationshipWriteDelegate {
                             routingPlan != null ? routingPlan.points : null);
                   } catch (RuntimeException ex) {
                     SequenceGeometrySupport.restoreShapeBounds(extendedLifelines);
+                    VpWriteSupport.deleteOrphanRelationship(rel, ex);
                     throw ex;
                   }
                   if (connector == null) {
                     SequenceGeometrySupport.restoreShapeBounds(extendedLifelines);
-                    throw new VpConflictException(
-                        "Unable to create connector on diagram " + diagramId);
+                    VpConflictException conflict =
+                        new VpConflictException(
+                            "Unable to create connector on diagram " + diagramId);
+                    VpWriteSupport.deleteOrphanRelationship(rel, conflict);
+                    throw conflict;
                   }
                   if (routingPlan != null) {
                     SequenceGeometrySupport.extendLifelinesAfterConnectorIfNeeded(

@@ -16,9 +16,7 @@ import com.vp.plugin.model.IModelElement;
 import io.github.venth.vpmcp.domain.VpUnsupportedFeatureException;
 import java.awt.Point;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashSet;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
 
@@ -26,7 +24,9 @@ import java.util.Set;
  * Deterministic geometry helpers for UML {@code InteractionDiagram} (Sequence Diagram) lifelines,
  * messages, self-message loops, height auto-extension, and layout-rejection messaging.
  */
-final class SequenceGeometrySupport {
+public final class SequenceGeometrySupport {
+
+  private static final int MAX_SHAPE_TREE_DEPTH = 64;
 
   static final int DEFAULT_LIFELINE_HEIGHT = 300;
   static final int LIFELINE_AUTO_PLACE_GAP = 100;
@@ -242,40 +242,78 @@ final class SequenceGeometrySupport {
     return shape.getX() + Math.max(shape.getWidth(), 0) / 2;
   }
 
-  private static List<IShapeUIModel> collectParticipantShapes(
+  public static List<IShapeUIModel> collectParticipantShapes(IDiagramUIModel diagram) {
+    return collectParticipantShapes(diagram, null, null);
+  }
+
+  static List<IShapeUIModel> collectParticipantShapes(
       IDiagramUIModel diagram, IDiagramElement fromShape, IDiagramElement toShape) {
     List<IShapeUIModel> participants = new ArrayList<>();
-    Set<IDiagramElement> seenInstances = Collections.newSetFromMap(new IdentityHashMap<>());
     Set<String> seenIds = new HashSet<>();
+    List<IShapeUIModel> seenAnonymous = new ArrayList<>();
 
     IShapeUIModel[] diagramShapes = diagram != null ? diagram.toShapeUIModelArray() : null;
     if (diagramShapes != null) {
       for (IShapeUIModel shape : diagramShapes) {
-        addParticipantIfEligible(shape, participants, seenInstances, seenIds);
+        collectParticipantShapesRecursive(shape, 0, participants, seenIds, seenAnonymous);
       }
     }
-    addParticipantIfEligible(fromShape, participants, seenInstances, seenIds);
-    addParticipantIfEligible(toShape, participants, seenInstances, seenIds);
+    addParticipantIfEligible(fromShape, participants, seenIds, seenAnonymous);
+    addParticipantIfEligible(toShape, participants, seenIds, seenAnonymous);
     return participants;
+  }
+
+  private static void collectParticipantShapesRecursive(
+      IShapeUIModel shape,
+      int depth,
+      List<IShapeUIModel> out,
+      Set<String> seenIds,
+      List<IShapeUIModel> seenAnonymous) {
+    if (shape == null || depth > MAX_SHAPE_TREE_DEPTH) {
+      return;
+    }
+    if (!markShapeVisited(shape, seenIds, seenAnonymous)) {
+      return;
+    }
+    if (isInteractionParticipantShape(shape)) {
+      out.add(shape);
+    }
+    IShapeUIModel[] children = shape.toChildArray();
+    if (children != null) {
+      for (IShapeUIModel child : children) {
+        collectParticipantShapesRecursive(child, depth + 1, out, seenIds, seenAnonymous);
+      }
+    }
   }
 
   private static void addParticipantIfEligible(
       IDiagramElement candidate,
       List<IShapeUIModel> out,
-      Set<IDiagramElement> seenInstances,
-      Set<String> seenIds) {
+      Set<String> seenIds,
+      List<IShapeUIModel> seenAnonymous) {
     if (!isInteractionParticipantShape(candidate)) {
       return;
     }
     IShapeUIModel shape = (IShapeUIModel) candidate;
-    if (!seenInstances.add(shape)) {
-      return;
-    }
-    String id = shape.getId();
-    if (id != null && !id.isBlank() && !seenIds.add(id)) {
+    if (!markShapeVisited(shape, seenIds, seenAnonymous)) {
       return;
     }
     out.add(shape);
+  }
+
+  private static boolean markShapeVisited(
+      IShapeUIModel shape, Set<String> seenIds, List<IShapeUIModel> seenAnonymous) {
+    String id = shape.getId();
+    if (id != null && !id.isBlank()) {
+      return seenIds.add(id);
+    }
+    for (IShapeUIModel seen : seenAnonymous) {
+      if (seen == shape) {
+        return false;
+      }
+    }
+    seenAnonymous.add(shape);
+    return true;
   }
 
   static final class MessageRoutingPlan {

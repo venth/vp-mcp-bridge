@@ -92,6 +92,34 @@ class VpWriteSequenceGeometryTest {
   }
 
   @Test
+  void addDiagramNodeOnInteractionDiagramPreservesPartialExplicitBoundsSubsets() {
+    FakeEnv env = new FakeEnv();
+    FakeDiagram seq = env.addInteractionDiagram("diag_seq", "PartialBounds");
+    FakeElement ll1 = env.addElement("ll_1", "OnlyX", "InteractionLifeLine");
+    FakeElement ll2 = env.addElement("ll_2", "OnlyHeight", "InteractionLifeLine");
+
+    // Only x specified -> y defaults to 40, height still defaults to 300.
+    NodeDto onlyX =
+        env.gateway.addDiagramNode(
+            "diag_seq", new AddDiagramNodeRequest(ll1.id, 180, null, null, null));
+    assertThat(onlyX.getBounds()).isPresent();
+    assertThat(onlyX.getBounds().get().getX()).isEqualTo(180);
+    assertThat(onlyX.getBounds().get().getY()).isEqualTo(40);
+    assertThat(onlyX.getBounds().get().getWidth()).isEqualTo(100);
+    assertThat(onlyX.getBounds().get().getHeight()).isEqualTo(300);
+
+    // Only height specified -> x still uses 100 px spacing (180 + 100 + 100 = 380).
+    NodeDto onlyHeight =
+        env.gateway.addDiagramNode(
+            "diag_seq", new AddDiagramNodeRequest(ll2.id, null, null, null, 180));
+    assertThat(onlyHeight.getBounds()).isPresent();
+    assertThat(onlyHeight.getBounds().get().getX()).isEqualTo(380);
+    assertThat(onlyHeight.getBounds().get().getY()).isEqualTo(40);
+    assertThat(onlyHeight.getBounds().get().getWidth()).isEqualTo(100);
+    assertThat(onlyHeight.getBounds().get().getHeight()).isEqualTo(180);
+  }
+
+  @Test
   void autoStacksRegularAndSelfMessagesWithFourPointLoopAndExtendsAllLifelines() {
     FakeEnv env = new FakeEnv();
     FakeDiagram seq = env.addInteractionDiagram("diag_seq", "Flow");
@@ -185,17 +213,36 @@ class VpWriteSequenceGeometryTest {
     FakeShape shapeA = seq.addShape("sh_a", a, 40, 40, 100, 200);
     FakeShape shapeB = seq.addShape("sh_b", b, 240, 40, 100, 200);
 
+    // 1. createConnector returns null -> restores bounds and deletes orphaned Message + actionType.
     env.failNextConnector = true;
     assertThatThrownBy(
             () ->
                 env.gateway.createRelationship(
                     new CreateRelationshipRequest(
-                        "Message", a.id, b.id, "boom", null, List.of(), seq.id, null, null, null,
-                        null, null, null, null, null, 500)))
+                        "Message", a.id, b.id, "boom", null, List.of(), seq.id, null, null, "synch",
+                        null, "[ok]", null, null, null, 500)))
         .isInstanceOf(VpConflictException.class);
 
     assertThat(shapeA.height).isEqualTo(200);
     assertThat(shapeB.height).isEqualTo(200);
+    assertThat(env.countElementsOfType("Message")).isZero();
+    assertThat(env.deletedActionTypes).isEqualTo(1);
+
+    // 2. createConnector throws RuntimeException -> restores bounds and deletes orphaned Message.
+    env.throwOnNextConnector = new IllegalStateException("VP connector failure");
+    assertThatThrownBy(
+            () ->
+                env.gateway.createRelationship(
+                    new CreateRelationshipRequest(
+                        "Message", a.id, b.id, "boomEx", null, List.of(), seq.id, null, null,
+                        "asynch", null, null, null, null, null, 520)))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("VP connector failure");
+
+    assertThat(shapeA.height).isEqualTo(200);
+    assertThat(shapeB.height).isEqualTo(200);
+    assertThat(env.countElementsOfType("Message")).isZero();
+    assertThat(env.deletedActionTypes).isEqualTo(2);
   }
 
   @Test
@@ -409,9 +456,11 @@ class VpWriteSequenceGeometryTest {
     assertThat(shapeB.height).isEqualTo(320);
 
     // 2. Second batch extends lifelines further (message_y=600 -> height=620), then fails on step
-    // 2.
-    // Rollback must remove the new message and restore both lifelines back to height=320.
-    env.failOnNthConnectorCall = 2; // fail the 2nd connector created in this batch
+    // 1.
+    // Rollback must remove the new message, leave zero orphaned Message elements, and restore both
+    // lifelines back to height=320.
+    env.connectorCallsSinceReset = 0;
+    env.failOnNthConnectorCall = 2; // fail the 2nd connector created in this batch (step 1)
     assertThatThrownBy(
             () ->
                 env.gateway.batchMutate(
@@ -455,13 +504,157 @@ class VpWriteSequenceGeometryTest {
             ex -> {
               VpBatchExecutionException bex = (VpBatchExecutionException) ex;
               assertThat(bex.getHttpStatus()).isEqualTo(409);
+              assertThat(bex.getErrorResponse().getFailedStepIndex()).isEqualTo(1);
               assertThat(bex.getErrorResponse().isRolledBack()).isTrue();
             });
 
+    // Step 0 (m2) actually ran and captured its connector points before step 1 failed.
+    assertThat(env.capturedConnectorPoints).hasSize(2);
+    assertThat(env.capturedConnectorPoints.get(1))
+        .containsExactly(new Point(90, 600), new Point(290, 600));
     assertThat(shapeA.height).isEqualTo(320);
     assertThat(shapeB.height).isEqualTo(320);
-    // Only the first committed message connector remains on the diagram.
+    // Only the first committed message connector and model element remain.
     assertThat(seq.connectors).hasSize(1);
+    assertThat(env.countElementsOfType("Message")).isEqualTo(1);
+  }
+
+  @Test
+  void batchRollbackRestoresNestedLifelinesInsideContainerShape() {
+    FakeEnv env = new FakeEnv();
+    FakeDiagram seq = env.addInteractionDiagram("diag_seq", "NestedSeq");
+    FakeElement frameEl = env.addElement("frame_box", "MainFrame", "Frame");
+    FakeElement a = env.addElement("ll_a", "A", "InteractionLifeLine");
+    FakeElement b = env.addElement("ll_b", "B", "InteractionLifeLine");
+    FakeShape container = seq.addShape("sh_frame", frameEl, 10, 10, 600, 500);
+    FakeShape shapeA = container.addChildShape("sh_a", a, 40, 40, 100, 220);
+    FakeShape shapeB = container.addChildShape("sh_b", b, 240, 40, 100, 220);
+
+    env.connectorCallsSinceReset = 0;
+    env.failOnNthConnectorCall = 2;
+    assertThatThrownBy(
+            () ->
+                env.gateway.batchMutate(
+                    new BatchMutateRequest(
+                        false,
+                        List.of(
+                            new BatchOperationRequest(
+                                "create_relationship",
+                                "m1",
+                                Map.of(
+                                    "relationship_type",
+                                    "Message",
+                                    "from_id",
+                                    a.id,
+                                    "to_id",
+                                    b.id,
+                                    "name",
+                                    "nestedStep",
+                                    "diagram_id",
+                                    seq.id,
+                                    "message_y",
+                                    480)),
+                            new BatchOperationRequest(
+                                "create_relationship",
+                                "m2",
+                                Map.of(
+                                    "relationship_type",
+                                    "Message",
+                                    "from_id",
+                                    b.id,
+                                    "to_id",
+                                    a.id,
+                                    "name",
+                                    "failStep",
+                                    "diagram_id",
+                                    seq.id,
+                                    "message_y",
+                                    540))))))
+        .isInstanceOf(VpBatchExecutionException.class)
+        .satisfies(
+            ex -> {
+              VpBatchExecutionException bex = (VpBatchExecutionException) ex;
+              assertThat(bex.getHttpStatus()).isEqualTo(409);
+              assertThat(bex.getErrorResponse().getFailedStepIndex()).isEqualTo(1);
+              assertThat(bex.getErrorResponse().isRolledBack()).isTrue();
+            });
+
+    assertThat(env.capturedConnectorPoints).hasSize(1);
+    assertThat(shapeA.height).isEqualTo(220);
+    assertThat(shapeB.height).isEqualTo(220);
+    assertThat(seq.connectors).isEmpty();
+    assertThat(env.countElementsOfType("Message")).isZero();
+  }
+
+  @Test
+  void batchRollbackOfRefLifelineCreatedAndExtendedInSameBatchSucceedsWithoutNpe() {
+    FakeEnv env = new FakeEnv();
+    FakeDiagram seq = env.addInteractionDiagram("diag_seq", "RefLifelineSeq");
+    FakeElement a = env.addElement("ll_a", "A", "InteractionLifeLine");
+    FakeShape shapeA = seq.addShape("sh_a", a, 40, 40, 100, 220);
+
+    env.connectorCallsSinceReset = 0;
+    env.failOnNthConnectorCall = 2;
+    assertThatThrownBy(
+            () ->
+                env.gateway.batchMutate(
+                    new BatchMutateRequest(
+                        false,
+                        List.of(
+                            new BatchOperationRequest(
+                                "create_element",
+                                "ll_new",
+                                Map.of("model_type", "InteractionLifeLine", "name", "NewService")),
+                            new BatchOperationRequest(
+                                "add_node_to_diagram",
+                                "sh_new",
+                                Map.of("diagram_id", seq.id, "model_element_id", "$ref:ll_new")),
+                            new BatchOperationRequest(
+                                "create_relationship",
+                                "m_ok",
+                                Map.of(
+                                    "relationship_type",
+                                    "Message",
+                                    "from_id",
+                                    a.id,
+                                    "to_id",
+                                    "$ref:ll_new",
+                                    "name",
+                                    "callNew",
+                                    "diagram_id",
+                                    seq.id,
+                                    "message_y",
+                                    500)),
+                            new BatchOperationRequest(
+                                "create_relationship",
+                                "m_fail",
+                                Map.of(
+                                    "relationship_type",
+                                    "Message",
+                                    "from_id",
+                                    "$ref:ll_new",
+                                    "to_id",
+                                    a.id,
+                                    "name",
+                                    "failReply",
+                                    "diagram_id",
+                                    seq.id,
+                                    "message_y",
+                                    560))))))
+        .isInstanceOf(VpBatchExecutionException.class)
+        .satisfies(
+            ex -> {
+              VpBatchExecutionException bex = (VpBatchExecutionException) ex;
+              assertThat(bex.getHttpStatus()).isEqualTo(409);
+              assertThat(bex.getErrorResponse().getFailedStepIndex()).isEqualTo(3);
+              assertThat(bex.getErrorResponse().isRolledBack()).isTrue();
+            });
+
+    assertThat(shapeA.height).isEqualTo(220);
+    assertThat(seq.shapes).hasSize(1);
+    assertThat(seq.connectors).isEmpty();
+    assertThat(env.countElementsOfType("InteractionLifeLine")).isEqualTo(1);
+    assertThat(env.countElementsOfType("Message")).isZero();
   }
 
   @Test
@@ -517,8 +710,10 @@ class VpWriteSequenceGeometryTest {
     final AtomicInteger idSeq = new AtomicInteger(1);
     int layoutCalls;
     boolean failNextConnector;
+    RuntimeException throwOnNextConnector;
     int failOnNthConnectorCall;
     int connectorCallsSinceReset;
+    int deletedActionTypes;
     final VpWriteApiGateway gateway;
 
     FakeEnv() {
@@ -568,6 +763,11 @@ class VpWriteSequenceGeometryTest {
                   case "createConnector":
                     {
                       connectorCallsSinceReset++;
+                      if (throwOnNextConnector != null) {
+                        RuntimeException ex = throwOnNextConnector;
+                        throwOnNextConnector = null;
+                        throw ex;
+                      }
                       if (failNextConnector) {
                         failNextConnector = false;
                         return null;
@@ -604,17 +804,36 @@ class VpWriteSequenceGeometryTest {
           proxy(
               VpWriteApiGateway.ModelElementFactory.class,
               (m, args) -> {
+                if ("createInteractionLifeLine".equals(m)) {
+                  FakeElement ll =
+                      addElement("ll_" + idSeq.getAndIncrement(), "", "InteractionLifeLine");
+                  return ll.proxy;
+                }
                 if ("createMessage".equals(m)) {
                   FakeElement msg = addElement("msg_" + idSeq.getAndIncrement(), "", "Message");
                   return msg.proxy;
                 }
                 if ("createActionTypeCall".equals(m)) {
                   return proxy(
-                      com.vp.plugin.model.IActionTypeCall.class, (n, a) -> defaultReturn(n));
+                      com.vp.plugin.model.IActionTypeCall.class,
+                      (n, a) -> {
+                        if ("delete".equals(n)) {
+                          deletedActionTypes++;
+                          return null;
+                        }
+                        return defaultReturn(n);
+                      });
                 }
                 if ("createActionTypeSend".equals(m)) {
                   return proxy(
-                      com.vp.plugin.model.IActionTypeSend.class, (n, a) -> defaultReturn(n));
+                      com.vp.plugin.model.IActionTypeSend.class,
+                      (n, a) -> {
+                        if ("delete".equals(n)) {
+                          deletedActionTypes++;
+                          return null;
+                        }
+                        return defaultReturn(n);
+                      });
                 }
                 throw new UnsupportedOperationException("Unexpected factory call: " + m);
               });
@@ -642,6 +861,10 @@ class VpWriteSequenceGeometryTest {
       FakeElement e = new FakeElement(id, name, modelType, this);
       elements.put(id, e);
       return e;
+    }
+
+    long countElementsOfType(String modelType) {
+      return elements.values().stream().filter(e -> modelType.equals(e.modelType)).count();
     }
 
     private FakeDiagram findDiagram(IDiagramUIModel p) {
@@ -813,6 +1036,8 @@ class VpWriteSequenceGeometryTest {
   private static final class FakeShape {
     final String id;
     final FakeElement element;
+    final FakeDiagram diagram;
+    final List<FakeShape> children = new ArrayList<>();
     int x;
     int y;
     int width;
@@ -822,6 +1047,7 @@ class VpWriteSequenceGeometryTest {
     FakeShape(String id, FakeElement element, int x, int y, int w, int h, FakeDiagram diagram) {
       this.id = id;
       this.element = element;
+      this.diagram = diagram;
       this.x = x;
       this.y = y;
       this.width = w;
@@ -860,7 +1086,7 @@ class VpWriteSequenceGeometryTest {
                     this.height = (Integer) args[3];
                     return null;
                   case "toChildArray":
-                    return new IShapeUIModel[0];
+                    return children.stream().map(c -> c.proxy).toArray(IShapeUIModel[]::new);
                   case "toFromConnectorArray":
                   case "toToConnectorArray":
                     return new IConnectorUIModel[0];
@@ -871,6 +1097,12 @@ class VpWriteSequenceGeometryTest {
                     return defaultReturn(m);
                 }
               });
+    }
+
+    FakeShape addChildShape(String childId, FakeElement el, int x, int y, int w, int h) {
+      FakeShape child = new FakeShape(childId, el, x, y, w, h, diagram);
+      children.add(child);
+      return child;
     }
   }
 
