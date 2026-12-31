@@ -802,6 +802,25 @@ class VpWriteApiGatewayTest {
     assertThatThrownBy(
             () -> gateway.createDiagram(new CreateDiagramRequest("ClassDiagram", "Fails", null)))
         .isInstanceOf(VpConflictException.class);
+    dm.returnNullOnCreateDiagram = false;
+
+    dm.unsupportedMessageOnCreateDiagram = "BusinessProcessDiagram is not supported.";
+    assertThatThrownBy(
+            () ->
+                gateway.createDiagram(
+                    new CreateDiagramRequest("BusinessProcessDiagram", "Gated", null)))
+        .isInstanceOf(io.github.venth.vpmcp.domain.VpUnsupportedFeatureException.class)
+        .hasMessage("BusinessProcessDiagram is not supported.");
+
+    dm.unsupportedMessageOnCreateDiagram = "";
+    assertThatThrownBy(
+            () ->
+                gateway.createDiagram(
+                    new CreateDiagramRequest("RequirementDiagram", "GatedBlank", null)))
+        .isInstanceOf(io.github.venth.vpmcp.domain.VpUnsupportedFeatureException.class)
+        .hasMessageContaining("RequirementDiagram")
+        .hasMessageContaining("is not supported");
+    dm.unsupportedMessageOnCreateDiagram = null;
   }
 
   @Test
@@ -1374,6 +1393,7 @@ class VpWriteApiGatewayTest {
     final AtomicInteger seq = new AtomicInteger(1);
     FakeDiagram lastCreatedDiagram;
     boolean returnNullOnCreateDiagram;
+    String unsupportedMessageOnCreateDiagram;
     int autoLayoutCalls;
     int lastLayoutConstant = -1;
     LayoutOption lastLayoutOption;
@@ -1387,6 +1407,9 @@ class VpWriteApiGatewayTest {
                   new Class<?>[] {DiagramManager.class},
                   (p, m, args) -> {
                     if ("createDiagram".equals(m.getName()) && args.length == 1) {
+                      if (unsupportedMessageOnCreateDiagram != null) {
+                        throw new UnsupportedOperationException(unsupportedMessageOnCreateDiagram);
+                      }
                       if (returnNullOnCreateDiagram) {
                         return null;
                       }

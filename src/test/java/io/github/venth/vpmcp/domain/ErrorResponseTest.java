@@ -43,4 +43,17 @@ class ErrorResponseTest {
     assertThat(first).isNotEqualTo(other);
     assertThat(first.toString()).contains("403", "Forbidden");
   }
+
+  @Test
+  void shouldIncludeUnprocessableEntityCodeForStatus422Only() {
+    ErrorResponse err422 =
+        ErrorResponse.forStatus(
+            422, "Unprocessable Entity", "BusinessProcessDiagram is not supported.");
+    assertThat(err422.getStatus()).isEqualTo(422);
+    assertThat(err422.getCode()).isEqualTo("unprocessable_entity");
+    assertThat(err422.getMessage()).isEqualTo("BusinessProcessDiagram is not supported.");
+
+    ErrorResponse err500 = ErrorResponse.forStatus(500, "Internal Server Error", "Unexpected");
+    assertThat(err500.getCode()).isNull();
+  }
 }

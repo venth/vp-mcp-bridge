@@ -58,7 +58,6 @@ import io.github.venth.vpmcp.domain.NodeDto;
 import io.github.venth.vpmcp.domain.OperationDetailsDto;
 import io.github.venth.vpmcp.domain.OrphanAuditResultDto;
 import io.github.venth.vpmcp.domain.PackageListDto;
-import io.github.venth.vpmcp.domain.PluginMetadata;
 import io.github.venth.vpmcp.domain.ProjectInfoDto;
 import io.github.venth.vpmcp.domain.RequirementDetailsDto;
 import io.github.venth.vpmcp.domain.RequirementNodeSummaryDto;
@@ -108,7 +107,7 @@ public final class VpApiGateway implements VpGateway {
   private final Supplier<ProjectManager> projectManagerSupplier;
   private final Supplier<DiagramManager> diagramManagerSupplier;
   private final Supplier<ModelConvertionManager> modelConvertionManagerSupplier;
-  private final VpProductMetadata vpProductMetadata;
+  private final ProjectHealthService projectHealthService;
   private final TextSanitizer textSanitizer;
   private final ModelLabelResolver modelLabelResolver;
   private final SemanticDetailExtractor semanticDetailExtractor;
@@ -210,9 +209,11 @@ public final class VpApiGateway implements VpGateway {
     this.modelConvertionManagerSupplier =
         Objects.requireNonNull(
             modelConvertionManagerSupplier, "modelConvertionManagerSupplier must not be null");
-    this.vpProductMetadata =
-        Objects.requireNonNull(vpProductMetadata, "vpProductMetadata must not be null");
     this.textSanitizer = Objects.requireNonNull(textSanitizer, "textSanitizer must not be null");
+    this.projectHealthService =
+        new ProjectHealthService(
+            Objects.requireNonNull(vpProductMetadata, "vpProductMetadata must not be null"),
+            this.textSanitizer);
     this.modelLabelResolver = new ModelLabelResolver();
     this.semanticDetailExtractor = new SemanticDetailExtractor(this.textSanitizer);
     this.bpmnDetailExtractor = new BpmnDetailExtractor(this.textSanitizer);
@@ -232,28 +233,15 @@ public final class VpApiGateway implements VpGateway {
 
   @Override
   public HealthStatus getHealth() {
-    return edtExecutor.supply(
-        () -> {
-          IProject project = resolveActiveProject();
-          String rawVpVersion = vpProductMetadata.readVersion();
-          String vpVersion = rawVpVersion != null ? sanitizePlain(rawVpVersion) : null;
-          String pluginVersion = PluginMetadata.getPluginVersion();
-          if (project == null) {
-            return new HealthStatus("ok", false, "", pluginVersion, vpVersion);
-          }
-          String safeProjectName = sanitizePlain(project.getName());
-          return new HealthStatus("ok", true, safeProjectName, pluginVersion, vpVersion);
-        });
+    return edtExecutor.supply(() -> projectHealthService.buildHealth(resolveActiveProject()));
   }
 
   @Override
   public ProjectInfoDto getProjectInfo() {
     return edtExecutor.supply(
-        () -> {
-          IProject project = resolveActiveProject();
-          return repositoryNavigationService.getProjectInfo(
-              project, vpProductMetadata.readEdition());
-        });
+        () ->
+            projectHealthService.buildProjectInfo(
+                repositoryNavigationService, resolveActiveProject()));
   }
 
   @Override

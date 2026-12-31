@@ -32,7 +32,9 @@ func TestRequirementsAndTestCasesE2E(t *testing.T) {
 	var placedTCID string
 	var attachedOffDiagTCID string
 
-	// Try creating RequirementDiagram first; gracefully skip only if VP edition throws UnsupportedOperationException.
+	requireDiagramTypeSupportedE2E(t, ctx, "RequirementDiagram")
+
+	// Try creating RequirementDiagram; gracefully skip if VP edition rejects it with HTTP 422 / unsupported error.
 	diagRes, err := session.CallTool(ctx, &mcp.CallToolParams{
 		Name: "vp_create_diagram",
 		Arguments: map[string]any{
@@ -46,7 +48,7 @@ func TestRequirementsAndTestCasesE2E(t *testing.T) {
 	}
 	if diagRes.IsError {
 		errText := extractToolText(t, diagRes)
-		if strings.Contains(errText, "UnsupportedOperationException") || strings.Contains(errText, "is not supported") {
+		if isEditionUnsupportedErrorE2E(errText) {
 			t.Skipf("RequirementDiagram is not supported by this Visual Paradigm edition: %s", errText)
 		}
 		t.Fatalf("vp_create_diagram(RequirementDiagram) failed: %s", errText)

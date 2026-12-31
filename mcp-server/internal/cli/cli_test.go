@@ -462,6 +462,9 @@ func TestDoctorHealthyMatch(t *testing.T) {
 	if strings.Contains(out, "Stale running plugin") {
 		t.Errorf("unexpected stale plugin warning:\n%s", out)
 	}
+	if strings.Contains(out, "[OK]   Capabilities:") {
+		t.Errorf("did not expect Capabilities line when bridge omits capabilities:\n%s", out)
+	}
 
 	snippet := extractJSONSnippet(t, out)
 	servers, ok := snippet["mcpServers"].(map[string]any)
@@ -475,6 +478,89 @@ func TestDoctorHealthyMatch(t *testing.T) {
 	envMap, ok := entry["env"].(map[string]any)
 	if !ok || envMap["VP_BRIDGE_URL"] != srv.URL {
 		t.Fatalf("expected env.VP_BRIDGE_URL=%q, got: %+v", srv.URL, entry)
+	}
+}
+
+func TestDoctorDisplaysCapabilitiesFromHealthOrProject(t *testing.T) {
+	cases := []struct {
+		name      string
+		inHealth  bool
+		inProject bool
+		tier      string
+	}{
+		{name: "from_health", inHealth: true, inProject: true, tier: "enterprise"},
+		{name: "fallback_from_project", inHealth: false, inProject: true, tier: "community"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tmp := t.TempDir()
+			vpApp := createMacVPApp(t, tmp, "18.1")
+			pluginsRoot := filepath.Join(tmp, "plugins")
+			pluginDir := filepath.Join(pluginsRoot, "vp-mcp-bridge")
+			_ = os.MkdirAll(pluginDir, 0o755)
+			_ = os.WriteFile(filepath.Join(pluginDir, "plugin.xml"), []byte(samplePluginXML040), 0o644)
+			_ = os.WriteFile(filepath.Join(pluginDir, "vp-mcp-bridge.jar"), []byte("shaded-jar"), 0o644)
+
+			capsPayload := map[string]any{
+				"edition_tier":      tc.tier,
+				"diagram_types":     []string{"ActivityDiagram", "ClassDiagram"},
+				"export_formats":    []string{"png", "svg"},
+				"resolution_source": "product_info",
+			}
+
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch r.URL.Path {
+				case "/health":
+					body := map[string]any{
+						"status":          "ok",
+						"projectLoaded":   true,
+						"projectName":     "Sandbox",
+						"projectFileName": "sandbox.vpp",
+						"pluginVersion":   "0.4.0",
+						"vpVersion":       "18.1",
+					}
+					if tc.inHealth {
+						body["capabilities"] = capsPayload
+					}
+					_ = json.NewEncoder(w).Encode(body)
+				case "/project":
+					body := map[string]any{
+						"project_name":        "Sandbox",
+						"has_project_file":    true,
+						"project_file_name":   "sandbox.vpp",
+						"diagram_count":       2,
+						"model_element_count": 10,
+						"vp_edition":          "Visual Paradigm",
+					}
+					if tc.inProject {
+						body["capabilities"] = capsPayload
+					}
+					_ = json.NewEncoder(w).Encode(body)
+				default:
+					http.NotFound(w, r)
+				}
+			}))
+			defer srv.Close()
+
+			var stdout, stderr bytes.Buffer
+			env := newTestEnv(t, &stdout, &stderr)
+
+			code := cli.RunDoctor([]string{
+				"--vp-dir", vpApp,
+				"--plugins-dir", pluginsRoot,
+				"--bridge-url", srv.URL,
+			}, env, "0.4.0")
+			if code != 0 {
+				t.Fatalf("doctor exit=%d, stderr=%s, stdout=%s", code, stderr.String(), stdout.String())
+			}
+			out := stdout.String()
+			wantLine := "[OK]   Capabilities: edition_tier=" + tc.tier + ", diagram_types=[ActivityDiagram, ClassDiagram], export_formats=[png, svg]"
+			if !strings.Contains(out, wantLine) {
+				t.Errorf("doctor output missing %q:\n%s", wantLine, out)
+			}
+		})
 	}
 }
 

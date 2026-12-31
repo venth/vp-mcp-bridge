@@ -6,15 +6,19 @@ import com.vp.plugin.VPPluginCommandLineSupport;
 import com.vp.plugin.VPPluginInfo;
 import com.vp.plugin.ViewManager;
 import io.github.venth.vpmcp.adapter.snapshot.SnapshotExportService;
+import io.github.venth.vpmcp.domain.CapabilitiesDto;
+import io.github.venth.vpmcp.domain.PluginMetadata;
 import io.github.venth.vpmcp.http.LoopbackHttpServer;
 import io.github.venth.vpmcp.ports.VpGateway;
 import io.github.venth.vpmcp.ports.VpSnapshotGateway;
 import io.github.venth.vpmcp.ports.VpWriteGateway;
+import java.awt.GraphicsEnvironment;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.IntSupplier;
 import java.util.function.Supplier;
@@ -25,6 +29,7 @@ public final class VpBridgePlugin implements VPPlugin, VPPluginCommandLineSuppor
   public static final String SHUTDOWN_TOKEN_ENV = "VP_MCP_SHUTDOWN_TOKEN";
 
   private static final String MESSAGE_PANE_TITLE = "VP MCP Bridge";
+  private static final String LOG_PREFIX = "[VP MCP Bridge] ";
   private static final String ARG_PORT_PREFIX = "--port=";
   private static final String ARG_SHUTDOWN_TOKEN_PREFIX = "--shutdown-token=";
   private static final String ARG_TIMEOUT_SECONDS_PREFIX = "--timeout-seconds=";
@@ -38,8 +43,13 @@ public final class VpBridgePlugin implements VPPlugin, VPPluginCommandLineSuppor
   private final Supplier<ViewManager> viewManagerSupplier;
   private final Supplier<String> shutdownTokenSupplier;
   private final Consumer<Path> fixtureGenerator;
+  private final VpProductMetadata vpProductMetadata;
+  private final VpCapabilitiesResolver capabilitiesResolver;
+  private final BooleanSupplier headlessSupplier;
+  private final Consumer<String> stderrLogger;
 
   private LoopbackHttpServer server;
+  private int announcedHeadlessPort = -1;
 
   public VpBridgePlugin() {
     this(
@@ -52,7 +62,11 @@ public final class VpBridgePlugin implements VPPlugin, VPPluginCommandLineSuppor
           return appManager != null ? appManager.getViewManager() : null;
         },
         () -> System.getenv(SHUTDOWN_TOKEN_ENV),
-        outputPath -> new SampleFixtureGenerator().generateAndSave(outputPath));
+        outputPath -> new SampleFixtureGenerator().generateAndSave(outputPath),
+        new VpProductMetadata(),
+        new VpCapabilitiesResolver(),
+        GraphicsEnvironment::isHeadless,
+        System.err::println);
   }
 
   VpBridgePlugin(
@@ -110,6 +124,32 @@ public final class VpBridgePlugin implements VPPlugin, VPPluginCommandLineSuppor
       Supplier<ViewManager> viewManagerSupplier,
       Supplier<String> shutdownTokenSupplier,
       Consumer<Path> fixtureGenerator) {
+    this(
+        gatewayFactory,
+        writeGatewayFactory,
+        snapshotGatewayFactory,
+        portSupplier,
+        viewManagerSupplier,
+        shutdownTokenSupplier,
+        fixtureGenerator,
+        new VpProductMetadata(() -> null, () -> null, () -> null, () -> null),
+        new VpCapabilitiesResolver(),
+        GraphicsEnvironment::isHeadless,
+        System.err::println);
+  }
+
+  VpBridgePlugin(
+      Supplier<VpGateway> gatewayFactory,
+      Supplier<VpWriteGateway> writeGatewayFactory,
+      Supplier<VpSnapshotGateway> snapshotGatewayFactory,
+      IntSupplier portSupplier,
+      Supplier<ViewManager> viewManagerSupplier,
+      Supplier<String> shutdownTokenSupplier,
+      Consumer<Path> fixtureGenerator,
+      VpProductMetadata vpProductMetadata,
+      VpCapabilitiesResolver capabilitiesResolver,
+      BooleanSupplier headlessSupplier,
+      Consumer<String> stderrLogger) {
     this.gatewayFactory = Objects.requireNonNull(gatewayFactory, "gatewayFactory must not be null");
     this.writeGatewayFactory =
         Objects.requireNonNull(writeGatewayFactory, "writeGatewayFactory must not be null");
@@ -122,11 +162,19 @@ public final class VpBridgePlugin implements VPPlugin, VPPluginCommandLineSuppor
         Objects.requireNonNull(shutdownTokenSupplier, "shutdownTokenSupplier must not be null");
     this.fixtureGenerator =
         Objects.requireNonNull(fixtureGenerator, "fixtureGenerator must not be null");
+    this.vpProductMetadata =
+        Objects.requireNonNull(vpProductMetadata, "vpProductMetadata must not be null");
+    this.capabilitiesResolver =
+        Objects.requireNonNull(capabilitiesResolver, "capabilitiesResolver must not be null");
+    this.headlessSupplier =
+        Objects.requireNonNull(headlessSupplier, "headlessSupplier must not be null");
+    this.stderrLogger = Objects.requireNonNull(stderrLogger, "stderrLogger must not be null");
   }
 
   @Override
   public synchronized void loaded(VPPluginInfo pluginInfo) {
     stopCurrentServer();
+    announcedHeadlessPort = -1;
     LoopbackHttpServer candidate = null;
     try {
       int port = portSupplier.getAsInt();
@@ -137,12 +185,16 @@ public final class VpBridgePlugin implements VPPlugin, VPPluginCommandLineSuppor
       candidate.start();
       this.server = candidate;
       VpPluginRuntime.setActiveGateway(gateway);
-      logToMessagePane("VP MCP Bridge started on 127.0.0.1:" + candidate.getPort());
+      int boundPort = candidate.getPort();
+      emitDiagnostic(buildStartupSummary(boundPort));
+      if (headlessSupplier.getAsBoolean()) {
+        announcedHeadlessPort = boundPort;
+      }
     } catch (IOException | RuntimeException e) {
       if (candidate != null) {
         candidate.stop();
       }
-      logToMessagePane("VP MCP Bridge failed to start: " + e.getMessage());
+      emitDiagnostic("VP MCP Bridge failed to start: " + e.getMessage());
     }
   }
 
@@ -150,8 +202,9 @@ public final class VpBridgePlugin implements VPPlugin, VPPluginCommandLineSuppor
   public synchronized void unloaded() {
     VpPluginRuntime.clearActiveGateway();
     VpPluginRuntime.runAndClearUiUnloadHook();
+    announcedHeadlessPort = -1;
     if (stopCurrentServer()) {
-      logToMessagePane("VP MCP Bridge stopped.");
+      emitDiagnostic("VP MCP Bridge stopped.");
     }
   }
 
@@ -161,6 +214,7 @@ public final class VpBridgePlugin implements VPPlugin, VPPluginCommandLineSuppor
     if (options.generateFixture) {
       synchronized (this) {
         stopCurrentServer();
+        announcedHeadlessPort = -1;
       }
       try {
         fixtureGenerator.accept(options.fixtureOutputPath);
@@ -168,9 +222,9 @@ public final class VpBridgePlugin implements VPPlugin, VPPluginCommandLineSuppor
             options.fixtureOutputPath != null
                 ? options.fixtureOutputPath.toString()
                 : "(active project)";
-        System.out.println("[VP MCP Bridge] Sample fixture generated: " + target);
+        System.out.println(LOG_PREFIX + "Sample fixture generated: " + target);
       } catch (RuntimeException e) {
-        System.err.println("[VP MCP Bridge] Sample fixture generation failed: " + e.getMessage());
+        stderrLogger.accept(LOG_PREFIX + "Sample fixture generation failed: " + e.getMessage());
         throw e;
       }
       return;
@@ -178,6 +232,7 @@ public final class VpBridgePlugin implements VPPlugin, VPPluginCommandLineSuppor
 
     CountDownLatch shutdownLatch = new CountDownLatch(1);
     int boundPort;
+    boolean shouldAnnounceBanner;
 
     synchronized (this) {
       stopCurrentServer();
@@ -197,22 +252,29 @@ public final class VpBridgePlugin implements VPPlugin, VPPluginCommandLineSuppor
         candidate.start();
         this.server = candidate;
         boundPort = candidate.getPort();
+        shouldAnnounceBanner = boundPort != announcedHeadlessPort;
+        announcedHeadlessPort = boundPort;
       } catch (IOException | RuntimeException e) {
         if (candidate != null) {
           candidate.stop();
         }
-        System.err.println("[VP MCP Bridge] Headless server failed to start: " + e.getMessage());
+        announcedHeadlessPort = -1;
+        stderrLogger.accept(LOG_PREFIX + "Headless server failed to start: " + e.getMessage());
         return;
       }
     }
 
-    System.out.println("[VP MCP Bridge] Headless server listening on 127.0.0.1:" + boundPort);
+    if (shouldAnnounceBanner) {
+      stderrLogger.accept(LOG_PREFIX + buildStartupSummary(boundPort));
+    }
+    System.out.println(LOG_PREFIX + "Headless server listening on 127.0.0.1:" + boundPort);
     try {
       if (options.timeoutSeconds > 0) {
         boolean signaled = shutdownLatch.await(options.timeoutSeconds, TimeUnit.SECONDS);
         if (!signaled) {
           System.out.println(
-              "[VP MCP Bridge] Headless server reached timeout ("
+              LOG_PREFIX
+                  + "Headless server reached timeout ("
                   + options.timeoutSeconds
                   + "s), stopping.");
         }
@@ -224,13 +286,57 @@ public final class VpBridgePlugin implements VPPlugin, VPPluginCommandLineSuppor
     } finally {
       synchronized (this) {
         stopCurrentServer();
+        announcedHeadlessPort = -1;
       }
-      System.out.println("[VP MCP Bridge] Headless server stopped.");
+      System.out.println(LOG_PREFIX + "Headless server stopped.");
     }
   }
 
   synchronized int getRunningPort() {
     return server != null ? server.getPort() : -1;
+  }
+
+  String buildStartupSummary(int port) {
+    String pluginVersion = PluginMetadata.getPluginVersion();
+    CapabilitiesDto capabilities = capabilitiesResolver.resolve(vpProductMetadata);
+    String productSummary = formatProductSummary(vpProductMetadata);
+    return "v"
+        + pluginVersion
+        + " started at http://127.0.0.1:"
+        + port
+        + " (VP: "
+        + productSummary
+        + "; tier="
+        + capabilities.getEditionTier()
+        + ", diagram_types="
+        + capabilities.getDiagramTypes().size()
+        + ")";
+  }
+
+  private static String formatProductSummary(VpProductMetadata metadata) {
+    String edition = metadata.readEdition();
+    if (edition == null) {
+      edition = metadata.readShortName();
+    }
+    String version = metadata.readVersion();
+    String build = metadata.readBuildNumber();
+    StringBuilder sb = new StringBuilder();
+    if (edition != null) {
+      sb.append(edition);
+    }
+    if (version != null) {
+      if (sb.length() > 0) {
+        sb.append(' ');
+      }
+      sb.append(version);
+    }
+    if (build != null) {
+      if (sb.length() > 0) {
+        sb.append(' ');
+      }
+      sb.append("build ").append(build);
+    }
+    return sb.length() > 0 ? sb.toString() : "unknown";
   }
 
   private boolean stopCurrentServer() {
@@ -285,7 +391,11 @@ public final class VpBridgePlugin implements VPPlugin, VPPluginCommandLineSuppor
     return new CliOptions(port, shutdownToken, timeoutSeconds, generateFixture, fixtureOutputPath);
   }
 
-  private void logToMessagePane(String message) {
+  private void emitDiagnostic(String message) {
+    stderrLogger.accept(LOG_PREFIX + message);
+    if (headlessSupplier.getAsBoolean()) {
+      return;
+    }
     Runnable logAction =
         () -> {
           try {
@@ -294,7 +404,7 @@ public final class VpBridgePlugin implements VPPlugin, VPPluginCommandLineSuppor
               viewManager.showMessage(message, MESSAGE_PANE_TITLE);
             }
           } catch (RuntimeException e) {
-            System.err.println("[VP MCP Bridge] " + message + " (" + e.getMessage() + ")");
+            stderrLogger.accept(LOG_PREFIX + "Message Pane notice failed (" + e.getMessage() + ")");
           }
         };
     if (SwingUtilities.isEventDispatchThread()) {

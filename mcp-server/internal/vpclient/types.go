@@ -2,11 +2,13 @@ package vpclient
 
 // HealthStatus mirrors io.github.venth.vpmcp.domain.HealthStatus.
 type HealthStatus struct {
-	Status        string `json:"status"`
-	ProjectLoaded bool   `json:"projectLoaded"`
-	ProjectName   string `json:"projectName"`
-	PluginVersion string `json:"pluginVersion,omitempty"`
-	VpVersion     string `json:"vpVersion,omitempty"`
+	Status          string        `json:"status"`
+	ProjectLoaded   bool          `json:"projectLoaded"`
+	ProjectName     string        `json:"projectName"`
+	ProjectFileName string        `json:"projectFileName,omitempty"`
+	PluginVersion   string        `json:"pluginVersion,omitempty"`
+	VpVersion       string        `json:"vpVersion,omitempty"`
+	Capabilities    *Capabilities `json:"capabilities,omitempty"`
 }
 
 // DiagramSummary mirrors io.github.venth.vpmcp.domain.DiagramSummary.
@@ -889,6 +891,7 @@ type ProjectInfo struct {
 	DiagramCountsByType map[string]int `json:"diagram_counts_by_type"`
 	ModelElementCount   int            `json:"model_element_count"`
 	VpEdition           string         `json:"vp_edition,omitempty"`
+	Capabilities        *Capabilities  `json:"capabilities,omitempty"`
 }
 
 // ListPackagesOptions controls query parameters for GET /packages.

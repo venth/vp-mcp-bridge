@@ -89,4 +89,40 @@ class HealthStatusTest {
     assertThat(first).isNotEqualTo(different);
     assertThat(first.toString()).contains("ok", "Demo");
   }
+
+  @Test
+  void shouldSanitizeProjectFileNameToBasenameOnlyAndSerializeSnakeCaseCapabilities() {
+    CapabilitiesDto caps =
+        new CapabilitiesDto(
+            "enterprise",
+            java.util.List.of("ClassDiagram", "BusinessProcessDiagram"),
+            java.util.List.of("png", "svg", "bpmn_xml"),
+            "product_info");
+
+    HealthStatus loadedUnix =
+        new HealthStatus("ok", true, "Demo", "/tmp/workspace/sandbox.vpp", "0.5.0", "18.1", caps);
+    assertThat(loadedUnix.getProjectFileName()).isEqualTo("sandbox.vpp");
+    assertThat(loadedUnix.getCapabilities()).isEqualTo(caps);
+
+    HealthStatus loadedWin =
+        new HealthStatus("ok", true, "Demo", "C:\\work\\models\\arch.vpp", "0.5.0", "18.1", caps);
+    assertThat(loadedWin.getProjectFileName()).isEqualTo("arch.vpp");
+
+    HealthStatus unloaded =
+        new HealthStatus("ok", false, "", "/tmp/workspace/sandbox.vpp", "0.5.0", "18.1", caps);
+    assertThat(unloaded.getProjectFileName()).isNull();
+
+    Gson gson = new Gson();
+    JsonObject json = JsonParser.parseString(gson.toJson(loadedUnix)).getAsJsonObject();
+    assertThat(json.get("projectFileName").getAsString()).isEqualTo("sandbox.vpp");
+    JsonObject capsJson = json.getAsJsonObject("capabilities");
+    assertThat(capsJson.get("edition_tier").getAsString()).isEqualTo("enterprise");
+    assertThat(capsJson.get("resolution_source").getAsString()).isEqualTo("product_info");
+    assertThat(capsJson.getAsJsonArray("diagram_types")).hasSize(2);
+    assertThat(capsJson.getAsJsonArray("export_formats")).hasSize(3);
+
+    JsonObject unloadedJson = JsonParser.parseString(gson.toJson(unloaded)).getAsJsonObject();
+    assertThat(unloadedJson.has("projectFileName")).isFalse();
+    assertThat(unloadedJson.has("capabilities")).isTrue();
+  }
 }

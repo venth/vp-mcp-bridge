@@ -2,6 +2,7 @@ package io.github.venth.vpmcp.adapter.batch;
 
 import io.github.venth.vpmcp.domain.BatchAliasKind;
 import io.github.venth.vpmcp.domain.BatchErrorResponse;
+import io.github.venth.vpmcp.domain.VpUnsupportedFeatureException;
 import io.github.venth.vpmcp.ports.VpBatchExecutionException;
 import io.github.venth.vpmcp.ports.VpConflictException;
 import io.github.venth.vpmcp.ports.VpNotFoundException;
@@ -135,6 +136,7 @@ public final class BatchModels {
       code = "conflict";
     } else if (failure instanceof VpValidationException
         || failure instanceof VpNotFoundException
+        || failure instanceof VpUnsupportedFeatureException
         || failure instanceof UnsupportedOperationException) {
       status = 422;
       reason = "Unprocessable Entity";

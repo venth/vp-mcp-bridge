@@ -371,15 +371,7 @@ func TestBatchMutateE2E(t *testing.T) {
 
 	// 4. Full one-shot BPMN 2.0 workflow (with Community Edition guard).
 	t.Run("one_shot_bpmn_workflow", func(t *testing.T) {
-		diagrams := callListDiagramsE2E(t, ctx, session)
-		hasBpmn := false
-		for _, d := range diagrams {
-			if d.Type == "BusinessProcessDiagram" {
-				hasBpmn = true
-				break
-			}
-		}
-		if !hasBpmn {
+		if !bridgeSupportsDiagramTypeE2E(t, ctx, session, "BusinessProcessDiagram") {
 			t.Skip("skipping BPMN batch E2E: active VP edition/fixture does not support BusinessProcessDiagram")
 		}
 

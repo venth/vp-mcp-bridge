@@ -25,7 +25,9 @@ func TestWrite_BpmnContainersAndActivitiesRoundTrip(t *testing.T) {
 
 	suffix := mustUniqueSuffix(t)
 
-	// Community Edition guard: BusinessProcessDiagram authoring requires Standard Edition or higher.
+	requireDiagramTypeSupportedE2E(t, ctx, "BusinessProcessDiagram")
+
+	// Community Edition guard: BusinessProcessDiagram authoring requires Modeler/Standard Edition or higher.
 	createDiagRes, err := session.CallTool(ctx, &mcp.CallToolParams{
 		Name: "vp_create_diagram",
 		Arguments: map[string]any{
@@ -38,7 +40,7 @@ func TestWrite_BpmnContainersAndActivitiesRoundTrip(t *testing.T) {
 	}
 	if createDiagRes.IsError {
 		errText := extractToolText(t, createDiagRes)
-		if strings.Contains(errText, "BusinessProcessDiagram is not supported") || strings.Contains(errText, "UnsupportedOperationException") {
+		if isEditionUnsupportedErrorE2E(errText) {
 			t.Skipf("skipping BPMN 2.0 write E2E test on Community Edition: %s", errText)
 		}
 		t.Fatalf("vp_create_diagram BusinessProcessDiagram failed: %s", errText)
