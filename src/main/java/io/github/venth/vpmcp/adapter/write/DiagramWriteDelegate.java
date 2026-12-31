@@ -198,6 +198,7 @@ public final class DiagramWriteDelegate {
           if (diagram == null) {
             throw new VpNotFoundException("Diagram not found: " + diagramId);
           }
+          SequenceGeometrySupport.rejectInteractionDiagramLayout(diagram);
 
           return VpWriteSupport.inTransaction(
               project,
@@ -402,6 +403,18 @@ public final class DiagramWriteDelegate {
         detachSubDiagramReferencesInSubtree(child, diagram, diagramId, visited);
       }
     }
+  }
+
+  public static boolean isInteractionDiagram(IDiagramUIModel diagram) {
+    return SequenceGeometrySupport.isInteractionDiagram(diagram);
+  }
+
+  public static boolean isInteractionParticipantShape(IDiagramElement element) {
+    return SequenceGeometrySupport.isInteractionParticipantShape(element);
+  }
+
+  public static String interactionLayoutUnsupportedMessage() {
+    return SequenceGeometrySupport.INTERACTION_LAYOUT_UNSUPPORTED_MESSAGE;
   }
 
   public static void removeDiagramElementView(IDiagramUIModel diagram, IDiagramElement target) {

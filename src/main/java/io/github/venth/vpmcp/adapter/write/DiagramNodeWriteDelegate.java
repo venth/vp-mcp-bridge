@@ -111,7 +111,11 @@ public final class DiagramNodeWriteDelegate {
             parentShape = (IShapeUIModel) rawParent;
           }
 
-          int autoX = computeAutoPlaceX(diagram);
+          int autoX =
+              computeAutoPlaceX(
+                  diagram,
+                  SequenceGeometrySupport.resolveAutoPlaceGap(
+                      diagram, modelElement, AUTO_PLACE_PADDING));
           int autoY = AUTO_PLACE_PADDING;
           IShapeUIModel resolvedParentShape = parentShape;
 
@@ -166,7 +170,9 @@ public final class DiagramNodeWriteDelegate {
                 } else if (modelElement instanceof IRequirement) {
                   finalH = Math.max(shape.getHeight(), DEFAULT_REQUIREMENT_MIN_HEIGHT);
                 } else {
-                  finalH = shape.getHeight() > 0 ? shape.getHeight() : DEFAULT_NODE_HEIGHT;
+                  finalH =
+                      SequenceGeometrySupport.resolveParticipantDefaultHeight(
+                          diagram, modelElement, shape, DEFAULT_NODE_HEIGHT);
                 }
 
                 if (resolvedParentShape != null) {
@@ -352,7 +358,7 @@ public final class DiagramNodeWriteDelegate {
         });
   }
 
-  private static int computeAutoPlaceX(IDiagramUIModel diagram) {
+  private static int computeAutoPlaceX(IDiagramUIModel diagram, int gap) {
     IShapeUIModel[] shapes = diagram.toShapeUIModelArray();
     if (shapes == null || shapes.length == 0) {
       return AUTO_PLACE_PADDING;
@@ -369,6 +375,6 @@ public final class DiagramNodeWriteDelegate {
         maxRight = right;
       }
     }
-    return foundAny ? maxRight + AUTO_PLACE_PADDING : AUTO_PLACE_PADDING;
+    return foundAny ? maxRight + gap : AUTO_PLACE_PADDING;
   }
 }

@@ -1598,12 +1598,13 @@ func TestServerRichUMLModelingEndToEnd(t *testing.T) {
 				"message_kind":      "synch",
 				"operation_id":      "op-1",
 				"guard":             "[amount > 0]",
+				"message_y":         240,
 			},
 		})
 		if err != nil || res.IsError {
 			t.Fatalf("vp_create_relationship Message failed: err=%v res=%v", err, res)
 		}
-		if lastBody["messageKind"] != "synch" || lastBody["operationId"] != "op-1" || lastBody["guard"] != "[amount > 0]" {
+		if lastBody["messageKind"] != "synch" || lastBody["operationId"] != "op-1" || lastBody["guard"] != "[amount > 0]" || lastBody["messageY"] != float64(240) {
 			t.Fatalf("unexpected message HTTP body: %v", lastBody)
 		}
 		var out vpclient.CreatedRelationship

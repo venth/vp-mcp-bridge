@@ -709,6 +709,7 @@ type CreateRelationshipRequest struct {
 	MessageKind      string            `json:"messageKind,omitempty"`
 	OperationID      string            `json:"operationId,omitempty"`
 	Guard            string            `json:"guard,omitempty"`
+	MessageY         *int              `json:"messageY,omitempty"`
 	Bpmn             *BpmnSpec         `json:"bpmn,omitempty"`
 	Activity         *ActivitySpec     `json:"activity,omitempty"`
 	StateMachine     *StateMachineSpec `json:"stateMachine,omitempty"`

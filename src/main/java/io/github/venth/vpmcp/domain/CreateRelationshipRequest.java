@@ -24,6 +24,7 @@ public final class CreateRelationshipRequest {
   private final BpmnElementSpec bpmn;
   private final ActivityElementSpec activity;
   private final StateMachineElementSpec stateMachine;
+  private final Integer messageY;
 
   public CreateRelationshipRequest(
       String relationshipType,
@@ -132,6 +133,42 @@ public final class CreateRelationshipRequest {
       BpmnElementSpec bpmn,
       ActivityElementSpec activity,
       StateMachineElementSpec stateMachine) {
+    this(
+        relationshipType,
+        fromId,
+        toId,
+        name,
+        documentation,
+        stereotypes,
+        diagramId,
+        fromShapeId,
+        toShapeId,
+        messageKind,
+        operationId,
+        guard,
+        bpmn,
+        activity,
+        stateMachine,
+        null);
+  }
+
+  public CreateRelationshipRequest(
+      String relationshipType,
+      String fromId,
+      String toId,
+      String name,
+      String documentation,
+      List<String> stereotypes,
+      String diagramId,
+      String fromShapeId,
+      String toShapeId,
+      String messageKind,
+      String operationId,
+      String guard,
+      BpmnElementSpec bpmn,
+      ActivityElementSpec activity,
+      StateMachineElementSpec stateMachine,
+      Integer messageY) {
     this.relationshipType = relationshipType;
     this.fromId = fromId;
     this.toId = toId;
@@ -147,6 +184,7 @@ public final class CreateRelationshipRequest {
     this.bpmn = bpmn;
     this.activity = activity;
     this.stateMachine = stateMachine;
+    this.messageY = messageY;
   }
 
   public static String normalizeRelationshipType(String relationshipType) {
@@ -231,6 +269,10 @@ public final class CreateRelationshipRequest {
     return stateMachine;
   }
 
+  public Integer getMessageY() {
+    return messageY;
+  }
+
   @Override
   public boolean equals(Object o) {
     if (this == o) {
@@ -254,7 +296,8 @@ public final class CreateRelationshipRequest {
         && Objects.equals(guard, that.guard)
         && Objects.equals(bpmn, that.bpmn)
         && Objects.equals(activity, that.activity)
-        && Objects.equals(stateMachine, that.stateMachine);
+        && Objects.equals(stateMachine, that.stateMachine)
+        && Objects.equals(messageY, that.messageY);
   }
 
   @Override
@@ -274,7 +317,8 @@ public final class CreateRelationshipRequest {
         guard,
         bpmn,
         activity,
-        stateMachine);
+        stateMachine,
+        messageY);
   }
 
   @Override
@@ -309,6 +353,8 @@ public final class CreateRelationshipRequest {
         + activity
         + ", stateMachine="
         + stateMachine
+        + ", messageY="
+        + messageY
         + "}";
   }
 }

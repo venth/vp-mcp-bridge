@@ -5,6 +5,7 @@ import static io.github.venth.vpmcp.adapter.batch.BatchParamParser.readOptionalA
 import static io.github.venth.vpmcp.adapter.batch.BatchParamParser.readOptionalBpmnSpec;
 import static io.github.venth.vpmcp.adapter.batch.BatchParamParser.readOptionalComponentSpec;
 import static io.github.venth.vpmcp.adapter.batch.BatchParamParser.readOptionalDeploymentSpec;
+import static io.github.venth.vpmcp.adapter.batch.BatchParamParser.readOptionalInteger;
 import static io.github.venth.vpmcp.adapter.batch.BatchParamParser.readOptionalOperationSpec;
 import static io.github.venth.vpmcp.adapter.batch.BatchParamParser.readOptionalRequirementSpec;
 import static io.github.venth.vpmcp.adapter.batch.BatchParamParser.readOptionalStateMachineSpec;
@@ -24,6 +25,7 @@ import static io.github.venth.vpmcp.adapter.batch.BatchResultMapper.elementDetai
 
 import com.vp.plugin.diagram.IDiagramElement;
 import com.vp.plugin.diagram.IDiagramUIModel;
+import com.vp.plugin.diagram.IShapeUIModel;
 import com.vp.plugin.model.IBPMessage;
 import com.vp.plugin.model.IBPMessageFlow;
 import com.vp.plugin.model.IModelElement;
@@ -32,8 +34,10 @@ import io.github.venth.vpmcp.adapter.TraceabilityService;
 import io.github.venth.vpmcp.adapter.batch.BatchModels.CompensationAction;
 import io.github.venth.vpmcp.adapter.batch.BatchModels.StepOutcome;
 import io.github.venth.vpmcp.adapter.batch.BatchSnapshots.ElementSnapshot;
+import io.github.venth.vpmcp.adapter.batch.BatchSnapshots.ShapeSnapshot;
 import io.github.venth.vpmcp.adapter.write.ActivityStateWriteDelegate;
 import io.github.venth.vpmcp.adapter.write.DiagramWriteDelegate;
+import io.github.venth.vpmcp.adapter.write.SequenceGeometrySupport;
 import io.github.venth.vpmcp.adapter.write.TraceabilityWriteDelegate;
 import io.github.venth.vpmcp.adapter.write.VpWriteSupport;
 import io.github.venth.vpmcp.domain.ActivityElementSpec;
@@ -253,10 +257,17 @@ public final class BatchStepExecutor {
 
   private StepOutcome executeCreateRelationship(
       IProject project, Map<String, Object> params, Map<String, String> aliases) {
+    String rawRelType = readOptionalString(params, "relationship_type");
+    String normalizedRelType = CreateRelationshipRequest.normalizeRelationshipType(rawRelType);
     String diagramId = substituteRef(readOptionalString(params, "diagram_id"), aliases);
+    Map<String, ShapeSnapshot> priorLifelineBounds =
+        diagramId != null && "Message".equals(normalizedRelType)
+            ? captureInteractionLifelineBounds(project, diagramId)
+            : Map.of();
+
     CreateRelationshipRequest req =
         new CreateRelationshipRequest(
-            readOptionalString(params, "relationship_type"),
+            rawRelType,
             substituteRef(readRequiredString(params, "from_id"), aliases),
             substituteRef(readRequiredString(params, "to_id"), aliases),
             readOptionalString(params, "name"),
@@ -270,7 +281,8 @@ public final class BatchStepExecutor {
             readOptionalString(params, "guard"),
             resolveBpmnSpecRefs(readOptionalBpmnSpec(params, "bpmn"), aliases),
             resolveActivitySpecRefs(readOptionalActivitySpec(params, "activity"), aliases),
-            readOptionalStateMachineSpec(params, "state_machine"));
+            readOptionalStateMachineSpec(params, "state_machine"),
+            readOptionalInteger(params, "message_y"));
 
     CreatedRelationshipDto created = gateway.createRelationship(req);
     String relId = created.getId();
@@ -278,17 +290,22 @@ public final class BatchStepExecutor {
 
     CompensationAction comp =
         warnings -> {
-          if (diagramId != null && connectorId != null) {
+          if (diagramId != null) {
             IDiagramUIModel diagram = project.getDiagramById(diagramId);
             if (diagram != null) {
-              IDiagramElement connector = support.findDiagramElementById(diagram, connectorId);
-              if (connector != null) {
-                VpWriteSupport.inTransaction(
-                    project,
-                    () -> {
-                      DiagramWriteDelegate.removeDiagramElementView(diagram, connector);
-                      return null;
-                    });
+              if (connectorId != null) {
+                IDiagramElement connector = support.findDiagramElementById(diagram, connectorId);
+                if (connector != null) {
+                  VpWriteSupport.inTransaction(
+                      project,
+                      () -> {
+                        DiagramWriteDelegate.removeDiagramElementView(diagram, connector);
+                        return null;
+                      });
+                }
+              }
+              if (!priorLifelineBounds.isEmpty()) {
+                restoreInteractionLifelineBounds(project, diagram, priorLifelineBounds);
               }
             }
           }
@@ -312,6 +329,46 @@ public final class BatchStepExecutor {
           }
         };
     return new StepOutcome(relId, createdRelationshipToSnakeMap(created), comp);
+  }
+
+  private Map<String, ShapeSnapshot> captureInteractionLifelineBounds(
+      IProject project, String diagramId) {
+    IDiagramUIModel diagram = project.getDiagramById(diagramId);
+    if (!DiagramWriteDelegate.isInteractionDiagram(diagram)) {
+      return Map.of();
+    }
+    List<IShapeUIModel> participants = SequenceGeometrySupport.collectParticipantShapes(diagram);
+    if (participants.isEmpty()) {
+      return Map.of();
+    }
+    Map<String, ShapeSnapshot> snapshots = new LinkedHashMap<>();
+    for (IShapeUIModel shape : participants) {
+      String shapeId = support.sanitizePlain(shape.getId());
+      if (shapeId.isEmpty() || snapshots.containsKey(shapeId)) {
+        continue;
+      }
+      snapshots.put(
+          shapeId, snapshotManager.captureShapeSnapshot(shape, true, false, false, false));
+    }
+    return snapshots;
+  }
+
+  private void restoreInteractionLifelineBounds(
+      IProject project, IDiagramUIModel diagram, Map<String, ShapeSnapshot> priorLifelineBounds) {
+    for (Map.Entry<String, ShapeSnapshot> entry : priorLifelineBounds.entrySet()) {
+      IDiagramElement raw = support.findDiagramElementById(diagram, entry.getKey());
+      if (!(raw instanceof IShapeUIModel)) {
+        continue;
+      }
+      IShapeUIModel shape = (IShapeUIModel) raw;
+      ShapeSnapshot snap = entry.getValue();
+      if (shape.getX() != snap.oldX
+          || shape.getY() != snap.oldY
+          || shape.getWidth() != snap.oldWidth
+          || shape.getHeight() != snap.oldHeight) {
+        snapshotManager.restoreShapeSnapshot(project, shape, snap);
+      }
+    }
   }
 
   private StepOutcome executeCreateTraceabilityLink(
