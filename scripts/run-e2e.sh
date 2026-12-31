@@ -103,6 +103,13 @@ if [[ "${MODE}" == "headless" && -z "${PROJECT_PATH}" ]]; then
   PROJECT_PATH="${PROJECT_ROOT}/test-fixtures/sample.vpp"
 fi
 
+if [[ "${MODE}" == "headless" && -z "${VP_E2E_PLUGIN_JAR:-}" ]]; then
+  (
+    cd "${PROJECT_ROOT}"
+    ./mvnw -B -q package -DskipTests
+  )
+fi
+
 mkdir -p "${PROJECT_ROOT}/bin"
 (
   cd "${MCP_DIR}"
