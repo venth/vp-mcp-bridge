@@ -40,13 +40,21 @@ type SnapshotOptions struct {
 
 // SnapshotWire mirrors io.github.venth.vpmcp.domain.snapshot.SnapshotWireDto.
 type SnapshotWire struct {
-	WireVersion   int                    `json:"wireVersion"`
-	Scope         SnapshotScope          `json:"scope"`
-	Metadata      SnapshotMetadata       `json:"metadata"`
-	Elements      []SnapshotElement      `json:"elements"`
-	Relationships []SnapshotRelationship `json:"relationships"`
-	Diagrams      []SnapshotDiagram      `json:"diagrams"`
-	Artifacts     map[string]any         `json:"artifacts"`
+	WireVersion        int                     `json:"wireVersion"`
+	Scope              SnapshotScope           `json:"scope"`
+	Metadata           SnapshotMetadata        `json:"metadata"`
+	Elements           []SnapshotElement       `json:"elements"`
+	Relationships      []SnapshotRelationship  `json:"relationships"`
+	Diagrams           []SnapshotDiagram       `json:"diagrams"`
+	ReferencedDiagrams []WireReferencedDiagram `json:"referencedDiagrams,omitempty"`
+	Artifacts          map[string]any          `json:"artifacts"`
+}
+
+// WireReferencedDiagram mirrors io.github.venth.vpmcp.domain.snapshot.SnapshotReferencedDiagramDto.
+type WireReferencedDiagram struct {
+	ID          string `json:"id"`
+	DiagramType string `json:"diagramType"`
+	Name        string `json:"name"`
 }
 
 // SnapshotScope mirrors io.github.venth.vpmcp.domain.snapshot.SnapshotScopeDto.

@@ -10,7 +10,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -61,12 +60,8 @@ func TestSnapshotServerVsClientProjectionParityE2E(t *testing.T) {
 		t.Fatal("expected at least one diagram in sample.vpp")
 	}
 
-	knownOutOfScopeSubDiagramDiagrams := map[string]bool{
-		"Order Fulfillment (BPMN)": true,
-		"System Use Cases":         true,
-	}
-	relaxedCount := 0
 	coveredStrict := make(map[string]int)
+	strictTotal := 0
 	for _, diag := range projectWire.Diagrams {
 		diag := diag
 
@@ -75,6 +70,9 @@ func TestSnapshotServerVsClientProjectionParityE2E(t *testing.T) {
 			if err != nil {
 				t.Fatalf("GetDiagramSnapshot(%s / %q) failed: %v", diag.ID, diag.Name, err)
 			}
+			if len(diagWire.Diagrams) != 1 {
+				t.Fatalf("diagram %s (%q) expected len(diagrams)==1, got %d", diag.ID, diag.Name, len(diagWire.Diagrams))
+			}
 			if vs := modeldiff.ValidateWire(diagWire); len(vs) != 0 {
 				t.Fatalf("diagram %s (%q) wire violated invariants (%d): %v", diag.ID, diag.Name, len(vs), vs)
 			}
@@ -82,16 +80,9 @@ func TestSnapshotServerVsClientProjectionParityE2E(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Canonicalize(diagram %q) failed: %v", diag.Name, err)
 			}
-
-			outOfScopeSubDiagrams := countOutOfScopeSubDiagramRefs(diagWire)
-			if len(diagCanon.Warnings) != outOfScopeSubDiagrams {
-				t.Fatalf("expected %d canonicalization warning(s) (out-of-scope subDiagramIds) for diagram %q, got %d: %v",
-					outOfScopeSubDiagrams, diag.Name, len(diagCanon.Warnings), diagCanon.Warnings)
-			}
-			for _, w := range diagCanon.Warnings {
-				if !strings.Contains(w, ".subDiagramIds[") {
-					t.Fatalf("unexpected non-subDiagramIds canonicalization warning for diagram %q: %s", diag.Name, w)
-				}
+			if len(diagCanon.Warnings) != 0 {
+				t.Fatalf("expected 0 canonicalization warnings for diagram %q, got %d: %v",
+					diag.Name, len(diagCanon.Warnings), diagCanon.Warnings)
 			}
 
 			if diagCanon.Snapshot.Scope.RootDiagramKey == "" {
@@ -104,61 +95,23 @@ func TestSnapshotServerVsClientProjectionParityE2E(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Compare(project filtered by %q, server diagram snapshot) failed: %v", diagCanon.Snapshot.Scope.RootDiagramKey, err)
 			}
-
-			if outOfScopeSubDiagrams == 0 {
-				if !report.Equal {
-					t.Fatalf("server-vs-client projection parity mismatch for %s %q (changes=%d):\n%s",
-						diag.DiagramType, diag.Name, report.Summary.Total, modeldiff.FormatText(report))
-				}
-				coveredStrict[diag.DiagramType]++
-				return
+			if !report.Equal || len(report.Changes) != 0 {
+				t.Fatalf("server-vs-client projection parity mismatch for %s %q (changes=%d):\n%s",
+					diag.DiagramType, diag.Name, len(report.Changes), modeldiff.FormatText(report))
 			}
-
-			if !knownOutOfScopeSubDiagramDiagrams[diag.Name] {
-				t.Fatalf("unexpected diagram %s %q entered relaxed out-of-scope subDiagramIds parity branch", diag.DiagramType, diag.Name)
+			if report.BeforeHash == "" || report.BeforeHash != report.AfterHash {
+				t.Fatalf("contentHash mismatch for %s %q: before=%q after=%q",
+					diag.DiagramType, diag.Name, report.BeforeHash, report.AfterHash)
 			}
-			relaxedCount++
-			if relaxedCount > 2 {
-				t.Fatalf("relaxed out-of-scope subDiagramIds parity branch exceeded max 2 diagrams (got %d)", relaxedCount)
-			}
-
-			// Known wire limitation: GET /diagrams/{id}/snapshot only includes the root diagram in diagrams[],
-			// so subDiagramIds pointing to other diagrams resolve to ~dangling in diagram-scoped canonicalization
-			// while project-scoped canonicalization resolves them to their semantic DiagramType:Name keys.
-			// Verify report.Changes matches the exact set of elements with out-of-scope SubDiagramIDs
-			// and ch.After equals the exact transformed ch.Before (out-of-scope keys -> ~dangling, deduped & sorted).
-			expectedEntityKeys := outOfScopeSubDiagramElementKeys(diagWire, diagCanon.Snapshot)
-			inScopeDiagKeys := make(map[string]bool, len(diagCanon.Snapshot.Diagrams))
-			for _, d := range diagCanon.Snapshot.Diagrams {
-				inScopeDiagKeys[d.Key] = true
-			}
-			if len(report.Changes) != len(expectedEntityKeys) {
-				t.Fatalf("expected %d subDiagramKeys parity delta(s) for %s %q, got %d:\n%s",
-					len(expectedEntityKeys), diag.DiagramType, diag.Name, len(report.Changes), modeldiff.FormatText(report))
-			}
-			seenEntityKeys := make(map[string]bool, len(report.Changes))
-			for _, ch := range report.Changes {
-				if ch.Section != "elements" || ch.Kind != modeldiff.ChangeModified || ch.FieldPath != "subDiagramKeys" {
-					t.Fatalf("unexpected non-subDiagramKeys parity mismatch for %s %q:\n%s",
-						diag.DiagramType, diag.Name, modeldiff.FormatText(report))
-				}
-				if !expectedEntityKeys[ch.EntityKey] || seenEntityKeys[ch.EntityKey] {
-					t.Fatalf("unexpected entityKey %q in subDiagramKeys parity delta for %s %q (expected %v)",
-						ch.EntityKey, diag.DiagramType, diag.Name, expectedEntityKeys)
-				}
-				seenEntityKeys[ch.EntityKey] = true
-
-				wantAfter := expectedTransformedSubDiagramKeys(ch.Before, inScopeDiagKeys)
-				if ch.After != wantAfter {
-					t.Fatalf("subDiagramKeys parity delta mismatch for %s %q element %s: before=%q after=%q, want %q",
-						diag.DiagramType, diag.Name, ch.EntityKey, ch.Before, ch.After, wantAfter)
-				}
-			}
-			t.Logf("diagram %s %q matched with only %d known out-of-scope subDiagramKeys delta(s)", diag.DiagramType, diag.Name, len(report.Changes))
+			coveredStrict[diag.DiagramType]++
+			strictTotal++
 		})
 	}
 
-	t.Logf("verified strict 0-diff server-vs-client projection parity across %d diagram(s): %v", len(projectWire.Diagrams), coveredStrict)
+	t.Logf("verified strict 0-diff server-vs-client projection parity across %d/%d diagram(s): %v", strictTotal, len(projectWire.Diagrams), coveredStrict)
+	if strictTotal != len(projectWire.Diagrams) {
+		t.Fatalf("expected strict parity for all %d diagrams, got %d", len(projectWire.Diagrams), strictTotal)
+	}
 	if coveredStrict["ClassDiagram"] == 0 {
 		t.Fatalf("expected at least one strict ClassDiagram in sample.vpp, covered=%v", coveredStrict)
 	}
@@ -168,71 +121,6 @@ func TestSnapshotServerVsClientProjectionParityE2E(t *testing.T) {
 	if coveredStrict["BusinessProcessDiagram"] == 0 {
 		t.Fatalf("expected at least one strict BusinessProcessDiagram in sample.vpp, covered=%v", coveredStrict)
 	}
-}
-
-func countOutOfScopeSubDiagramRefs(diagWire *vpclient.SnapshotWire) int {
-	diagIDs := make(map[string]bool, len(diagWire.Diagrams))
-	for _, d := range diagWire.Diagrams {
-		diagIDs[d.ID] = true
-	}
-	count := 0
-	for _, el := range diagWire.Elements {
-		for _, sid := range el.SubDiagramIDs {
-			if sid != "" && !diagIDs[sid] {
-				count++
-			}
-		}
-	}
-	return count
-}
-
-func outOfScopeSubDiagramElementKeys(diagWire *vpclient.SnapshotWire, diagSnap modeldiff.Snapshot) map[string]bool {
-	diagIDs := make(map[string]bool, len(diagWire.Diagrams))
-	for _, d := range diagWire.Diagrams {
-		diagIDs[d.ID] = true
-	}
-	idToKey := make(map[string]string, len(diagSnap.Elements))
-	for _, el := range diagSnap.Elements {
-		if el.VpID != "" {
-			idToKey[el.VpID] = el.Key
-		}
-	}
-	out := make(map[string]bool)
-	for _, el := range diagWire.Elements {
-		for _, sid := range el.SubDiagramIDs {
-			if sid != "" && !diagIDs[sid] {
-				if key, ok := idToKey[el.ID]; ok {
-					out[key] = true
-				}
-				break
-			}
-		}
-	}
-	return out
-}
-
-func expectedTransformedSubDiagramKeys(beforeCSV string, inScopeDiagKeys map[string]bool) string {
-	if beforeCSV == "" {
-		return ""
-	}
-	parts := strings.Split(beforeCSV, ",")
-	seen := make(map[string]bool, len(parts))
-	out := make([]string, 0, len(parts))
-	for _, k := range parts {
-		if k == "" {
-			continue
-		}
-		mapped := k
-		if !inScopeDiagKeys[k] {
-			mapped = modeldiff.DanglingRef
-		}
-		if !seen[mapped] {
-			seen[mapped] = true
-			out = append(out, mapped)
-		}
-	}
-	sort.Strings(out)
-	return strings.Join(out, ",")
 }
 
 func runBridgeCLI(t *testing.T, args ...string) (int, string, string) {

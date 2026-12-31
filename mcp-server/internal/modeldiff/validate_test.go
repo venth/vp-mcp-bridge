@@ -203,6 +203,52 @@ func TestValidateWireCatchesInvariantViolations(t *testing.T) {
 			t.Fatalf("expected 0 violations, got %v", vs)
 		}
 	})
+
+	t.Run("referencedDiagrams validation invariants", func(t *testing.T) {
+		w := minimalValidProjectWire()
+		w.Scope = vpclient.SnapshotScope{Kind: "diagram", RootDiagramID: "d1"}
+		w.Elements[1].SubDiagramIDs = []string{"d1", "d-ref-1"}
+		w.ReferencedDiagrams = []vpclient.WireReferencedDiagram{
+			{ID: "d-ref-1", DiagramType: "BusinessProcessDiagram", Name: "Sub Flow"},
+		}
+		if vs := ValidateWire(w); len(vs) != 0 {
+			t.Fatalf("expected 0 violations for valid diagram-scoped referencedDiagrams, got %v", vs)
+		}
+
+		// Empty ID, empty DiagramType, duplicate ID, overlap with Diagrams
+		wBad := minimalValidProjectWire()
+		wBad.Scope = vpclient.SnapshotScope{Kind: "diagram", RootDiagramID: "d1"}
+		wBad.ReferencedDiagrams = []vpclient.WireReferencedDiagram{
+			{ID: "", DiagramType: "ClassDiagram", Name: "EmptyID"},
+			{ID: "d-ref-1", DiagramType: "", Name: "EmptyType"},
+			{ID: "d-ref-1", DiagramType: "ClassDiagram", Name: "Dup"},
+			{ID: "d1", DiagramType: "ClassDiagram", Name: "OverlapRoot"},
+		}
+		vs := ValidateWire(wBad)
+		if !hasViolationCode(vs, "EMPTY_ID") || !hasViolationCode(vs, "EMPTY_DIAGRAM_TYPE") || !hasViolationCode(vs, "DUPLICATE_ID") {
+			t.Fatalf("expected EMPTY_ID, EMPTY_DIAGRAM_TYPE, DUPLICATE_ID, got %v", vs)
+		}
+
+		// Diagram scope rejects subDiagramId missing from both Diagrams and ReferencedDiagrams
+		wDangling := minimalValidProjectWire()
+		wDangling.Scope = vpclient.SnapshotScope{Kind: "diagram", RootDiagramID: "d1"}
+		wDangling.Elements[1].SubDiagramIDs = []string{"d-missing"}
+		vsDangling := ValidateWire(wDangling)
+		if !hasViolationCode(vsDangling, "DANGLING_REF") {
+			t.Fatalf("expected DANGLING_REF for missing subDiagramId in diagram scope, got %v", vsDangling)
+		}
+
+		// Project scope still requires subDiagramIds to exist in Diagrams (not ReferencedDiagrams)
+		wProj := minimalValidProjectWire()
+		wProj.Elements[1].SubDiagramIDs = []string{"d-ref-only"}
+		wProj.ReferencedDiagrams = []vpclient.WireReferencedDiagram{
+			{ID: "d-ref-only", DiagramType: "ClassDiagram", Name: "RefOnly"},
+		}
+		vsProj := ValidateWire(wProj)
+		if !hasViolationCode(vsProj, "DANGLING_REF") {
+			t.Fatalf("expected DANGLING_REF in project scope when subDiagramId is only in referencedDiagrams, got %v", vsProj)
+		}
+	})
 }
 
 func TestCheckDiagramProjectionConsistency(t *testing.T) {
