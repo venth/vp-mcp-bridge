@@ -568,6 +568,104 @@ func TestSVGOracle_RequirementTextClippingDynamicAndFallback(t *testing.T) {
 	})
 }
 
+func TestSVGOracle_DetectsEllipsisTruncation(t *testing.T) {
+	t.Run("ASCII ellipsis truncation triggers TEXT_TRUNCATED", func(t *testing.T) {
+		svg := `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
+			<g transform="translate(20, 20)">
+				<rect x="0" y="0" width="260" height="120"/>
+				<text x="10" y="24">OrderService</text>
+				<text x="4" y="48">+checkout(orderId : String, amount : double) :...</text>
+			</g>
+		</svg>`
+
+		violations, err := e2e.CheckSVGInvariants(svg, e2e.SVGOracleOptions{
+			ExpectedLabels: []string{"OrderService", "checkout"},
+		})
+		if err != nil {
+			t.Fatalf("CheckSVGInvariants error: %v", err)
+		}
+		assertHasViolationRule(t, violations, "TEXT_TRUNCATED")
+	})
+
+	t.Run("Unicode horizontal ellipsis truncation triggers TEXT_TRUNCATED", func(t *testing.T) {
+		svg := `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
+			<g transform="translate(20, 20)">
+				<rect x="0" y="0" width="260" height="120"/>
+				<text x="10" y="24">StripeGateway</text>
+				<text x="4" y="48"><tspan>+charge(orderId : String, amount : double) : b…</tspan></text>
+			</g>
+		</svg>`
+
+		violations, err := e2e.CheckSVGInvariants(svg, e2e.SVGOracleOptions{
+			ExpectedLabels: []string{"StripeGateway", "charge"},
+		})
+		if err != nil {
+			t.Fatalf("CheckSVGInvariants error: %v", err)
+		}
+		assertHasViolationRule(t, violations, "TEXT_TRUNCATED")
+	})
+
+	t.Run("intentional ellipsis in ExpectedLabels is allowed", func(t *testing.T) {
+		svg := `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
+			<rect x="20" y="20" width="260" height="80"/>
+			<text x="30" y="50">Loading...</text>
+		</svg>`
+
+		violations, err := e2e.CheckSVGInvariants(svg, e2e.SVGOracleOptions{
+			ExpectedLabels: []string{"Loading..."},
+		})
+		if err != nil {
+			t.Fatalf("CheckSVGInvariants error: %v", err)
+		}
+		if len(violations) != 0 {
+			t.Fatalf("expected 0 violations for expected ellipsis label, got: %+v", violations)
+		}
+	})
+
+	t.Run("full non-truncated operation signature passes cleanly", func(t *testing.T) {
+		svg := `<svg xmlns="http://www.w3.org/2000/svg" width="420" height="200">
+			<g transform="translate(20, 20)">
+				<rect x="0" y="0" width="340" height="130"/>
+				<text x="10" y="24">OrderService</text>
+				<text x="4" y="48">+checkout(orderId : String, amount : double) : boolean</text>
+			</g>
+		</svg>`
+
+		violations, err := e2e.CheckSVGInvariants(svg, e2e.SVGOracleOptions{
+			ExpectedLabels: []string{"OrderService", "checkout"},
+		})
+		if err != nil {
+			t.Fatalf("CheckSVGInvariants error: %v", err)
+		}
+		if len(violations) != 0 {
+			t.Fatalf("expected 0 violations for full signature, got: %+v", violations)
+		}
+	})
+}
+
+func TestSVGOracle_ParsesPolygons(t *testing.T) {
+	svg := `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+		<g transform="translate(10, 20)">
+			<polygon points="50,80 44,92 56,92"/>
+		</g>
+	</svg>`
+
+	parsed, err := e2e.ParseSVG(svg)
+	if err != nil {
+		t.Fatalf("ParseSVG error: %v", err)
+	}
+	if len(parsed.Polygons) != 1 {
+		t.Fatalf("expected 1 polygon, got %d: %+v", len(parsed.Polygons), parsed.Polygons)
+	}
+	p := parsed.Polygons[0]
+	if len(p.Points) != 3 {
+		t.Fatalf("expected 3 polygon vertices, got %d", len(p.Points))
+	}
+	if p.Points[0].X != 60 || p.Points[0].Y != 100 {
+		t.Fatalf("expected first transformed vertex (60,100), got (%.1f,%.1f)", p.Points[0].X, p.Points[0].Y)
+	}
+}
+
 func assertHasViolationRule(t *testing.T, violations []e2e.SVGViolation, wantRule string) {
 	t.Helper()
 	for _, v := range violations {

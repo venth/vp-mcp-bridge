@@ -5,7 +5,7 @@ For creating 3+ elements or relationships at once, prefer `vp_batch_mutate` (see
 ## Core UML & Class Diagrams
 
 - **Element types:** `Package`, `Class`, `Interface`, `Actor`, `UseCase`, `Attribute` (requires `parent_id`), `Operation` (requires `parent_id`), `NOTE`.
-- **Relationships:** `Association`, `Dependency`, `Generalization`, `Realization`, `Usage`.
+- **Relationships:** `Association`, `Dependency`, `Generalization` (`subtype -> supertype`), `Realization` (`implementer -> interface`), `Usage`.
 - **`attribute` sub-object (`Attribute`):**
   - `visibility`: `public`, `private`, `protected`, `package`
   - `type` / `type_id` (mutually exclusive): textual type name or classifier element ID; pass `type: ""` on update to clear (not `type_id: ""`)
@@ -21,7 +21,7 @@ For creating 3+ elements or relationships at once, prefer `vp_batch_mutate` (see
 - **Lifelines:** `model_type: "InteractionLifeLine"` with optional `base_classifier_id` (`Class`, `Interface`, `Component`, `Actor`). On `vp_update_element`, pass `base_classifier_id: ""` to detach. Placing a lifeline/actor without explicit `height` defaults to `300px` tall with `100px` horizontal spacing.
 - **Messages & Automatic Geometry:** `relationship_type: "Message"` with:
   - `message_kind`: `synch` (default), `asynch`, `reply`, `create`, `destroy`, `send`
-  - `operation_id`: `Operation` element ID (supported for `synch` and `asynch`)
+  - `operation_id`: `Operation` element ID (supported for `synch` and `asynch`). Omit `name` when `operation_id` is set — Visual Paradigm renders `name` + the bound operation signature together, so setting both produces doubled labels like `checkout checkout(...)`.
   - `guard`: optional guard expression
   - `message_y`: optional non-negative vertical Y coordinate on an `InteractionDiagram` (valid only for `Message` on `InteractionDiagram`). Omit `message_y` for automatic vertical stacking (`+50px` below the lowest existing message); self-messages (`from_id == to_id` on the same shape) automatically route as a 4-point loop (`55x30px`) with subsequent messages stepping below the loop's lower Y. Pass explicit `message_y` when inserting messages into an existing sequence diagram or aligning inside `CombinedFragment` operands.
   - **Lifeline Auto-Extension:** Creating a `Message` on an `InteractionDiagram` automatically extends all lifeline/actor heights to at least `bottomMessageY + 60px` without shifting `x`, `y`, or `width`.

@@ -155,11 +155,12 @@ class SampleFixtureGeneratorTest {
     assertThat(ctx.stateOf(notes.get(0)).get("description")).isEqualTo("Sample fixture note");
     assertThat(ctx.stateOf(notes.get(0)).get("documentation")).isEqualTo("Sample fixture note");
 
-    // Realization & Associations
+    // Realization & Associations (VP 18.1 stores IRealization inverted: from=interface,
+    // to=implementer)
     List<Object> realizations = ctx.createdByType.get(IRealization.class);
     assertThat(realizations).hasSize(1);
-    assertThat(ctx.stateOf(realizations.get(0)).get("from")).isSameAs(emailNotifier);
-    assertThat(ctx.stateOf(realizations.get(0)).get("to")).isSameAs(notifier);
+    assertThat(ctx.stateOf(realizations.get(0)).get("from")).isSameAs(notifier);
+    assertThat(ctx.stateOf(realizations.get(0)).get("to")).isSameAs(emailNotifier);
 
     List<Object> associations = ctx.createdByType.get(IAssociation.class);
     assertThat(associations).hasSize(2);

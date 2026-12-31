@@ -1,5 +1,5 @@
 {
-  "contentHash": "sha256:19662f132e831e31f975f0b0eba945b584bf4823fa0b306c899843281616c18a",
+  "contentHash": "sha256:4eddc760e76eb2eedfdb98c4be73fa78e259dfefea65b930e29e9f9eca095063",
   "diagrams": [
     {
       "diagramType": "InteractionDiagram",
@@ -7,8 +7,7 @@
       "edges": [
         {
           "modelType": "Message",
-          "name": "checkout",
-          "relationshipKey": "Message|InteractionLifeLine:order|InteractionLifeLine:service|checkout|mk=synch;op=checkout;opKey=Package%3AOrderDomain%2FClass%3AOrderService%2FOperation%3Acheckout(String,double)|",
+          "relationshipKey": "Message|InteractionLifeLine:order|InteractionLifeLine:service||mk=synch;op=checkout;opKey=Package%3AOrderDomain%2FClass%3AOrderService%2FOperation%3Acheckout(String,double)|",
           "sequenceIndex": 0,
           "sourceNodeKey": "InteractionLifeLine:order",
           "targetNodeKey": "InteractionLifeLine:service"
@@ -23,16 +22,14 @@
         },
         {
           "modelType": "Message",
-          "name": "validateOrder",
-          "relationshipKey": "Message|InteractionLifeLine:service|InteractionLifeLine:service|validateOrder|mk=synch;op=validateOrder;opKey=Package%3AOrderDomain%2FClass%3AOrderService%2FOperation%3AvalidateOrder(String)|",
+          "relationshipKey": "Message|InteractionLifeLine:service|InteractionLifeLine:service||mk=synch;op=validateOrder;opKey=Package%3AOrderDomain%2FClass%3AOrderService%2FOperation%3AvalidateOrder(String)|",
           "sequenceIndex": 2,
           "sourceNodeKey": "InteractionLifeLine:service",
           "targetNodeKey": "InteractionLifeLine:service"
         },
         {
           "modelType": "Message",
-          "name": "charge",
-          "relationshipKey": "Message|InteractionLifeLine:service|InteractionLifeLine:gateway|charge|mk=synch;op=charge;opKey=Package%3AOrderDomain%2FClass%3AStripeGateway%2FOperation%3Acharge(String,double)|",
+          "relationshipKey": "Message|InteractionLifeLine:service|InteractionLifeLine:gateway||mk=synch;op=charge;opKey=Package%3AOrderDomain%2FClass%3AStripeGateway%2FOperation%3Acharge(String,double)|",
           "sequenceIndex": 3,
           "sourceNodeKey": "InteractionLifeLine:service",
           "targetNodeKey": "InteractionLifeLine:gateway"
@@ -247,6 +244,17 @@
       "targetKey": "InteractionLifeLine:service"
     },
     {
+      "key": "Message|InteractionLifeLine:order|InteractionLifeLine:service||mk=synch;op=checkout;opKey=Package%3AOrderDomain%2FClass%3AOrderService%2FOperation%3Acheckout(String,double)|",
+      "message": {
+        "messageKind": "synch",
+        "operationKey": "Package:OrderDomain/Class:OrderService/Operation:checkout(String,double)",
+        "operationName": "checkout"
+      },
+      "modelType": "Message",
+      "sourceKey": "InteractionLifeLine:order",
+      "targetKey": "InteractionLifeLine:service"
+    },
+    {
       "key": "Message|InteractionLifeLine:order|InteractionLifeLine:service|attachCorrelationId|mk=asynch|",
       "message": {
         "messageKind": "asynch"
@@ -257,26 +265,13 @@
       "targetKey": "InteractionLifeLine:service"
     },
     {
-      "key": "Message|InteractionLifeLine:order|InteractionLifeLine:service|checkout|mk=synch;op=checkout;opKey=Package%3AOrderDomain%2FClass%3AOrderService%2FOperation%3Acheckout(String,double)|",
-      "message": {
-        "messageKind": "synch",
-        "operationKey": "Package:OrderDomain/Class:OrderService/Operation:checkout(String,double)",
-        "operationName": "checkout"
-      },
-      "modelType": "Message",
-      "name": "checkout",
-      "sourceKey": "InteractionLifeLine:order",
-      "targetKey": "InteractionLifeLine:service"
-    },
-    {
-      "key": "Message|InteractionLifeLine:service|InteractionLifeLine:gateway|charge|mk=synch;op=charge;opKey=Package%3AOrderDomain%2FClass%3AStripeGateway%2FOperation%3Acharge(String,double)|",
+      "key": "Message|InteractionLifeLine:service|InteractionLifeLine:gateway||mk=synch;op=charge;opKey=Package%3AOrderDomain%2FClass%3AStripeGateway%2FOperation%3Acharge(String,double)|",
       "message": {
         "messageKind": "synch",
         "operationKey": "Package:OrderDomain/Class:StripeGateway/Operation:charge(String,double)",
         "operationName": "charge"
       },
       "modelType": "Message",
-      "name": "charge",
       "sourceKey": "InteractionLifeLine:service",
       "targetKey": "InteractionLifeLine:gateway"
     },
@@ -291,14 +286,13 @@
       "targetKey": "InteractionLifeLine:order"
     },
     {
-      "key": "Message|InteractionLifeLine:service|InteractionLifeLine:service|validateOrder|mk=synch;op=validateOrder;opKey=Package%3AOrderDomain%2FClass%3AOrderService%2FOperation%3AvalidateOrder(String)|",
+      "key": "Message|InteractionLifeLine:service|InteractionLifeLine:service||mk=synch;op=validateOrder;opKey=Package%3AOrderDomain%2FClass%3AOrderService%2FOperation%3AvalidateOrder(String)|",
       "message": {
         "messageKind": "synch",
         "operationKey": "Package:OrderDomain/Class:OrderService/Operation:validateOrder(String)",
         "operationName": "validateOrder"
       },
       "modelType": "Message",
-      "name": "validateOrder",
       "sourceKey": "InteractionLifeLine:service",
       "targetKey": "InteractionLifeLine:service"
     }

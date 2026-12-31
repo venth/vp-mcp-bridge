@@ -17,6 +17,7 @@ import com.vp.plugin.model.IRelationship;
 import com.vp.plugin.model.IStereotype;
 import io.github.venth.vpmcp.adapter.ModelLabelResolver;
 import io.github.venth.vpmcp.adapter.SemanticDetailExtractor;
+import io.github.venth.vpmcp.adapter.VpRelationshipDirection;
 import io.github.venth.vpmcp.domain.MessageDetailsDto;
 import io.github.venth.vpmcp.domain.snapshot.SnapshotDiagramDto;
 import io.github.venth.vpmcp.domain.snapshot.SnapshotDiagramEdgeDto;
@@ -359,9 +360,12 @@ final class SnapshotDiagramExtractor {
       String name = model != null ? sanitizePlain(model.getName()) : "";
       List<String> stereotypes = extractSortedStereotypes(model);
 
-      String sourceNodeId =
+      boolean inverted = VpRelationshipDirection.hasInvertedVpEndpoints(connector);
+      String rawFromNodeId =
           resolveEndpointId(connector.getFromShape(), connector.getFromConnector());
-      String targetNodeId = resolveEndpointId(connector.getToShape(), connector.getToConnector());
+      String rawToNodeId = resolveEndpointId(connector.getToShape(), connector.getToConnector());
+      String sourceNodeId = inverted ? rawToNodeId : rawFromNodeId;
+      String targetNodeId = inverted ? rawFromNodeId : rawToNodeId;
 
       Point firstPoint = extractFirstPoint(connector);
       int sortY = firstPoint != null ? firstPoint.y : Integer.MAX_VALUE;

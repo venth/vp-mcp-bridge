@@ -5,6 +5,7 @@ import static io.github.venth.vpmcp.adapter.batch.BatchModels.phase1Conflict;
 import com.vp.plugin.model.IGeneralization;
 import com.vp.plugin.model.IModelElement;
 import com.vp.plugin.model.IProject;
+import io.github.venth.vpmcp.adapter.VpRelationshipDirection;
 import io.github.venth.vpmcp.adapter.batch.BatchModels.AliasMeta;
 import io.github.venth.vpmcp.adapter.batch.BatchModels.ResolvedRef;
 import io.github.venth.vpmcp.adapter.write.RelationshipWriteDelegate;
@@ -86,13 +87,14 @@ final class BatchGeneralizationCycleGuard {
         IModelElement currentElem = resolveCachedElement(project, currentKey, elementCache);
         if (currentElem != null) {
           com.vp.plugin.model.ISimpleRelationship[] outgoing =
-              currentElem.toFromRelationshipArray();
+              VpRelationshipDirection.outgoingGeneralizations(currentElem);
           if (outgoing != null) {
             for (com.vp.plugin.model.ISimpleRelationship rel : outgoing) {
               if (!(rel instanceof IGeneralization)) {
                 continue;
               }
-              IModelElement next = rel.getTo();
+              IModelElement next =
+                  VpRelationshipDirection.generalizationTarget((IGeneralization) rel);
               if (next == null) {
                 continue;
               }

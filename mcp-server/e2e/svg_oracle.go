@@ -54,13 +54,27 @@ type SVGText struct {
 	ClipRect *SVGRect
 }
 
+// SVGPoint represents a 2D point in SVG canvas coordinates.
+type SVGPoint struct {
+	X float64
+	Y float64
+}
+
+// SVGPolygon represents a rendered <polygon> element in SVG canvas coordinates.
+type SVGPolygon struct {
+	Points  []SVGPoint
+	CenterX float64
+	CenterY float64
+}
+
 // ParsedSVG holds extracted geometry and text from a Visual Paradigm SVG export.
 type ParsedSVG struct {
-	ViewBox *SVGRect
-	Width   float64
-	Height  float64
-	Texts   []SVGText
-	Rects   []SVGRect
+	ViewBox  *SVGRect
+	Width    float64
+	Height   float64
+	Texts    []SVGText
+	Rects    []SVGRect
+	Polygons []SVGPolygon
 }
 
 // SVGOracleOptions configures the geometric invariant checks performed by
@@ -238,6 +252,17 @@ func ParseSVG(svgMarkup string) (ParsedSVG, error) {
 						clipRects[clipPathID] = r
 					} else if !inDefs && r.Width > 0 && r.Height > 0 {
 						result.Rects = append(result.Rects, r)
+					}
+				}
+
+			case "polygon":
+				if !inDefs && clipPathID == "" {
+					for _, a := range t.Attr {
+						if a.Name.Local == "points" {
+							if poly, ok := parseSVGPolygon(a.Value, ox, oy); ok {
+								result.Polygons = append(result.Polygons, poly)
+							}
+						}
 					}
 				}
 
@@ -441,8 +466,39 @@ func CheckSVGInvariants(svgMarkup string, opts SVGOracleOptions) ([]SVGViolation
 		}
 	}
 
-	// 3. Text clipping / collapsed-box heuristics (deterministic, zero font-metric guessing).
+	// 3. Text clipping / truncation / collapsed-box heuristics (deterministic, zero font-metric guessing).
 	if !opts.SkipTextClipping {
+		// 3.0 Horizontal ellipsis truncation detection ("..." or "…").
+		var expectedEllipsisLabels []string
+		for _, want := range opts.ExpectedLabels {
+			normWant := normalizeWhitespace(want)
+			if strings.HasSuffix(normWant, "...") || strings.HasSuffix(normWant, "…") {
+				expectedEllipsisLabels = append(expectedEllipsisLabels, normWant)
+			}
+		}
+		for _, tn := range nonWatermarkTexts {
+			trimmed := normalizeWhitespace(tn.Text)
+			if !strings.HasSuffix(trimmed, "...") && !strings.HasSuffix(trimmed, "…") {
+				continue
+			}
+			allowed := false
+			for _, exp := range expectedEllipsisLabels {
+				if trimmed == exp || strings.Contains(trimmed, exp) {
+					allowed = true
+					break
+				}
+			}
+			if !allowed {
+				violations = append(violations, SVGViolation{
+					Rule: "TEXT_TRUNCATED",
+					Message: fmt.Sprintf(
+						"SVG text %q at (x=%.1f, y=%.1f) ends with ellipsis truncation; widen the enclosing shape so full labels/signatures render cleanly",
+						tn.Text, tn.X, tn.Y,
+					),
+				})
+			}
+		}
+
 		// 3a. SVG clip-path box bounds vs text anchor coordinates.
 		for _, tn := range nonWatermarkTexts {
 			if tn.ClipRect == nil {
@@ -961,6 +1017,28 @@ func splitNumericArgs(s string) []float64 {
 		}
 	}
 	return out
+}
+
+func parseSVGPolygon(raw string, ox, oy float64) (SVGPolygon, bool) {
+	nums := splitNumericArgs(raw)
+	if len(nums) < 6 || len(nums)%2 != 0 {
+		return SVGPolygon{}, false
+	}
+	pts := make([]SVGPoint, 0, len(nums)/2)
+	var sumX, sumY float64
+	for i := 0; i < len(nums); i += 2 {
+		x := nums[i] + ox
+		y := nums[i+1] + oy
+		pts = append(pts, SVGPoint{X: x, Y: y})
+		sumX += x
+		sumY += y
+	}
+	n := float64(len(pts))
+	return SVGPolygon{
+		Points:  pts,
+		CenterX: sumX / n,
+		CenterY: sumY / n,
+	}, true
 }
 
 func parseSVGFloat(s string) (float64, error) {

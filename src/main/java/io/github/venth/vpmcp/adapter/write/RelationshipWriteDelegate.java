@@ -16,6 +16,7 @@ import com.vp.plugin.model.ISimpleRelationship;
 import com.vp.plugin.model.ITransition2;
 import io.github.venth.vpmcp.adapter.DeploymentDetailExtractor;
 import io.github.venth.vpmcp.adapter.EdtExecutor;
+import io.github.venth.vpmcp.adapter.VpRelationshipDirection;
 import io.github.venth.vpmcp.adapter.write.SequenceGeometrySupport.MessageRoutingPlan;
 import io.github.venth.vpmcp.adapter.write.SequenceGeometrySupport.ShapeBoundsSnapshot;
 import io.github.venth.vpmcp.domain.ActivityElementSpec;
@@ -321,7 +322,8 @@ public final class RelationshipWriteDelegate {
                   IDiagramElement connector;
                   try {
                     connector =
-                        resolvedDiagramManager.createConnector(
+                        VpRelationshipDirection.createConnector(
+                            resolvedDiagramManager,
                             resolvedDiagram,
                             rel,
                             resolvedFromShape,
@@ -383,7 +385,7 @@ public final class RelationshipWriteDelegate {
 
     while (!queue.isEmpty()) {
       IModelElement current = queue.poll();
-      ISimpleRelationship[] outgoing = current.toFromRelationshipArray();
+      ISimpleRelationship[] outgoing = VpRelationshipDirection.outgoingGeneralizations(current);
       if (outgoing == null) {
         continue;
       }
@@ -391,7 +393,7 @@ public final class RelationshipWriteDelegate {
         if (!(rel instanceof IGeneralization)) {
           continue;
         }
-        IModelElement next = rel.getTo();
+        IModelElement next = VpRelationshipDirection.generalizationTarget((IGeneralization) rel);
         if (next == null) {
           continue;
         }

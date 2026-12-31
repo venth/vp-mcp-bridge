@@ -1016,6 +1016,96 @@ class SnapshotExportServiceTest {
     assertThat(dtoSandboxed.getElements()).hasSize(2);
   }
 
+  @Test
+  void shouldNormalizeInvertedVpGeneralizationAndRealizationEndpointsInSnapshot() {
+    IClass baseOrder = simpleClass("cls-base", "BaseOrder", null, null, null);
+    IClass onlineOrder = simpleClass("cls-sub", "OnlineOrder", null, null, null);
+    IClass iface = simpleClass("cls-iface", "PaymentGateway", null, null, null);
+    IClass stripe = simpleClass("cls-impl", "StripeGateway", null, null, null);
+
+    // VP 18.1 native storage: from=supertype/interface, to=subtype/implementer
+    com.vp.plugin.model.IGeneralization gen =
+        proxy(
+            com.vp.plugin.model.IGeneralization.class,
+            Map.of(
+                "getId",
+                "rel-gen",
+                "getModelType",
+                "Generalization",
+                "getName",
+                "",
+                "getFrom",
+                baseOrder,
+                "getTo",
+                onlineOrder));
+    com.vp.plugin.model.IRealization real =
+        proxy(
+            com.vp.plugin.model.IRealization.class,
+            Map.of(
+                "getId",
+                "rel-real",
+                "getModelType",
+                "Realization",
+                "getName",
+                "",
+                "getFrom",
+                iface,
+                "getTo",
+                stripe));
+
+    IShapeUIModel shBase = shape("sh-base", "Class", baseOrder, null);
+    IShapeUIModel shSub = shape("sh-sub", "Class", onlineOrder, null);
+    IShapeUIModel shIface = shape("sh-iface", "Class", iface, null);
+    IShapeUIModel shImpl = shape("sh-impl", "Class", stripe, null);
+
+    // VP 18.1 connectors also have fromShape=supertype/interface, toShape=subtype/implementer
+    IConnectorUIModel connGen = connector("c-gen", gen, shBase, shSub, null);
+    IConnectorUIModel connReal = connector("c-real", real, shIface, shImpl, null);
+
+    IDiagramUIModel diag =
+        diagram(
+            "diag-cls",
+            "ClassDiagram",
+            "Order Domain",
+            new IShapeUIModel[] {shBase, shSub, shIface, shImpl},
+            new IConnectorUIModel[] {connGen, connReal});
+
+    IProject proj =
+        project(
+            "OrderModel", List.of(baseOrder, onlineOrder, iface, stripe, gen, real), List.of(diag));
+    SnapshotWireDto snap =
+        serviceFor(proj, 100, 100, 10)
+            .exportDiagramSnapshot("diag-cls", false, false)
+            .orElseThrow();
+
+    assertThat(snap.getRelationships())
+        .anySatisfy(
+            r -> {
+              assertThat(r.getModelType()).isEqualTo("Generalization");
+              assertThat(r.getSourceId()).isEqualTo("cls-sub");
+              assertThat(r.getTargetId()).isEqualTo("cls-base");
+            })
+        .anySatisfy(
+            r -> {
+              assertThat(r.getModelType()).isEqualTo("Realization");
+              assertThat(r.getSourceId()).isEqualTo("cls-impl");
+              assertThat(r.getTargetId()).isEqualTo("cls-iface");
+            });
+    assertThat(snap.getDiagrams().get(0).getEdges())
+        .anySatisfy(
+            e -> {
+              assertThat(e.getModelType()).isEqualTo("Generalization");
+              assertThat(e.getSourceNodeId()).isEqualTo("sh-sub");
+              assertThat(e.getTargetNodeId()).isEqualTo("sh-base");
+            })
+        .anySatisfy(
+            e -> {
+              assertThat(e.getModelType()).isEqualTo("Realization");
+              assertThat(e.getSourceNodeId()).isEqualTo("sh-impl");
+              assertThat(e.getTargetNodeId()).isEqualTo("sh-iface");
+            });
+  }
+
   private static IDiagramUIModel diagram(
       String id, String type, String name, IShapeUIModel[] shapes, IConnectorUIModel[] connectors) {
     return proxy(

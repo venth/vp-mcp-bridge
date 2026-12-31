@@ -1,5 +1,5 @@
 {
-  "contentHash": "sha256:5c65e32a9f417d0df8b90aa0491b4388d02a79069ee75ca02807513cfedd6b51",
+  "contentHash": "sha256:d7526d54c3d02e4bd2747bfe85d0419071c8c5566364aafdef819d5b3e64e4ec",
   "diagrams": [
     {
       "diagramType": "RequirementDiagram",
@@ -7,26 +7,38 @@
       "edges": [
         {
           "modelType": "RequirementDerive",
-          "relationshipKey": "RequirementDerive|Package:BrakingSafety/Requirement:Emergency Braking Safety[reqId=REQ-BRK-001]|Package:BrakingSafety/Requirement:ABS Wheel Lock Prevention[reqId=REQ-BRK-003]|||",
-          "sourceNodeKey": "Package:BrakingSafety/Requirement:Emergency Braking Safety[reqId=REQ-BRK-001]",
-          "targetNodeKey": "Package:BrakingSafety/Requirement:ABS Wheel Lock Prevention[reqId=REQ-BRK-003]"
+          "relationshipKey": "RequirementDerive|Package:BrakingSafety/Requirement:ABS Wheel Lock Prevention[reqId=REQ-BRK-003]|Package:BrakingSafety/Requirement:Emergency Braking Safety[reqId=REQ-BRK-001]|||deriveReqt",
+          "sourceNodeKey": "Package:BrakingSafety/Requirement:ABS Wheel Lock Prevention[reqId=REQ-BRK-003]",
+          "stereotypes": [
+            "deriveReqt"
+          ],
+          "targetNodeKey": "Package:BrakingSafety/Requirement:Emergency Braking Safety[reqId=REQ-BRK-001]"
         },
         {
           "modelType": "RequirementDerive",
-          "relationshipKey": "RequirementDerive|Package:BrakingSafety/Requirement:Emergency Braking Safety[reqId=REQ-BRK-001]|Package:BrakingSafety/Requirement:Stopping Distance Limit[reqId=REQ-BRK-002]|||",
-          "sourceNodeKey": "Package:BrakingSafety/Requirement:Emergency Braking Safety[reqId=REQ-BRK-001]",
-          "targetNodeKey": "Package:BrakingSafety/Requirement:Stopping Distance Limit[reqId=REQ-BRK-002]"
+          "relationshipKey": "RequirementDerive|Package:BrakingSafety/Requirement:Stopping Distance Limit[reqId=REQ-BRK-002]|Package:BrakingSafety/Requirement:Emergency Braking Safety[reqId=REQ-BRK-001]|||deriveReqt",
+          "sourceNodeKey": "Package:BrakingSafety/Requirement:Stopping Distance Limit[reqId=REQ-BRK-002]",
+          "stereotypes": [
+            "deriveReqt"
+          ],
+          "targetNodeKey": "Package:BrakingSafety/Requirement:Emergency Braking Safety[reqId=REQ-BRK-001]"
         },
         {
           "modelType": "Satisfy",
-          "relationshipKey": "Satisfy|Package:BrakingSafety/Component:BrakingController|Package:BrakingSafety/Requirement:ABS Wheel Lock Prevention[reqId=REQ-BRK-003]|||",
+          "relationshipKey": "Satisfy|Package:BrakingSafety/Component:BrakingController|Package:BrakingSafety/Requirement:ABS Wheel Lock Prevention[reqId=REQ-BRK-003]|||satisfy",
           "sourceNodeKey": "Package:BrakingSafety/Component:BrakingController",
+          "stereotypes": [
+            "satisfy"
+          ],
           "targetNodeKey": "Package:BrakingSafety/Requirement:ABS Wheel Lock Prevention[reqId=REQ-BRK-003]"
         },
         {
           "modelType": "Verify",
-          "relationshipKey": "Verify|Package:BrakingSafety/TestCase:Verify Emergency Stopping Distance|Package:BrakingSafety/Requirement:Stopping Distance Limit[reqId=REQ-BRK-002]|||",
+          "relationshipKey": "Verify|Package:BrakingSafety/TestCase:Verify Emergency Stopping Distance|Package:BrakingSafety/Requirement:Stopping Distance Limit[reqId=REQ-BRK-002]|||verify",
           "sourceNodeKey": "Package:BrakingSafety/TestCase:Verify Emergency Stopping Distance",
+          "stereotypes": [
+            "verify"
+          ],
           "targetNodeKey": "Package:BrakingSafety/Requirement:Stopping Distance Limit[reqId=REQ-BRK-002]"
         }
       ],
@@ -254,21 +266,30 @@
   },
   "relationships": [
     {
-      "key": "RequirementDerive|Package:BrakingSafety/Requirement:Emergency Braking Safety[reqId=REQ-BRK-001]|Package:BrakingSafety/Requirement:ABS Wheel Lock Prevention[reqId=REQ-BRK-003]|||",
+      "key": "RequirementDerive|Package:BrakingSafety/Requirement:ABS Wheel Lock Prevention[reqId=REQ-BRK-003]|Package:BrakingSafety/Requirement:Emergency Braking Safety[reqId=REQ-BRK-001]|||deriveReqt",
       "modelType": "RequirementDerive",
-      "sourceKey": "Package:BrakingSafety/Requirement:Emergency Braking Safety[reqId=REQ-BRK-001]",
-      "targetKey": "Package:BrakingSafety/Requirement:ABS Wheel Lock Prevention[reqId=REQ-BRK-003]"
+      "sourceKey": "Package:BrakingSafety/Requirement:ABS Wheel Lock Prevention[reqId=REQ-BRK-003]",
+      "stereotypes": [
+        "deriveReqt"
+      ],
+      "targetKey": "Package:BrakingSafety/Requirement:Emergency Braking Safety[reqId=REQ-BRK-001]"
     },
     {
-      "key": "RequirementDerive|Package:BrakingSafety/Requirement:Emergency Braking Safety[reqId=REQ-BRK-001]|Package:BrakingSafety/Requirement:Stopping Distance Limit[reqId=REQ-BRK-002]|||",
+      "key": "RequirementDerive|Package:BrakingSafety/Requirement:Stopping Distance Limit[reqId=REQ-BRK-002]|Package:BrakingSafety/Requirement:Emergency Braking Safety[reqId=REQ-BRK-001]|||deriveReqt",
       "modelType": "RequirementDerive",
-      "sourceKey": "Package:BrakingSafety/Requirement:Emergency Braking Safety[reqId=REQ-BRK-001]",
-      "targetKey": "Package:BrakingSafety/Requirement:Stopping Distance Limit[reqId=REQ-BRK-002]"
+      "sourceKey": "Package:BrakingSafety/Requirement:Stopping Distance Limit[reqId=REQ-BRK-002]",
+      "stereotypes": [
+        "deriveReqt"
+      ],
+      "targetKey": "Package:BrakingSafety/Requirement:Emergency Braking Safety[reqId=REQ-BRK-001]"
     },
     {
-      "key": "Satisfy|Package:BrakingSafety/Component:BrakingController|Package:BrakingSafety/Requirement:ABS Wheel Lock Prevention[reqId=REQ-BRK-003]|||",
+      "key": "Satisfy|Package:BrakingSafety/Component:BrakingController|Package:BrakingSafety/Requirement:ABS Wheel Lock Prevention[reqId=REQ-BRK-003]|||satisfy",
       "modelType": "Satisfy",
       "sourceKey": "Package:BrakingSafety/Component:BrakingController",
+      "stereotypes": [
+        "satisfy"
+      ],
       "targetKey": "Package:BrakingSafety/Requirement:ABS Wheel Lock Prevention[reqId=REQ-BRK-003]"
     },
     {
@@ -278,9 +299,12 @@
       "targetKey": "Package:BrakingSafety/Requirement:Stopping Distance Limit[reqId=REQ-BRK-002]"
     },
     {
-      "key": "Verify|Package:BrakingSafety/TestCase:Verify Emergency Stopping Distance|Package:BrakingSafety/Requirement:Stopping Distance Limit[reqId=REQ-BRK-002]|||",
+      "key": "Verify|Package:BrakingSafety/TestCase:Verify Emergency Stopping Distance|Package:BrakingSafety/Requirement:Stopping Distance Limit[reqId=REQ-BRK-002]|||verify",
       "modelType": "Verify",
       "sourceKey": "Package:BrakingSafety/TestCase:Verify Emergency Stopping Distance",
+      "stereotypes": [
+        "verify"
+      ],
       "targetKey": "Package:BrakingSafety/Requirement:Stopping Distance Limit[reqId=REQ-BRK-002]"
     }
   ],
