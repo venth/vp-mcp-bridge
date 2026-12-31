@@ -1124,7 +1124,7 @@ func TestGoldenSysMLRequirementsLive(t *testing.T) {
 	// Verify all 3 oracles (golden snapshot + SVG oracle incl. non-clipped Requirement boxes + linter).
 	// Note: VP 18.1 renders auto-numbered userID ("REQ001"..) in the SVG ID compartment while
 	// storing requirement_id ("REQ-BRK-001"..) on the model (verified strictly by Oracle 1).
-	_, _ = assertAllThreeOracles(
+	_, reqGraph := assertAllThreeOracles(
 		t, ctx, session, client,
 		reqDiagID,
 		"sysml_braking_safety_requirements.json",
@@ -1145,6 +1145,44 @@ func TestGoldenSysMLRequirementsLive(t *testing.T) {
 			"<<satisfy>>",
 		},
 	)
+
+	// Guard against docs/vp-18-quirks.md §4 (setRequestResetCaption*(true) breaking
+	// DiagramManager.openAndLayoutDiagram on RequirementDiagram and leaving every shape
+	// stuck at its pre-layout coordinates). Assert that hierarchical layout actually
+	// repositioned the placed shapes without pinning exact VP build pixel coordinates.
+	preLayoutPos := map[string][2]int{
+		reqBatch.Aliases["sh_req_root"]:     {260, 40},
+		reqBatch.Aliases["sh_req_distance"]: {40, 340},
+		reqBatch.Aliases["sh_req_abs"]:      {420, 340},
+		reqBatch.Aliases["sh_tc_stopping"]:  {60, 660},
+		reqBatch.Aliases["sh_comp_ecu"]:     {460, 660},
+	}
+	seenCount := 0
+	movedCount := 0
+	for _, n := range reqGraph.Nodes {
+		pre, ok := preLayoutPos[n.ID]
+		if !ok {
+			continue
+		}
+		seenCount++
+		if n.Bounds == nil {
+			t.Fatalf("expected post-layout bounds for node %q (%s)", n.Name, n.ID)
+		}
+		if n.Bounds.X != pre[0] || n.Bounds.Y != pre[1] {
+			movedCount++
+		}
+		t.Logf("Post-layout RequirementDiagram node %q: (%d,%d %dx%d) [pre=(%d,%d)]",
+			n.Name, n.Bounds.X, n.Bounds.Y, n.Bounds.Width, n.Bounds.Height, pre[0], pre[1])
+	}
+	if seenCount != len(preLayoutPos) {
+		t.Fatalf("expected %d placed RequirementDiagram nodes in graph, found %d", len(preLayoutPos), seenCount)
+	}
+	if movedCount < 3 {
+		t.Fatalf(
+			"RequirementDiagram openAndLayoutDiagram regression: only %d/%d shapes moved from their pre-layout coordinates",
+			movedCount, len(preLayoutPos),
+		)
+	}
 
 	// Verify multi-hop traceability traversal from req_root reaches req_distance (depth 1, transit)
 	// and comp_ecu (depth 2, trace).

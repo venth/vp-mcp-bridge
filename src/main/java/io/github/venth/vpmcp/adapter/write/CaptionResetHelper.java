@@ -7,19 +7,22 @@ import com.vp.plugin.diagram.shape.IBPPoolUIModel;
 import com.vp.plugin.model.IModelElement;
 
 /**
- * Resets Visual Paradigm 18.1 caption bounds and reset-request flags on API-created or updated
- * diagram elements so labels render immediately without requiring manual UI double-clicks.
+ * Resets Visual Paradigm 18.1 caption bounds on API-created or updated diagram elements so labels
+ * render immediately without requiring manual UI double-clicks.
  *
  * <p>BPMN {@link IBPPoolUIModel} and {@link IBPLaneUIModel} shapes are intentionally excluded so
- * their vertical swimlane header captions remain intact and are not displaced.
+ * their vertical swimlane header captions remain intact and are not displaced. Deferred {@code
+ * setRequestResetCaption*(true)} flags are intentionally NOT set because they break {@code
+ * DiagramManager.openAndLayoutDiagram(...)} on {@code RequirementDiagram} (leaving shapes stuck at
+ * pre-layout coordinates while connector caption bounds persist at post-layout coordinates).
  */
 public final class CaptionResetHelper {
 
   private CaptionResetHelper() {}
 
   /**
-   * Resets caption geometry and sets deferred caption reset flags on a single diagram element
-   * (shape or connector), skipping BPMN Pool and Lane headers.
+   * Resets caption geometry on a single diagram element (shape or connector), skipping BPMN Pool
+   * and Lane headers.
    */
   public static void resetCaption(IDiagramElement element) {
     if (element == null) {
@@ -30,8 +33,6 @@ public final class CaptionResetHelper {
     }
     element.resetCaption();
     element.resetCaptionSize();
-    element.setRequestResetCaption(true);
-    element.setRequestResetCaptionSize(true);
   }
 
   /** Resets captions on all existing diagram views of a model element (e.g. after a rename). */

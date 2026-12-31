@@ -46,18 +46,15 @@ import org.junit.jupiter.api.Test;
 class CaptionResetHelperTest {
 
   @Test
-  void resetsCaptionAndRequestFlagsOnStandardShapeAndConnector() {
+  void resetsCaptionWithoutSettingRequestResetFlagsOnStandardShapeAndConnector() {
     List<String> shapeCalls = new ArrayList<>();
     IShapeUIModel shape = recordingElement(IShapeUIModel.class, "sh-1", "BPTask", null, shapeCalls);
 
     CaptionResetHelper.resetCaption(shape);
 
     assertThat(shapeCalls)
-        .containsExactly(
-            "resetCaption",
-            "resetCaptionSize",
-            "setRequestResetCaption(true)",
-            "setRequestResetCaptionSize(true)");
+        .containsExactly("resetCaption", "resetCaptionSize")
+        .doesNotContain("setRequestResetCaption(true)", "setRequestResetCaptionSize(true)");
 
     List<String> connCalls = new ArrayList<>();
     IConnectorUIModel connector =
@@ -66,11 +63,8 @@ class CaptionResetHelperTest {
     CaptionResetHelper.resetCaption(connector);
 
     assertThat(connCalls)
-        .containsExactly(
-            "resetCaption",
-            "resetCaptionSize",
-            "setRequestResetCaption(true)",
-            "setRequestResetCaptionSize(true)");
+        .containsExactly("resetCaption", "resetCaptionSize")
+        .doesNotContain("setRequestResetCaption(true)", "setRequestResetCaptionSize(true)");
   }
 
   @Test
@@ -111,12 +105,7 @@ class CaptionResetHelperTest {
     CaptionResetHelper.resetCaptionsForModelElement(model);
     CaptionResetHelper.resetCaptionsForModelElement(null);
 
-    assertThat(view1Calls)
-        .containsExactly(
-            "resetCaption",
-            "resetCaptionSize",
-            "setRequestResetCaption(true)",
-            "setRequestResetCaptionSize(true)");
+    assertThat(view1Calls).containsExactly("resetCaption", "resetCaptionSize");
     assertThat(poolCalls).isEmpty();
   }
 
@@ -138,8 +127,8 @@ class CaptionResetHelperTest {
     CaptionResetHelper.resetCaptionsOnDiagram(diagram);
     CaptionResetHelper.resetCaptionsOnDiagram(null);
 
-    assertThat(taskCalls).hasSize(4);
-    assertThat(flowCalls).hasSize(4);
+    assertThat(taskCalls).containsExactly("resetCaption", "resetCaptionSize");
+    assertThat(flowCalls).containsExactly("resetCaption", "resetCaptionSize");
     assertThat(poolCalls).isEmpty();
   }
 
@@ -182,12 +171,7 @@ class CaptionResetHelperTest {
             "diag-1", new AddDiagramNodeRequest("req-1", 50, 60, 260, null, null, null, null));
     assertThat(reqNode.getBounds().orElseThrow().getHeight()).isEqualTo(240);
     assertThat(reqBounds[3]).isEqualTo(240);
-    assertThat(reqShapeCalls)
-        .containsExactly(
-            "resetCaption",
-            "resetCaptionSize",
-            "setRequestResetCaption(true)",
-            "setRequestResetCaptionSize(true)");
+    assertThat(reqShapeCalls).containsExactly("resetCaption", "resetCaptionSize");
 
     // Explicit height on Requirement is respected verbatim
     reqShapeCalls.clear();
@@ -227,12 +211,7 @@ class CaptionResetHelperTest {
     delegate.updateDiagramElement(
         "diag-1", "sh-1", UpdateDiagramElementRequest.boundsOnly(100, 120, 180, 80));
 
-    assertThat(shapeCalls)
-        .containsExactly(
-            "resetCaption",
-            "resetCaptionSize",
-            "setRequestResetCaption(true)",
-            "setRequestResetCaptionSize(true)");
+    assertThat(shapeCalls).containsExactly("resetCaption", "resetCaptionSize");
   }
 
   @Test
@@ -288,12 +267,7 @@ class CaptionResetHelperTest {
         new CreateRelationshipRequest(
             "BPSequenceFlow", "el-1", "el-2", "Yes", null, List.of(), "diag-1", "sh-1", "sh-2"));
 
-    assertThat(connectorCalls)
-        .containsExactly(
-            "resetCaption",
-            "resetCaptionSize",
-            "setRequestResetCaption(true)",
-            "setRequestResetCaptionSize(true)");
+    assertThat(connectorCalls).containsExactly("resetCaption", "resetCaptionSize");
   }
 
   @Test
@@ -333,12 +307,7 @@ class CaptionResetHelperTest {
     delegate.updateElement(
         "el-1",
         new UpdateElementRequest("New Name", null, List.of(), List.of(), Map.of(), List.of()));
-    assertThat(viewCalls)
-        .containsExactly(
-            "resetCaption",
-            "resetCaptionSize",
-            "setRequestResetCaption(true)",
-            "setRequestResetCaptionSize(true)");
+    assertThat(viewCalls).containsExactly("resetCaption", "resetCaptionSize");
   }
 
   @Test
@@ -381,12 +350,7 @@ class CaptionResetHelperTest {
     delegate.updateElement(
         "ll-1",
         new UpdateElementRequest(null, null, List.of("service"), List.of(), Map.of(), List.of()));
-    assertThat(lifelineViewCalls)
-        .containsExactly(
-            "resetCaption",
-            "resetCaptionSize",
-            "setRequestResetCaption(true)",
-            "setRequestResetCaptionSize(true)");
+    assertThat(lifelineViewCalls).containsExactly("resetCaption", "resetCaptionSize");
 
     // Adding an already-present stereotype is a no-op and does not reset captions
     lifelineViewCalls.clear();
@@ -399,12 +363,7 @@ class CaptionResetHelperTest {
     delegate.updateElement(
         "ll-1",
         new UpdateElementRequest(null, null, List.of(), List.of("service"), Map.of(), List.of()));
-    assertThat(lifelineViewCalls)
-        .containsExactly(
-            "resetCaption",
-            "resetCaptionSize",
-            "setRequestResetCaption(true)",
-            "setRequestResetCaptionSize(true)");
+    assertThat(lifelineViewCalls).containsExactly("resetCaption", "resetCaptionSize");
 
     // baseClassifierId-only update resets captions once
     lifelineViewCalls.clear();
@@ -412,12 +371,7 @@ class CaptionResetHelperTest {
         "ll-1",
         new UpdateElementRequest(
             null, null, List.of(), List.of(), Map.of(), List.of(), null, null, "cls-1"));
-    assertThat(lifelineViewCalls)
-        .containsExactly(
-            "resetCaption",
-            "resetCaptionSize",
-            "setRequestResetCaption(true)",
-            "setRequestResetCaptionSize(true)");
+    assertThat(lifelineViewCalls).containsExactly("resetCaption", "resetCaptionSize");
 
     // Combined name + stereotype + baseClassifierId update resets captions only once
     lifelineViewCalls.clear();
@@ -433,12 +387,7 @@ class CaptionResetHelperTest {
             null,
             null,
             ""));
-    assertThat(lifelineViewCalls)
-        .containsExactly(
-            "resetCaption",
-            "resetCaptionSize",
-            "setRequestResetCaption(true)",
-            "setRequestResetCaptionSize(true)");
+    assertThat(lifelineViewCalls).containsExactly("resetCaption", "resetCaptionSize");
   }
 
   @Test
@@ -463,12 +412,7 @@ class CaptionResetHelperTest {
 
     delegate.layoutDiagram("diag-1", new LayoutDiagramRequest("auto", null));
 
-    assertThat(taskCalls)
-        .containsExactly(
-            "resetCaption",
-            "resetCaptionSize",
-            "setRequestResetCaption(true)",
-            "setRequestResetCaptionSize(true)");
+    assertThat(taskCalls).containsExactly("resetCaption", "resetCaptionSize");
     assertThat(poolCalls).isEmpty();
   }
 
