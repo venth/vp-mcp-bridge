@@ -99,6 +99,8 @@ func ParseSVG(svgMarkup string) (ParsedSVG, error) {
 		elem       string
 		tx, ty     float64
 		clipID     string
+		clipOX     float64
+		clipOY     float64
 		inClipPath bool
 		inDefs     bool
 	}
@@ -124,13 +126,13 @@ func ParseSVG(svgMarkup string) (ParsedSVG, error) {
 		}
 		return inDefs, clipPathID
 	}
-	activeClipRef := func() string {
+	activeClipRef := func() (string, float64, float64) {
 		for i := len(stack) - 1; i >= 0; i-- {
 			if !stack[i].inClipPath && stack[i].clipID != "" {
-				return stack[i].clipID
+				return stack[i].clipID, stack[i].clipOX, stack[i].clipOY
 			}
 		}
-		return ""
+		return "", 0, 0
 	}
 
 	var inText bool
@@ -181,6 +183,10 @@ func ParseSVG(svgMarkup string) (ParsedSVG, error) {
 			}
 			stack = append(stack, fr)
 			ox, oy := curOffset()
+			if !fr.inClipPath && fr.clipID != "" {
+				stack[len(stack)-1].clipOX = ox
+				stack[len(stack)-1].clipOY = oy
+			}
 			inDefs, clipPathID := inDefsOrClip()
 
 			switch t.Name.Local {
@@ -203,17 +209,17 @@ func ParseSVG(svgMarkup string) (ParsedSVG, error) {
 				}
 
 			case "rect":
-				var r SVGRect
+				r := SVGRect{X: ox, Y: oy}
 				var hasW, hasH bool
 				for _, a := range t.Attr {
 					switch a.Name.Local {
 					case "x":
 						if v, err := parseSVGFloat(a.Value); err == nil {
-							r.X = v + ox
+							r.X = ox + v
 						}
 					case "y":
 						if v, err := parseSVGFloat(a.Value); err == nil {
-							r.Y = v + oy
+							r.Y = oy + v
 						}
 					case "width":
 						if v, err := parseSVGFloat(a.Value); err == nil {
@@ -266,12 +272,12 @@ func ParseSVG(svgMarkup string) (ParsedSVG, error) {
 							}
 						}
 					}
-					if ref := activeClipRef(); ref != "" {
+					if ref, clipOX, clipOY := activeClipRef(); ref != "" {
 						if cr, ok := clipRects[ref]; ok {
 							crCopy := cr
-							// Batik clipPaths are defined in local coordinates of the clipped element's transform.
-							crCopy.X += ox
-							crCopy.Y += oy
+							// SVG userSpaceOnUse clipPath coordinates belong to the element declaring clip-path.
+							crCopy.X += clipOX
+							crCopy.Y += clipOY
 							curText.ClipRect = &crCopy
 						}
 					}
@@ -475,11 +481,8 @@ func CheckSVGInvariants(svgMarkup string, opts SVGOracleOptions) ([]SVGViolation
 
 		// 3b. Zero-size labelled nodes & Requirement box bottom-attribute clipping check.
 		if opts.Graph != nil {
-			for _, n := range opts.Graph.Nodes {
-				if n.Bounds == nil {
-					continue
-				}
-				if strings.TrimSpace(n.Name) != "" && (n.Bounds.Width <= 0 || n.Bounds.Height <= 0) {
+			for i, n := range opts.Graph.Nodes {
+				if n.Bounds != nil && strings.TrimSpace(n.Name) != "" && (n.Bounds.Width <= 0 || n.Bounds.Height <= 0) {
 					violations = append(violations, SVGViolation{
 						Rule: "TEXT_CLIPPED",
 						Message: fmt.Sprintf(
@@ -489,7 +492,7 @@ func CheckSVGInvariants(svgMarkup string, opts SVGOracleOptions) ([]SVGViolation
 					})
 				}
 				if n.Requirement != nil {
-					violations = append(violations, checkRequirementTextClipping(n, parsed, nonWatermarkTexts)...)
+					violations = append(violations, checkRequirementTextClipping(i, opts.Graph.Nodes, parsed, nonWatermarkTexts)...)
 				}
 			}
 		}
@@ -523,8 +526,9 @@ func AssertSVGInvariants(t testing.TB, svgMarkup string, opts SVGOracleOptions) 
 	}
 }
 
-func checkRequirementTextClipping(node vpclient.Node, parsed ParsedSVG, texts []SVGText) []SVGViolation {
-	if node.Bounds == nil || node.Requirement == nil {
+func checkRequirementTextClipping(nodeIdx int, allNodes []vpclient.Node, parsed ParsedSVG, texts []SVGText) []SVGViolation {
+	node := allNodes[nodeIdx]
+	if node.Requirement == nil {
 		return nil
 	}
 	// Locate this Requirement's own title text first so that multiple identically-sized
@@ -568,38 +572,90 @@ func checkRequirementTextClipping(node vpclient.Node, parsed ParsedSVG, texts []
 	// Match the Requirement's SVG <rect> by bounding-box dimensions and containment of anchorText.
 	var matched *SVGRect
 	bestScore := math.MaxFloat64
-	for i := range parsed.Rects {
-		r := parsed.Rects[i]
-		dw := math.Abs(r.Width - float64(node.Bounds.Width))
-		dh := math.Abs(r.Height - float64(node.Bounds.Height))
-		if dw > 24 || dh > 24 {
-			continue
-		}
-		penalty := 0.0
-		if anchorText.HasX && (anchorText.X < r.X-4 || anchorText.X > r.X+r.Width+4) {
-			penalty += 1000.0
-		}
-		if anchorText.HasY && (anchorText.Y < r.Y-4 || anchorText.Y > r.Y+r.Height+4) {
-			penalty += 1000.0
-		}
-		score := dw + dh + penalty
-		if score < bestScore {
-			bestScore = score
-			matched = &parsed.Rects[i]
+	if node.Bounds != nil && node.Bounds.Width > 0 && node.Bounds.Height > 0 {
+		for i := range parsed.Rects {
+			r := parsed.Rects[i]
+			dw := math.Abs(r.Width - float64(node.Bounds.Width))
+			dh := math.Abs(r.Height - float64(node.Bounds.Height))
+			if dw > 24 || dh > 24 {
+				continue
+			}
+			penalty := 0.0
+			if anchorText.HasX && (anchorText.X < r.X-4 || anchorText.X > r.X+r.Width+4) {
+				penalty += 1000.0
+			}
+			if anchorText.HasY && (anchorText.Y < r.Y-4 || anchorText.Y > r.Y+r.Height+4) {
+				penalty += 1000.0
+			}
+			score := dw + dh + penalty
+			if score < bestScore {
+				bestScore = score
+				matched = &parsed.Rects[i]
+			}
 		}
 	}
-	if matched == nil {
-		return nil
+
+	usedFallbackBounds := false
+	if matched == nil || bestScore >= 1000.0 {
+		if node.Bounds == nil || node.Bounds.Width <= 0 || node.Bounds.Height <= 0 {
+			return []SVGViolation{{
+				Rule: "TEXT_CLIPPED",
+				Message: fmt.Sprintf(
+					"Requirement %q has no matching enclosing SVG <rect> and no usable diagram bounds",
+					node.Name,
+				),
+			}}
+		}
+		fallback := SVGRect{
+			X:      float64(node.Bounds.X),
+			Y:      float64(node.Bounds.Y),
+			Width:  float64(node.Bounds.Width),
+			Height: float64(node.Bounds.Height),
+		}
+		matched = &fallback
+		usedFallbackBounds = true
+	}
+
+	// Compute a dynamic vertical lower bound from the top Y of the next Requirement box
+	// in the same horizontal column (or canvas bottom when none lies below), aligned to
+	// matched's coordinate frame.
+	offsetX, offsetY := 0.0, 0.0
+	if !usedFallbackBounds && node.Bounds != nil {
+		offsetX = matched.X - float64(node.Bounds.X)
+		offsetY = matched.Y - float64(node.Bounds.Y)
+	}
+	lowerBound := math.Inf(1)
+	if parsed.ViewBox != nil && parsed.ViewBox.Height > 0 {
+		lowerBound = parsed.ViewBox.Y + parsed.ViewBox.Height
+	} else if parsed.Height > 0 {
+		lowerBound = parsed.Height
+	}
+	hasNextReqBelow := false
+	for i := range allNodes {
+		if i == nodeIdx {
+			continue
+		}
+		other := allNodes[i]
+		if other.Requirement == nil || other.Bounds == nil || other.Bounds.Width <= 0 || other.Bounds.Height <= 0 {
+			continue
+		}
+		otherX := float64(other.Bounds.X) + offsetX
+		otherY := float64(other.Bounds.Y) + offsetY
+		otherRight := otherX + float64(other.Bounds.Width)
+		if math.Min(matched.X+matched.Width, otherRight) <= math.Max(matched.X, otherX) {
+			continue
+		}
+		if otherY > matched.Y && otherY < lowerBound {
+			lowerBound = otherY
+			hasNextReqBelow = true
+		}
 	}
 
 	// Check rendered attribute text lines belonging to this Requirement box:
-	// filter horizontally to the matched <rect> and vertically to the box plus a small
-	// overflow margin below the bottom edge (so sibling Requirements stacked further
-	// away in the same column are not attributed to this box).
+	// filter horizontally to the matched <rect> and vertically to the dynamic lower bound.
 	var violations []SVGViolation
 	rectTop := matched.Y
 	rectBottom := matched.Y + matched.Height
-	verticalScanMargin := 60.0
 	for _, pv := range probeValues {
 		if pv == "" {
 			continue
@@ -611,8 +667,14 @@ func checkRequirementTextClipping(node vpclient.Node, parsed ParsedSVG, texts []
 			if tn.HasX && (tn.X < matched.X-4 || tn.X > matched.X+matched.Width+4) {
 				continue
 			}
-			// Ignore text clearly belonging to a different stacked Requirement box.
-			if tn.Y < rectTop-DefaultClipBoxTolerancePx || tn.Y > rectBottom+verticalScanMargin {
+			if tn.Y < rectTop-DefaultClipBoxTolerancePx {
+				continue
+			}
+			if hasNextReqBelow {
+				if tn.Y >= lowerBound-DefaultClipBoxTolerancePx {
+					continue
+				}
+			} else if tn.Y > lowerBound+DefaultClipBoxTolerancePx {
 				continue
 			}
 			if tn.Y > rectBottom+DefaultClipBoxTolerancePx {

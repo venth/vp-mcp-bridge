@@ -163,7 +163,7 @@ mkdir -p "${TMP_HOME}"
 stage_isolated_vp_home "${TMP_HOME}" "${PLUGIN_JAR}" "${PLUGIN_XML}"
 
 TMP_XML="${TMP_DIR}/blank.xml"
-TMP_VPP="${TMP_DIR}/$(basename "${TARGET}")"
+TMP_VPP="${TMP_DIR}/sandbox.vpp"
 
 cat >"${TMP_XML}" <<'XML'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -178,7 +178,7 @@ fi
 echo "Step 1/2: Bootstrapping empty .vpp project via com.vp.cmd.ImportXML -> ${TMP_VPP}"
 (
   cd "${VP_BIN_DIR}"
-  env "${EXTRA_ENV[@]}" "${VP_JAVA_BIN}" \
+  env ${EXTRA_ENV[@]+"${EXTRA_ENV[@]}"} "${VP_JAVA_BIN}" \
     -Xms256m \
     -Xmx768m \
     -Djava.awt.headless=true \
@@ -194,7 +194,7 @@ echo "Step 1/2: Bootstrapping empty .vpp project via com.vp.cmd.ImportXML -> ${T
 echo "Step 2/2: Marking project as vp-mcp-bridge:sandbox via com.vp.cmd.Plugin -> ${TMP_VPP}"
 (
   cd "${VP_BIN_DIR}"
-  env "${EXTRA_ENV[@]}" "${VP_JAVA_BIN}" \
+  env ${EXTRA_ENV[@]+"${EXTRA_ENV[@]}"} "${VP_JAVA_BIN}" \
     -Xms256m \
     -Xmx768m \
     -Djava.awt.headless=true \
@@ -205,7 +205,7 @@ echo "Step 2/2: Marking project as vp-mcp-bridge:sandbox via com.vp.cmd.Plugin -
     com.vp.cmd.Plugin \
     -project "${TMP_VPP}" \
     -pluginid io.github.venth.vpmcp \
-    -pluginargs "--init-sandbox=${TMP_VPP}"
+    -pluginargs "--init-sandbox"
 )
 
 if [[ ! -s "${TMP_VPP}" ]]; then

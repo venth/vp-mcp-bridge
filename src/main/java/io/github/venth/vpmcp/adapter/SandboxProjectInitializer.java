@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 
 /**
  * CLI-only initializer and read-only detector for the {@value #SANDBOX_MARKER} project-level
@@ -22,6 +23,9 @@ public final class SandboxProjectInitializer {
 
   public static final String SANDBOX_MARKER = "vp-mcp-bridge:sandbox";
   public static final long DEFAULT_TIMEOUT_SECONDS = 30L;
+
+  private static final Pattern SANDBOX_MARKER_PATTERN =
+      Pattern.compile("(?:^|\\s)" + Pattern.quote(SANDBOX_MARKER) + "(?:\\s|$)");
 
   static final String DEFAULT_SANDBOX_DESCRIPTION =
       SANDBOX_MARKER
@@ -65,7 +69,7 @@ public final class SandboxProjectInitializer {
       return false;
     }
     String description = safeReadDescription(properties);
-    return description != null && description.contains(SANDBOX_MARKER);
+    return containsSandboxMarker(description);
   }
 
   public void initializeAndSave(Path outputPath) {
@@ -89,7 +93,7 @@ public final class SandboxProjectInitializer {
             String existing = safeReadDescription(properties);
             if (existing == null || existing.isBlank()) {
               properties.setDescription(DEFAULT_SANDBOX_DESCRIPTION);
-            } else if (!existing.contains(SANDBOX_MARKER)) {
+            } else if (!containsSandboxMarker(existing)) {
               properties.setDescription(existing.stripTrailing() + "\n" + SANDBOX_MARKER);
             }
           } finally {
@@ -117,8 +121,17 @@ public final class SandboxProjectInitializer {
         });
   }
 
+  private static boolean containsSandboxMarker(String description) {
+    return description != null && SANDBOX_MARKER_PATTERN.matcher(description).find();
+  }
+
   private static String safeReadDescription(IProjectProperties properties) {
-    String description = properties.getDescription();
+    String description = null;
+    try {
+      description = properties.getDescription();
+    } catch (RuntimeException ignored) {
+      // Fall back to PROP_DESCRIPTION below when getDescription() fails.
+    }
     if (description != null && !description.isEmpty()) {
       return description;
     }

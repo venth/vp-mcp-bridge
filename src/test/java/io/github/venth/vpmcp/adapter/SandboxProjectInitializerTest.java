@@ -86,6 +86,82 @@ class SandboxProjectInitializerTest {
   }
 
   @Test
+  void shouldRequireWhitespaceOrLineBoundariesForSandboxMarker() {
+    IProject falseAssignment =
+        stubProject(stubProjectProperties("vp-mcp-bridge:sandbox=false", null));
+    IProject commentedOut = stubProject(stubProjectProperties("#vp-mcp-bridge:sandbox", null));
+    IProject prefixedToken = stubProject(stubProjectProperties("not-vp-mcp-bridge:sandbox", null));
+
+    IProject spacePadded = stubProject(stubProjectProperties("  vp-mcp-bridge:sandbox  ", null));
+    IProject multiLineTabbed =
+        stubProject(stubProjectProperties("header\n  vp-mcp-bridge:sandbox\tnotes", null));
+    IProject crlfWrapped =
+        stubProject(stubProjectProperties("header\r\nvp-mcp-bridge:sandbox\r\nfooter", null));
+
+    assertThat(SandboxProjectInitializer.hasSandboxMarker(falseAssignment)).isFalse();
+    assertThat(SandboxProjectInitializer.hasSandboxMarker(commentedOut)).isFalse();
+    assertThat(SandboxProjectInitializer.hasSandboxMarker(prefixedToken)).isFalse();
+
+    assertThat(SandboxProjectInitializer.hasSandboxMarker(spacePadded)).isTrue();
+    assertThat(SandboxProjectInitializer.hasSandboxMarker(multiLineTabbed)).isTrue();
+    assertThat(SandboxProjectInitializer.hasSandboxMarker(crlfWrapped)).isTrue();
+
+    AtomicReference<String> description = new AtomicReference<>("#vp-mcp-bridge:sandbox");
+    IProjectProperties props = stubMutableProjectProperties(description, new AtomicBoolean());
+    IProject project = stubProjectWithTransaction(props, new AtomicBoolean(), new AtomicBoolean());
+    ProjectManager pm = stubProjectManager(project, new AtomicReference<>(), true);
+
+    SandboxProjectInitializer initializer =
+        new SandboxProjectInitializer(new EdtExecutor(), () -> pm);
+    initializer.initializeAndSave(null);
+
+    assertThat(description.get()).isEqualTo("#vp-mcp-bridge:sandbox\nvp-mcp-bridge:sandbox");
+    assertThat(SandboxProjectInitializer.hasSandboxMarker(project)).isTrue();
+  }
+
+  @Test
+  void shouldHandleRuntimeExceptionFromGetDescriptionSafely() {
+    IProjectProperties throwingWithFallback =
+        (IProjectProperties)
+            Proxy.newProxyInstance(
+                IProjectProperties.class.getClassLoader(),
+                new Class<?>[] {IProjectProperties.class},
+                (proxy, method, args) -> {
+                  switch (method.getName()) {
+                    case "getDescription":
+                      throw new IllegalStateException("VP description API unavailable");
+                    case "getProperty":
+                      if (args != null
+                          && args.length == 1
+                          && IProjectProperties.PROP_DESCRIPTION.equals(args[0])) {
+                        return "vp-mcp-bridge:sandbox";
+                      }
+                      return null;
+                    default:
+                      return null;
+                  }
+                });
+    IProjectProperties throwingBoth =
+        (IProjectProperties)
+            Proxy.newProxyInstance(
+                IProjectProperties.class.getClassLoader(),
+                new Class<?>[] {IProjectProperties.class},
+                (proxy, method, args) -> {
+                  switch (method.getName()) {
+                    case "getDescription":
+                    case "getProperty":
+                      throw new IllegalStateException("VP properties API unavailable");
+                    default:
+                      return null;
+                  }
+                });
+
+    assertThat(SandboxProjectInitializer.hasSandboxMarker(stubProject(throwingWithFallback)))
+        .isTrue();
+    assertThat(SandboxProjectInitializer.hasSandboxMarker(stubProject(throwingBoth))).isFalse();
+  }
+
+  @Test
   void shouldThrowWhenProjectSaveFails() {
     AtomicReference<String> description = new AtomicReference<>("");
     IProjectProperties props = stubMutableProjectProperties(description, new AtomicBoolean());

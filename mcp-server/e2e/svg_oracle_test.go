@@ -317,6 +317,257 @@ func TestSVGOracle_DetectsContainerOverflowAndAllowsBoundaryEvents(t *testing.T)
 	}
 }
 
+func TestSVGOracle_RectOmittedXYInheritsTransform(t *testing.T) {
+	t.Run("negative translated rect without x/y triggers NEGATIVE_COORD", func(t *testing.T) {
+		svg := `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+			<g transform="translate(-25, 10)">
+				<rect width="120" height="60"/>
+				<text x="40" y="25">ShiftedRect</text>
+			</g>
+		</svg>`
+
+		violations, err := e2e.CheckSVGInvariants(svg, e2e.SVGOracleOptions{
+			ExpectedLabels: []string{"ShiftedRect"},
+		})
+		if err != nil {
+			t.Fatalf("CheckSVGInvariants error: %v", err)
+		}
+		assertHasViolationRule(t, violations, "NEGATIVE_COORD")
+	})
+
+	t.Run("translated rect without x/y inherits parent transform for geometry matching", func(t *testing.T) {
+		svg := `<svg xmlns="http://www.w3.org/2000/svg" width="500" height="400">
+			<g transform="translate(60, 60)">
+				<rect width="260" height="120"/>
+				<text x="12" y="24">Translated Req</text>
+				<text x="12" y="145">kind = "Safety"</text>
+			</g>
+		</svg>`
+
+		parsed, err := e2e.ParseSVG(svg)
+		if err != nil {
+			t.Fatalf("ParseSVG error: %v", err)
+		}
+		if len(parsed.Rects) != 1 || parsed.Rects[0].X != 60 || parsed.Rects[0].Y != 60 {
+			t.Fatalf("expected translated rect at (60, 60), got: %+v", parsed.Rects)
+		}
+
+		graph := &vpclient.DiagramGraph{
+			ID:   "r-tx",
+			Name: "Translated",
+			Type: "RequirementDiagram",
+			Nodes: []vpclient.Node{
+				{
+					ID:          "req1",
+					Name:        "Translated Req",
+					ShapeType:   "Requirement",
+					Bounds:      &vpclient.Bounds{X: 60, Y: 60, Width: 260, Height: 120},
+					Requirement: &vpclient.RequirementNodeSummary{RequirementID: "REQ-1", Kind: "Safety"},
+				},
+			},
+		}
+		violations, err := e2e.CheckSVGInvariants(svg, e2e.SVGOracleOptions{
+			ExpectedLabels: []string{"Translated Req", "Safety"},
+			Graph:          graph,
+		})
+		if err != nil {
+			t.Fatalf("CheckSVGInvariants error: %v", err)
+		}
+		assertHasViolationRule(t, violations, "TEXT_CLIPPED")
+	})
+}
+
+func TestSVGOracle_ClipPathCoordinateFrame(t *testing.T) {
+	t.Run("text translated outside parent clipPath triggers TEXT_CLIPPED", func(t *testing.T) {
+		svg := `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+			<defs>
+				<clipPath id="parentClip"><rect x="0" y="0" width="200" height="40"/></clipPath>
+			</defs>
+			<g transform="translate(20, 20)" clip-path="url(#parentClip)">
+				<g transform="translate(0, 80)">
+					<text x="10" y="20">OutsideParentClip</text>
+				</g>
+			</g>
+		</svg>`
+
+		violations, err := e2e.CheckSVGInvariants(svg, e2e.SVGOracleOptions{
+			ExpectedLabels: []string{"OutsideParentClip"},
+		})
+		if err != nil {
+			t.Fatalf("CheckSVGInvariants error: %v", err)
+		}
+		assertHasViolationRule(t, violations, "TEXT_CLIPPED")
+	})
+
+	t.Run("text inside parent clipPath under nested transform has zero violations", func(t *testing.T) {
+		svg := `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+			<defs>
+				<clipPath id="parentClip"><rect x="0" y="0" width="200" height="100"/></clipPath>
+			</defs>
+			<g transform="translate(20, 20)" clip-path="url(#parentClip)">
+				<g transform="translate(60, 70)">
+					<text x="-20" y="-10">InsideParentClip</text>
+				</g>
+			</g>
+		</svg>`
+
+		violations, err := e2e.CheckSVGInvariants(svg, e2e.SVGOracleOptions{
+			ExpectedLabels: []string{"InsideParentClip"},
+		})
+		if err != nil {
+			t.Fatalf("CheckSVGInvariants error: %v", err)
+		}
+		if len(violations) != 0 {
+			t.Fatalf("expected 0 violations when text sits inside parent clipPath, got: %+v", violations)
+		}
+	})
+}
+
+func TestSVGOracle_RequirementTextClippingDynamicAndFallback(t *testing.T) {
+	t.Run("60px Requirement box overflowing by >80px triggers TEXT_CLIPPED", func(t *testing.T) {
+		svg := `<svg xmlns="http://www.w3.org/2000/svg" width="500" height="400">
+			<g transform="translate(60, 60)">
+				<rect x="0" y="0" width="260" height="60"/>
+				<text x="12" y="24">Short Req</text>
+				<text x="12" y="150">kind = "Safety"</text>
+			</g>
+		</svg>`
+		graph := &vpclient.DiagramGraph{
+			ID:   "r-short",
+			Name: "Short Req",
+			Type: "RequirementDiagram",
+			Nodes: []vpclient.Node{
+				{
+					ID:          "req1",
+					Name:        "Short Req",
+					ShapeType:   "Requirement",
+					Bounds:      &vpclient.Bounds{X: 60, Y: 60, Width: 260, Height: 60},
+					Requirement: &vpclient.RequirementNodeSummary{RequirementID: "REQ-1", Kind: "Safety"},
+				},
+			},
+		}
+
+		violations, err := e2e.CheckSVGInvariants(svg, e2e.SVGOracleOptions{
+			ExpectedLabels: []string{"Short Req", "Safety"},
+			Graph:          graph,
+		})
+		if err != nil {
+			t.Fatalf("CheckSVGInvariants error: %v", err)
+		}
+		assertHasViolationRule(t, violations, "TEXT_CLIPPED")
+	})
+
+	t.Run("Requirement without matching rect falls back to node.Bounds", func(t *testing.T) {
+		// Include an unrelated rect of the same size far away (score >= 1000) to verify
+		// it is rejected instead of accepted as a false match.
+		svg := `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="500">
+			<rect x="450" y="320" width="260" height="60"/>
+			<text x="72" y="84">NoRect Req</text>
+			<text x="72" y="150">kind = "Safety"</text>
+		</svg>`
+		graph := &vpclient.DiagramGraph{
+			ID:   "r-norect",
+			Name: "NoRect Req",
+			Type: "RequirementDiagram",
+			Nodes: []vpclient.Node{
+				{
+					ID:          "req1",
+					Name:        "NoRect Req",
+					ShapeType:   "Requirement",
+					Bounds:      &vpclient.Bounds{X: 60, Y: 60, Width: 260, Height: 60},
+					Requirement: &vpclient.RequirementNodeSummary{RequirementID: "REQ-1", Kind: "Safety"},
+				},
+			},
+		}
+
+		violations, err := e2e.CheckSVGInvariants(svg, e2e.SVGOracleOptions{
+			ExpectedLabels: []string{"NoRect Req", "Safety"},
+			Graph:          graph,
+		})
+		if err != nil {
+			t.Fatalf("CheckSVGInvariants error: %v", err)
+		}
+		assertHasViolationRule(t, violations, "TEXT_CLIPPED")
+	})
+
+	t.Run("Requirement with no matching rect and nil bounds emits violation", func(t *testing.T) {
+		svg := `<svg xmlns="http://www.w3.org/2000/svg" width="500" height="400">
+			<text x="72" y="84">NilBounds Req</text>
+			<text x="72" y="150">kind = "Safety"</text>
+		</svg>`
+		graph := &vpclient.DiagramGraph{
+			ID:   "r-nilbounds",
+			Name: "NilBounds Req",
+			Type: "RequirementDiagram",
+			Nodes: []vpclient.Node{
+				{
+					ID:          "req1",
+					Name:        "NilBounds Req",
+					ShapeType:   "Requirement",
+					Bounds:      nil,
+					Requirement: &vpclient.RequirementNodeSummary{RequirementID: "REQ-1", Kind: "Safety"},
+				},
+			},
+		}
+
+		violations, err := e2e.CheckSVGInvariants(svg, e2e.SVGOracleOptions{
+			ExpectedLabels: []string{"NilBounds Req", "Safety"},
+			Graph:          graph,
+		})
+		if err != nil {
+			t.Fatalf("CheckSVGInvariants error: %v", err)
+		}
+		assertHasViolationRule(t, violations, "TEXT_CLIPPED")
+	})
+
+	t.Run("stacked Requirement boxes in same column have no cross-box false positives", func(t *testing.T) {
+		svg := `<svg xmlns="http://www.w3.org/2000/svg" width="500" height="500">
+			<g transform="translate(60, 40)">
+				<rect x="0" y="0" width="260" height="60"/>
+				<text x="12" y="24">Top Safety</text>
+				<text x="12" y="48">risk = "High"</text>
+			</g>
+			<g transform="translate(60, 260)">
+				<rect x="0" y="0" width="260" height="60"/>
+				<text x="12" y="24">Bottom Safety</text>
+				<text x="12" y="48">risk = "High"</text>
+			</g>
+		</svg>`
+		graph := &vpclient.DiagramGraph{
+			ID:   "r-stacked-col",
+			Name: "Stacked Column",
+			Type: "RequirementDiagram",
+			Nodes: []vpclient.Node{
+				{
+					ID:          "req1",
+					Name:        "Top Safety",
+					ShapeType:   "Requirement",
+					Bounds:      &vpclient.Bounds{X: 60, Y: 40, Width: 260, Height: 60},
+					Requirement: &vpclient.RequirementNodeSummary{RequirementID: "REQ-1", Risk: "High"},
+				},
+				{
+					ID:          "req2",
+					Name:        "Bottom Safety",
+					ShapeType:   "Requirement",
+					Bounds:      &vpclient.Bounds{X: 60, Y: 260, Width: 260, Height: 60},
+					Requirement: &vpclient.RequirementNodeSummary{RequirementID: "REQ-2", Risk: "High"},
+				},
+			},
+		}
+
+		violations, err := e2e.CheckSVGInvariants(svg, e2e.SVGOracleOptions{
+			ExpectedLabels: []string{"Top Safety", "Bottom Safety", "High"},
+			Graph:          graph,
+		})
+		if err != nil {
+			t.Fatalf("CheckSVGInvariants error: %v", err)
+		}
+		if len(violations) != 0 {
+			t.Fatalf("expected 0 violations for clean stacked short Requirement boxes, got: %+v", violations)
+		}
+	})
+}
+
 func assertHasViolationRule(t *testing.T, violations []e2e.SVGViolation, wantRule string) {
 	t.Helper()
 	for _, v := range violations {
