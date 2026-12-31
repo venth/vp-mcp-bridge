@@ -221,6 +221,19 @@ func (e *e2eEnv) startHeadless() error {
 		return err
 	}
 
+	// go test runs with CWD set to the package directory (mcp-server/e2e).
+	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		return fmt.Errorf("resolve repository root: %w", err)
+	}
+	isolatedHome, err := e2e.StageIsolatedVPHome(e2e.IsolatedVPHomeOptions{
+		TempHome: filepath.Join(e.tempDir, "vp-user-home"),
+		RepoRoot: repoRoot,
+	})
+	if err != nil {
+		return fmt.Errorf("stage isolated VP user.home: %w", err)
+	}
+
 	port, err := allocateLoopbackPort()
 	if err != nil {
 		return fmt.Errorf("allocate ephemeral loopback port: %w", err)
@@ -242,6 +255,7 @@ func (e *e2eEnv) startHeadless() error {
 		"-Xms256m",
 		"-Xmx768m",
 		"-Djava.awt.headless=true",
+		"-Duser.home="+isolatedHome.TempHome,
 		"-cp", classpath,
 		"com.vp.cmd.Plugin",
 		"-project", projectCopy,
@@ -254,6 +268,9 @@ func (e *e2eEnv) startHeadless() error {
 		fmt.Sprintf("VP_MCP_PORT=%d", port),
 		fmt.Sprintf("VP_MCP_SHUTDOWN_TOKEN=%s", token),
 	)
+	if isolatedHome.XDGConfigHome != "" {
+		cmd.Env = append(cmd.Env, "XDG_CONFIG_HOME="+isolatedHome.XDGConfigHome)
+	}
 	cmd.Stdout = e.headlessLog
 	cmd.Stderr = e.headlessLog
 
