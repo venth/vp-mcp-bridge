@@ -48,6 +48,7 @@ import io.github.venth.vpmcp.domain.snapshot.SnapshotDiagramDto;
 import io.github.venth.vpmcp.domain.snapshot.SnapshotDiagramEdgeDto;
 import io.github.venth.vpmcp.domain.snapshot.SnapshotDiagramNodeDto;
 import io.github.venth.vpmcp.domain.snapshot.SnapshotElementDto;
+import io.github.venth.vpmcp.domain.snapshot.SnapshotReferencedDiagramDto;
 import io.github.venth.vpmcp.domain.snapshot.SnapshotRelationshipDto;
 import io.github.venth.vpmcp.domain.snapshot.SnapshotWireDto;
 import io.github.venth.vpmcp.ports.VpSnapshotLimitExceededException;
@@ -832,6 +833,96 @@ class SnapshotExportServiceTest {
     assertThat(snap.getElements().get(0).getDocumentation()).isEqualTo("Spec");
     assertThat(snap.getRelationships().get(0).getDocumentation()).isEqualTo("Spec");
     assertThat(snap.getDiagrams().get(0).getDocumentation()).isEqualTo("Spec");
+  }
+
+  @Test
+  void shouldEmitSortedReferencedDiagramsOnlyForOutOfScopeSubDiagramsInDiagramExport() {
+    IDiagramUIModel subZ =
+        diagram(
+            "diag-z",
+            IDiagramTypeConstants.DIAGRAM_TYPE_BUSINESS_PROCESS_DIAGRAM,
+            "Zeta Subprocess",
+            new IShapeUIModel[0],
+            new IConnectorUIModel[0]);
+    IDiagramUIModel subA =
+        diagram(
+            "diag-a",
+            IDiagramTypeConstants.DIAGRAM_TYPE_INTERACTION_DIAGRAM,
+            "Alpha Sequence",
+            new IShapeUIModel[0],
+            new IConnectorUIModel[0]);
+    IDiagramUIModel unusedDiag =
+        diagram(
+            "diag-unused",
+            IDiagramTypeConstants.DIAGRAM_TYPE_CLASS_DIAGRAM,
+            "Unused",
+            new IShapeUIModel[0],
+            new IConnectorUIModel[0]);
+
+    Map<String, Object> rootMap = new HashMap<>();
+    rootMap.put("getId", "diag-root");
+    rootMap.put("getType", IDiagramTypeConstants.DIAGRAM_TYPE_USE_CASE_DIAGRAM);
+    rootMap.put("getName", "System Use Cases");
+    IDiagramUIModel rootDiag = proxy(IDiagramUIModel.class, rootMap);
+
+    Map<String, Object> el1Map = new HashMap<>();
+    el1Map.put("getId", "uc-1");
+    el1Map.put("getModelType", "UseCase");
+    el1Map.put("getName", "Checkout");
+    el1Map.put("toSubDiagramArray", new IDiagramUIModel[] {subZ, rootDiag, subA});
+    IModelElement uc1 = proxy(IModelElement.class, el1Map);
+
+    Map<String, Object> el2Map = new HashMap<>();
+    el2Map.put("getId", "uc-2");
+    el2Map.put("getModelType", "UseCase");
+    el2Map.put("getName", "Refund");
+    el2Map.put("toSubDiagramArray", new IDiagramUIModel[] {subA});
+    IModelElement uc2 = proxy(IModelElement.class, el2Map);
+
+    IShapeUIModel sh1 = shape("sh-1", "UseCase", uc1, null);
+    IShapeUIModel sh2 = shape("sh-2", "UseCase", uc2, null);
+    rootMap.put("toShapeUIModelArray", new IShapeUIModel[] {sh1, sh2});
+    rootMap.put("toConnectorUIModelArray", new IConnectorUIModel[0]);
+
+    IProject proj =
+        project("SubDiagProj", List.of(uc1, uc2), List.of(rootDiag, subZ, subA, unusedDiag));
+    SnapshotExportService service = serviceFor(proj, 100, 100, 10);
+
+    // Diagram-scoped export: emits sorted, deduplicated referencedDiagrams; len(diagrams) == 1
+    SnapshotWireDto diagWire = service.exportDiagramSnapshot("diag-root", true, true).orElseThrow();
+    assertThat(diagWire.getDiagrams()).hasSize(1);
+    assertThat(diagWire.getDiagrams().get(0).getId()).isEqualTo("diag-root");
+    assertThat(diagWire.getReferencedDiagrams()).hasSize(2);
+    assertThat(diagWire.getReferencedDiagrams())
+        .extracting(
+            SnapshotReferencedDiagramDto::getId,
+            SnapshotReferencedDiagramDto::getDiagramType,
+            SnapshotReferencedDiagramDto::getName)
+        .containsExactly(
+            org.assertj.core.groups.Tuple.tuple(
+                "diag-a", IDiagramTypeConstants.DIAGRAM_TYPE_INTERACTION_DIAGRAM, "Alpha Sequence"),
+            org.assertj.core.groups.Tuple.tuple(
+                "diag-z",
+                IDiagramTypeConstants.DIAGRAM_TYPE_BUSINESS_PROCESS_DIAGRAM,
+                "Zeta Subprocess"));
+
+    JsonObject diagJson = JsonParser.parseString(new Gson().toJson(diagWire)).getAsJsonObject();
+    assertThat(diagJson.has("referencedDiagrams")).isTrue();
+    assertThat(diagJson.getAsJsonArray("referencedDiagrams")).hasSize(2);
+
+    // Project-scoped export: omits referencedDiagrams
+    SnapshotWireDto projWire = service.exportProjectSnapshot(true, true);
+    assertThat(projWire.getReferencedDiagrams()).isNull();
+    JsonObject projJson = JsonParser.parseString(new Gson().toJson(projWire)).getAsJsonObject();
+    assertThat(projJson.has("referencedDiagrams")).isFalse();
+
+    // Diagram-scoped export with no out-of-scope sub-diagrams: omits referencedDiagrams
+    SnapshotWireDto noSubWire =
+        service.exportDiagramSnapshot("diag-unused", true, true).orElseThrow();
+    assertThat(noSubWire.getDiagrams()).hasSize(1);
+    assertThat(noSubWire.getReferencedDiagrams()).isNull();
+    JsonObject noSubJson = JsonParser.parseString(new Gson().toJson(noSubWire)).getAsJsonObject();
+    assertThat(noSubJson.has("referencedDiagrams")).isFalse();
   }
 
   private static void assertNoForbiddenKeys(JsonElement element) {

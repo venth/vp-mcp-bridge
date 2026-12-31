@@ -26,6 +26,7 @@ import io.github.venth.vpmcp.domain.snapshot.SnapshotDiagramDto;
 import io.github.venth.vpmcp.domain.snapshot.SnapshotElementDto;
 import io.github.venth.vpmcp.domain.snapshot.SnapshotExtendDetailsDto;
 import io.github.venth.vpmcp.domain.snapshot.SnapshotMetadataDto;
+import io.github.venth.vpmcp.domain.snapshot.SnapshotReferencedDiagramDto;
 import io.github.venth.vpmcp.domain.snapshot.SnapshotRelationshipDto;
 import io.github.venth.vpmcp.domain.snapshot.SnapshotScopeDto;
 import io.github.venth.vpmcp.domain.snapshot.SnapshotWireDto;
@@ -46,6 +47,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
@@ -265,16 +267,53 @@ public final class SnapshotExportService implements VpSnapshotGateway {
               maxRelationships);
           relationships.sort(SnapshotRelationshipExtractor.RELATIONSHIP_COMPARATOR);
 
+          List<SnapshotReferencedDiagramDto> referencedDiagrams =
+              resolveReferencedDiagrams(project, extracted.diagram.getId(), elements);
+
           return Optional.of(
               new SnapshotWireDto(
                   SnapshotScopeDto.diagram(extracted.diagram.getId()),
                   metadata,
                   elements,
                   relationships,
-                  List.of(extracted.diagram)));
+                  List.of(extracted.diagram),
+                  referencedDiagrams));
         },
         SNAPSHOT_EDT_TIMEOUT_SECONDS,
         TimeUnit.SECONDS);
+  }
+
+  private List<SnapshotReferencedDiagramDto> resolveReferencedDiagrams(
+      IProject project, String rootDiagramId, List<SnapshotElementDto> elements) {
+    Set<String> neededIds = new HashSet<>();
+    for (SnapshotElementDto el : elements) {
+      for (String subId : el.getSubDiagramIds()) {
+        if (subId != null && !subId.isEmpty() && !subId.equals(rootDiagramId)) {
+          neededIds.add(subId);
+        }
+      }
+    }
+    if (neededIds.isEmpty()) {
+      return null;
+    }
+    IDiagramUIModel[] rawDiagrams = project.toDiagramArray();
+    if (rawDiagrams == null || rawDiagrams.length == 0) {
+      return null;
+    }
+    Map<String, SnapshotReferencedDiagramDto> byId = new TreeMap<>();
+    for (IDiagramUIModel diag : rawDiagrams) {
+      if (diag == null) {
+        continue;
+      }
+      String id = sanitizePlain(diag.getId());
+      if (neededIds.contains(id) && !byId.containsKey(id)) {
+        byId.put(
+            id,
+            new SnapshotReferencedDiagramDto(
+                id, sanitizePlain(diag.getType()), sanitizePlain(diag.getName())));
+      }
+    }
+    return byId.isEmpty() ? null : List.copyOf(byId.values());
   }
 
   private Map<String, SnapshotElementDto> closeElements(

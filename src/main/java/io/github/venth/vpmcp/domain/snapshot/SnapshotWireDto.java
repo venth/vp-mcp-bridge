@@ -20,6 +20,7 @@ public final class SnapshotWireDto {
   private final List<SnapshotElementDto> elements;
   private final List<SnapshotRelationshipDto> relationships;
   private final List<SnapshotDiagramDto> diagrams;
+  private final List<SnapshotReferencedDiagramDto> referencedDiagrams;
   private final Map<String, Object> artifacts;
 
   public SnapshotWireDto(
@@ -28,7 +29,33 @@ public final class SnapshotWireDto {
       List<SnapshotElementDto> elements,
       List<SnapshotRelationshipDto> relationships,
       List<SnapshotDiagramDto> diagrams) {
-    this(WIRE_VERSION, scope, metadata, elements, relationships, diagrams, Collections.emptyMap());
+    this(
+        WIRE_VERSION,
+        scope,
+        metadata,
+        elements,
+        relationships,
+        diagrams,
+        null,
+        Collections.emptyMap());
+  }
+
+  public SnapshotWireDto(
+      SnapshotScopeDto scope,
+      SnapshotMetadataDto metadata,
+      List<SnapshotElementDto> elements,
+      List<SnapshotRelationshipDto> relationships,
+      List<SnapshotDiagramDto> diagrams,
+      List<SnapshotReferencedDiagramDto> referencedDiagrams) {
+    this(
+        WIRE_VERSION,
+        scope,
+        metadata,
+        elements,
+        relationships,
+        diagrams,
+        referencedDiagrams,
+        Collections.emptyMap());
   }
 
   public SnapshotWireDto(
@@ -39,12 +66,28 @@ public final class SnapshotWireDto {
       List<SnapshotRelationshipDto> relationships,
       List<SnapshotDiagramDto> diagrams,
       Map<String, Object> artifacts) {
+    this(wireVersion, scope, metadata, elements, relationships, diagrams, null, artifacts);
+  }
+
+  public SnapshotWireDto(
+      int wireVersion,
+      SnapshotScopeDto scope,
+      SnapshotMetadataDto metadata,
+      List<SnapshotElementDto> elements,
+      List<SnapshotRelationshipDto> relationships,
+      List<SnapshotDiagramDto> diagrams,
+      List<SnapshotReferencedDiagramDto> referencedDiagrams,
+      Map<String, Object> artifacts) {
     this.wireVersion = wireVersion;
     this.scope = Objects.requireNonNull(scope, "scope must not be null");
     this.metadata = Objects.requireNonNull(metadata, "metadata must not be null");
     this.elements = elements != null ? List.copyOf(elements) : List.of();
     this.relationships = relationships != null ? List.copyOf(relationships) : List.of();
     this.diagrams = diagrams != null ? List.copyOf(diagrams) : List.of();
+    this.referencedDiagrams =
+        (referencedDiagrams == null || referencedDiagrams.isEmpty())
+            ? null
+            : List.copyOf(referencedDiagrams);
     this.artifacts = artifacts != null ? Map.copyOf(artifacts) : Collections.emptyMap();
   }
 
@@ -70,6 +113,10 @@ public final class SnapshotWireDto {
 
   public List<SnapshotDiagramDto> getDiagrams() {
     return diagrams;
+  }
+
+  public List<SnapshotReferencedDiagramDto> getReferencedDiagrams() {
+    return referencedDiagrams;
   }
 
   public Map<String, Object> getArtifacts() {
