@@ -12,7 +12,11 @@ import static io.github.venth.vpmcp.adapter.batch.BatchResultMapper.nodeDtoToSna
 
 import com.vp.plugin.diagram.IDiagramElement;
 import com.vp.plugin.diagram.IDiagramUIModel;
+import com.vp.plugin.diagram.IInteractionDiagramUIModel;
 import com.vp.plugin.diagram.IShapeUIModel;
+import com.vp.plugin.model.IFrame;
+import com.vp.plugin.model.IInteractionActor;
+import com.vp.plugin.model.IInteractionLifeLine;
 import com.vp.plugin.model.IModelElement;
 import com.vp.plugin.model.IProject;
 import io.github.venth.vpmcp.adapter.batch.BatchModels.CompensationAction;
@@ -98,6 +102,15 @@ public final class BatchDiagramStepExecutor {
     Boolean collapsed = readOptionalBoolean(params, "collapsed").orElse(null);
     Boolean blackBox = readOptionalBoolean(params, "black_box").orElse(null);
 
+    IDiagramUIModel diagramBefore = project.getDiagramById(diagramId);
+    IModelElement modelElementBefore = support.findModelElementById(project, modelElementId);
+    boolean attachedUnparentedToInteractionRootFrame =
+        (parentDiagramElementId == null || parentDiagramElementId.isBlank())
+            && diagramBefore instanceof IInteractionDiagramUIModel
+            && (modelElementBefore instanceof IInteractionLifeLine
+                || modelElementBefore instanceof IInteractionActor)
+            && modelElementBefore.getParent() == null;
+
     NodeDto created =
         gateway.addDiagramNode(
             diagramId,
@@ -112,10 +125,21 @@ public final class BatchDiagramStepExecutor {
             return;
           }
           IDiagramElement shape = support.findDiagramElementById(diagram, shapeId);
-          if (shape != null) {
-            VpWriteSupport.inTransaction(
-                project,
-                () -> {
+          if (shape == null && !attachedUnparentedToInteractionRootFrame) {
+            return;
+          }
+          VpWriteSupport.inTransaction(
+              project,
+              () -> {
+                if (attachedUnparentedToInteractionRootFrame
+                    && diagram instanceof IInteractionDiagramUIModel) {
+                  IModelElement targetElem =
+                      shape != null && shape.getModelElement() != null
+                          ? shape.getModelElement()
+                          : support.findModelElementById(project, modelElementId);
+                  detachFromInteractionRootFrame((IInteractionDiagramUIModel) diagram, targetElem);
+                }
+                if (shape != null) {
                   IDiagramElement parentShape =
                       shape instanceof IShapeUIModel ? ((IShapeUIModel) shape).getParent() : null;
                   if (parentShape != null) {
@@ -123,11 +147,37 @@ public final class BatchDiagramStepExecutor {
                         parentShape, null, shape.getModelElement());
                   }
                   DiagramWriteDelegate.removeDiagramElementView(diagram, shape);
-                  return null;
-                });
-          }
+                }
+                return null;
+              });
         };
     return new StepOutcome(shapeId, nodeDtoToSnakeMap(created), comp);
+  }
+
+  private static void detachFromInteractionRootFrame(
+      IInteractionDiagramUIModel diagram, IModelElement element) {
+    if (element == null) {
+      return;
+    }
+    IFrame rootFrame = diagram.getRootFrame(false);
+    if (rootFrame == null) {
+      return;
+    }
+    IModelElement currentParent = element.getParent();
+    if (currentParent == null) {
+      return;
+    }
+    boolean sameParent =
+        currentParent == rootFrame
+            || (currentParent.getId() != null && currentParent.getId().equals(rootFrame.getId()));
+    if (!sameParent) {
+      return;
+    }
+    if (element instanceof IInteractionLifeLine) {
+      rootFrame.removeInteractionLifeLine((IInteractionLifeLine) element);
+    } else if (element instanceof IInteractionActor) {
+      rootFrame.removeInteractionActor((IInteractionActor) element);
+    }
   }
 
   public StepOutcome executeUpdateDiagramElement(

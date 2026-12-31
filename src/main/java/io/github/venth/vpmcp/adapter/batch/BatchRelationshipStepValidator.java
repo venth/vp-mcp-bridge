@@ -1,5 +1,6 @@
 package io.github.venth.vpmcp.adapter.batch;
 
+import static io.github.venth.vpmcp.adapter.batch.BatchModels.phase1Conflict;
 import static io.github.venth.vpmcp.adapter.batch.BatchModels.phase1Error;
 import static io.github.venth.vpmcp.adapter.batch.BatchParamParser.readOptionalActivitySpec;
 import static io.github.venth.vpmcp.adapter.batch.BatchParamParser.readOptionalBpmnSpec;
@@ -9,15 +10,18 @@ import static io.github.venth.vpmcp.adapter.batch.BatchParamParser.readOptionalS
 import static io.github.venth.vpmcp.adapter.batch.BatchParamParser.readRequiredString;
 
 import com.vp.plugin.diagram.IDiagramUIModel;
+import com.vp.plugin.model.IGeneralization;
 import com.vp.plugin.model.IModelElement;
 import com.vp.plugin.model.INoChildrenNoRelationshipBaseModelElement;
 import com.vp.plugin.model.IOperation;
 import com.vp.plugin.model.IProject;
+import com.vp.plugin.model.ISimpleRelationship;
 import io.github.venth.vpmcp.adapter.TraceabilityService;
 import io.github.venth.vpmcp.adapter.batch.BatchModels.AliasMeta;
 import io.github.venth.vpmcp.adapter.batch.BatchModels.ResolvedRef;
 import io.github.venth.vpmcp.adapter.write.ActivityStateWriteDelegate;
 import io.github.venth.vpmcp.adapter.write.BpmnWriteValidator;
+import io.github.venth.vpmcp.adapter.write.RelationshipWriteDelegate;
 import io.github.venth.vpmcp.adapter.write.VpElementInstantiator;
 import io.github.venth.vpmcp.adapter.write.VpWriteSupport;
 import io.github.venth.vpmcp.domain.ActivityElementSpec;
@@ -27,10 +31,18 @@ import io.github.venth.vpmcp.domain.CreateRelationshipRequest;
 import io.github.venth.vpmcp.domain.StateMachineElementSpec;
 import io.github.venth.vpmcp.ports.VpNotFoundException;
 import io.github.venth.vpmcp.ports.VpValidationException;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Deque;
 import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Phase 1 upfront validation for {@code create_relationship} and {@code create_traceability_link}
@@ -63,6 +75,7 @@ public final class BatchRelationshipStepValidator {
       String op,
       Map<String, AliasMeta> declared,
       Map<String, Integer> allDeclaredAliasSteps,
+      Map<String, List<String>> pendingGeneralizations,
       boolean dryRun) {
     String rawRelType = readOptionalString(params, "relationship_type");
     String relType = CreateRelationshipRequest.normalizeRelationshipType(rawRelType);
@@ -243,6 +256,20 @@ public final class BatchRelationshipStepValidator {
       }
     }
 
+    if ("Generalization".equals(relType)) {
+      guardAgainstGeneralizationCycleInBatch(
+          project,
+          fromRef,
+          literalFrom,
+          toRef,
+          literalTo,
+          declared,
+          pendingGeneralizations,
+          stepIndex,
+          op,
+          dryRun);
+    }
+
     if (hasDiagramId) {
       ResolvedRef diagRef =
           refResolver.resolveAndCheckRef(
@@ -386,5 +413,174 @@ public final class BatchRelationshipStepValidator {
     return TraceabilityService.KIND_TRACE.equals(kind)
         ? new AliasMeta(BatchAliasKind.RELATIONSHIP, "Dependency", null)
         : null;
+  }
+
+  private void guardAgainstGeneralizationCycleInBatch(
+      IProject project,
+      ResolvedRef fromRef,
+      IModelElement literalFrom,
+      ResolvedRef toRef,
+      IModelElement literalTo,
+      Map<String, AliasMeta> declared,
+      Map<String, List<String>> pendingGeneralizations,
+      int stepIndex,
+      String op,
+      boolean dryRun) {
+    String fromKey = resolveBatchNodeKey(fromRef, literalFrom);
+    String toKey = resolveBatchNodeKey(toRef, literalTo);
+    Map<String, IModelElement> elementCache = new HashMap<>();
+    if (literalFrom != null) {
+      elementCache.put(fromKey, literalFrom);
+    }
+    if (literalTo != null) {
+      elementCache.put(toKey, literalTo);
+    }
+
+    String fromLabel = formatBatchNodeLabel(project, fromKey, elementCache, declared);
+    String toLabel = formatBatchNodeLabel(project, toKey, elementCache, declared);
+
+    if (fromKey.equals(toKey) || (literalFrom != null && literalFrom == literalTo)) {
+      String cyclePath = fromLabel + " -> " + fromLabel;
+      throw phase1Conflict(
+          RelationshipWriteDelegate.buildGeneralizationCycleConflictMessage(
+              fromLabel, toLabel, cyclePath),
+          stepIndex,
+          op,
+          dryRun);
+    }
+
+    Deque<String> queue = new ArrayDeque<>();
+    Set<String> visited = new HashSet<>();
+    Map<String, String> parentByKey = new LinkedHashMap<>();
+    visited.add(toKey);
+    queue.add(toKey);
+
+    while (!queue.isEmpty()) {
+      String currentKey = queue.poll();
+      List<String> neighbors = new ArrayList<>();
+
+      List<String> pendingTargets = pendingGeneralizations.get(currentKey);
+      if (pendingTargets != null) {
+        neighbors.addAll(pendingTargets);
+      }
+
+      if (currentKey.startsWith("id:")) {
+        IModelElement currentElem = resolveCachedElement(project, currentKey, elementCache);
+        if (currentElem != null) {
+          ISimpleRelationship[] outgoing = currentElem.toFromRelationshipArray();
+          if (outgoing != null) {
+            for (ISimpleRelationship rel : outgoing) {
+              if (!(rel instanceof IGeneralization)) {
+                continue;
+              }
+              IModelElement next = rel.getTo();
+              if (next == null) {
+                continue;
+              }
+              String nextId = support.sanitizePlain(next.getId());
+              if (!nextId.isEmpty()) {
+                String nextKey = "id:" + nextId;
+                elementCache.putIfAbsent(nextKey, next);
+                neighbors.add(nextKey);
+              }
+            }
+          }
+        }
+      }
+
+      for (String nextKey : neighbors) {
+        if (nextKey.equals(fromKey)) {
+          String cyclePath =
+              reconstructBatchCyclePath(
+                  project, fromKey, toKey, currentKey, parentByKey, elementCache, declared);
+          throw phase1Conflict(
+              RelationshipWriteDelegate.buildGeneralizationCycleConflictMessage(
+                  fromLabel, toLabel, cyclePath),
+              stepIndex,
+              op,
+              dryRun);
+        }
+        if (visited.add(nextKey)) {
+          parentByKey.put(nextKey, currentKey);
+          queue.add(nextKey);
+        }
+      }
+    }
+
+    pendingGeneralizations.computeIfAbsent(fromKey, k -> new ArrayList<>()).add(toKey);
+  }
+
+  private String resolveBatchNodeKey(ResolvedRef ref, IModelElement literal) {
+    if (ref.isAliasRef()) {
+      return ref.canonicalKey();
+    }
+    String id = literal != null ? support.sanitizePlain(literal.getId()) : "";
+    return "id:" + (!id.isEmpty() ? id : support.sanitizePlain(ref.literalId()));
+  }
+
+  private IModelElement resolveCachedElement(
+      IProject project, String key, Map<String, IModelElement> elementCache) {
+    if (elementCache.containsKey(key)) {
+      return elementCache.get(key);
+    }
+    IModelElement found = support.findModelElementById(project, key.substring(3));
+    elementCache.put(key, found);
+    return found;
+  }
+
+  private String reconstructBatchCyclePath(
+      IProject project,
+      String fromKey,
+      String toKey,
+      String lastBeforeFrom,
+      Map<String, String> parentByKey,
+      Map<String, IModelElement> elementCache,
+      Map<String, AliasMeta> declared) {
+    List<String> chainFromTo = new ArrayList<>();
+    String cursor = lastBeforeFrom;
+    Set<String> guard = new HashSet<>();
+    while (cursor != null && guard.add(cursor)) {
+      chainFromTo.add(formatBatchNodeLabel(project, cursor, elementCache, declared));
+      if (cursor.equals(toKey)) {
+        break;
+      }
+      cursor = parentByKey.get(cursor);
+    }
+    Collections.reverse(chainFromTo);
+    String fromLabel = formatBatchNodeLabel(project, fromKey, elementCache, declared);
+    List<String> fullPath = new ArrayList<>(chainFromTo.size() + 2);
+    fullPath.add(fromLabel);
+    fullPath.addAll(chainFromTo);
+    fullPath.add(fromLabel);
+    return String.join(" -> ", fullPath);
+  }
+
+  private String formatBatchNodeLabel(
+      IProject project,
+      String key,
+      Map<String, IModelElement> elementCache,
+      Map<String, AliasMeta> declared) {
+    if (key.startsWith("$ref:")) {
+      String alias = key.substring(5);
+      AliasMeta meta = declared.get(alias);
+      String name =
+          meta != null && meta.displayName() != null
+              ? support.sanitizePlain(meta.displayName())
+              : "";
+      return !name.isEmpty() ? name + " (" + key + ")" : key;
+    }
+    if (key.startsWith("id:")) {
+      String id = key.substring(3);
+      IModelElement el = resolveCachedElement(project, key, elementCache);
+      String name = el != null ? support.sanitizePlain(el.getName()) : "";
+      if (!name.isEmpty() && !id.isEmpty()) {
+        return name + " (" + id + ")";
+      }
+      if (!name.isEmpty()) {
+        return name;
+      }
+      return !id.isEmpty() ? id : "<unnamed>";
+    }
+    return key;
   }
 }

@@ -43,6 +43,7 @@ public final class BatchPhase1Validator {
       Map<String, Integer> allDeclaredAliasSteps,
       boolean dryRun) {
     Map<String, AliasMeta> declared = new LinkedHashMap<>();
+    Map<String, List<String>> pendingGeneralizations = new LinkedHashMap<>();
 
     for (int i = 0; i < operations.size(); i++) {
       BatchOperationRequest step = operations.get(i);
@@ -90,7 +91,16 @@ public final class BatchPhase1Validator {
       }
 
       AliasMeta produced =
-          validateStep(project, i, op, alias, params, declared, allDeclaredAliasSteps, dryRun);
+          validateStep(
+              project,
+              i,
+              op,
+              alias,
+              params,
+              declared,
+              allDeclaredAliasSteps,
+              pendingGeneralizations,
+              dryRun);
 
       if (alias != null) {
         if (produced == null) {
@@ -114,6 +124,7 @@ public final class BatchPhase1Validator {
       Map<String, Object> params,
       Map<String, AliasMeta> declared,
       Map<String, Integer> allDeclaredAliasSteps,
+      Map<String, List<String>> pendingGeneralizations,
       boolean dryRun) {
     try {
       switch (op) {
@@ -151,7 +162,14 @@ public final class BatchPhase1Validator {
           return null;
         case "create_relationship":
           return relationshipStepValidator.validateCreateRelationship(
-              project, params, stepIndex, op, declared, allDeclaredAliasSteps, dryRun);
+              project,
+              params,
+              stepIndex,
+              op,
+              declared,
+              allDeclaredAliasSteps,
+              pendingGeneralizations,
+              dryRun);
         case "create_combined_fragment":
           return diagramStepValidator.validateCreateCombinedFragment(
               project, params, stepIndex, op, declared, allDeclaredAliasSteps, dryRun);

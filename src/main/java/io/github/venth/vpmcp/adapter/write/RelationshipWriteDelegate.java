@@ -367,20 +367,25 @@ public final class RelationshipWriteDelegate {
     return String.join(" -> ", fullPath);
   }
 
+  public static String buildGeneralizationCycleConflictMessage(
+      String fromLabel, String toLabel, String cyclePath) {
+    return "Cyclic Generalization rejected: adding "
+        + fromLabel
+        + " -> "
+        + toLabel
+        + " would create inheritance cycle "
+        + cyclePath
+        + ". Cyclic inheritance violates UML acyclic generalization semantics and triggers an"
+        + " unrecoverable StackOverflowError and zombie Generalization relationships in Visual"
+        + " Paradigm 18.1. Suggested action: inspect existing Generalization links via"
+        + " vp_get_element, remove or reverse the conflicting Generalization, or model the"
+        + " relationship via Association or Dependency (composition/delegation) instead.";
+  }
+
   private VpConflictException buildGeneralizationCycleConflict(
       String fromLabel, String toLabel, String cyclePath) {
     return new VpConflictException(
-        "Cyclic Generalization rejected: adding "
-            + fromLabel
-            + " -> "
-            + toLabel
-            + " would create inheritance cycle "
-            + cyclePath
-            + ". Cyclic inheritance violates UML acyclic generalization semantics and triggers an"
-            + " unrecoverable StackOverflowError and zombie Generalization relationships in Visual"
-            + " Paradigm 18.1. Suggested action: inspect existing Generalization links via"
-            + " vp_get_element, remove or reverse the conflicting Generalization, or model the"
-            + " relationship via Association or Dependency (composition/delegation) instead.");
+        buildGeneralizationCycleConflictMessage(fromLabel, toLabel, cyclePath));
   }
 
   private boolean isSameElement(

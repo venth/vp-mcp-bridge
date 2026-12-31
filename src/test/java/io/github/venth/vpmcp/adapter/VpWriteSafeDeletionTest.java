@@ -11,12 +11,16 @@ import com.vp.plugin.diagram.IDiagramUIModel;
 import com.vp.plugin.diagram.IInteractionDiagramUIModel;
 import com.vp.plugin.diagram.IShapeUIModel;
 import com.vp.plugin.model.IAssociation;
+import com.vp.plugin.model.IBPMessage;
+import com.vp.plugin.model.IBPMessageFlow;
 import com.vp.plugin.model.IClass;
 import com.vp.plugin.model.IDependency;
 import com.vp.plugin.model.IEndRelationship;
 import com.vp.plugin.model.IFrame;
 import com.vp.plugin.model.IGeneralization;
+import com.vp.plugin.model.IInteractionActor;
 import com.vp.plugin.model.IInteractionLifeLine;
+import com.vp.plugin.model.IMessage;
 import com.vp.plugin.model.IModelElement;
 import com.vp.plugin.model.IPackage;
 import com.vp.plugin.model.IProject;
@@ -26,6 +30,7 @@ import com.vp.plugin.model.ISimpleRelationship;
 import com.vp.plugin.model.IStereotype;
 import io.github.venth.vpmcp.domain.AddDiagramNodeRequest;
 import io.github.venth.vpmcp.domain.BatchMutateRequest;
+import io.github.venth.vpmcp.domain.BatchMutateResultDto;
 import io.github.venth.vpmcp.domain.BatchOperationRequest;
 import io.github.venth.vpmcp.domain.CreateRelationshipRequest;
 import io.github.venth.vpmcp.domain.CreatedRelationshipDto;
@@ -195,7 +200,7 @@ class VpWriteSafeDeletionTest {
               assertThat(batchEx.getErrorResponse().getCode()).isEqualTo("conflict");
               assertThat(batchEx.getErrorResponse().getFailedStepIndex()).isEqualTo(3);
               assertThat(batchEx.getErrorResponse().getOp()).isEqualTo("create_relationship");
-              assertThat(batchEx.getErrorResponse().isRolledBack()).isTrue();
+              assertThat(batchEx.getErrorResponse().isRolledBack()).isFalse();
               assertThat(batchEx.getErrorResponse().getMessage())
                   .contains("BatchB")
                   .contains("BatchA")
@@ -203,9 +208,371 @@ class VpWriteSafeDeletionTest {
                   .contains("vp_get_element");
             });
 
-    // Verify full rollback: all created elements & relationships were deleted
+    // Rejected in Phase 1 before any mutations occur
+    assertThat(project.txStarted.get()).isZero();
+    assertThat(factory.createCalls.get()).isZero();
     assertThat(project.elements).isEmpty();
-    assertThat(factory.createdElements).allSatisfy(el -> assertThat(el.deleted).isTrue());
+  }
+
+  @Test
+  void shouldRejectCyclicGeneralizationDuringBatchDryRunForAllCycleShapes() {
+    FakeProject project = new FakeProject();
+    FakeElement clsA = project.addElement("cls-a", "Alpha", "Class", IClass.class);
+    FakeElement clsB = project.addElement("cls-b", "Beta", "Class", IClass.class);
+    FakeElement existingGen =
+        project.addElement("rel-ab", "", "Generalization", IGeneralization.class);
+    existingGen.connectSimple(clsA, clsB);
+    FakeFactory factory = new FakeFactory(project);
+    VpWriteApiGateway gateway = newGateway(project, factory);
+
+    // 1-cycle self-loop on existing element (dry_run: true)
+    assertThatThrownBy(
+            () ->
+                gateway.batchMutate(
+                    new BatchMutateRequest(
+                        true,
+                        List.of(
+                            new BatchOperationRequest(
+                                "create_relationship",
+                                null,
+                                Map.of(
+                                    "relationship_type",
+                                    "Generalization",
+                                    "from_id",
+                                    clsA.id,
+                                    "to_id",
+                                    clsA.id))))))
+        .isInstanceOf(VpBatchExecutionException.class)
+        .satisfies(
+            ex -> {
+              VpBatchExecutionException be = (VpBatchExecutionException) ex;
+              assertThat(be.getHttpStatus()).isEqualTo(409);
+              assertThat(be.getErrorResponse().getCode()).isEqualTo("conflict");
+              assertThat(be.getErrorResponse().isDryRun()).isTrue();
+              assertThat(be.getErrorResponse().isRolledBack()).isFalse();
+              assertThat(be.getErrorResponse().getFailedStepIndex()).isZero();
+              assertThat(be.getErrorResponse().getMessage())
+                  .contains("Alpha (cls-a) -> Alpha (cls-a)")
+                  .contains("StackOverflowError")
+                  .contains("vp_get_element");
+            });
+
+    // 1-cycle self-loop on newly declared $ref alias (dry_run: true)
+    assertThatThrownBy(
+            () ->
+                gateway.batchMutate(
+                    new BatchMutateRequest(
+                        true,
+                        List.of(
+                            new BatchOperationRequest(
+                                "create_element",
+                                "self",
+                                Map.of("model_type", "Class", "name", "SelfCls")),
+                            new BatchOperationRequest(
+                                "create_relationship",
+                                null,
+                                Map.of(
+                                    "relationship_type",
+                                    "Generalization",
+                                    "from_id",
+                                    "$ref:self",
+                                    "to_id",
+                                    "$ref:self"))))))
+        .isInstanceOf(VpBatchExecutionException.class)
+        .satisfies(
+            ex -> {
+              VpBatchExecutionException be = (VpBatchExecutionException) ex;
+              assertThat(be.getHttpStatus()).isEqualTo(409);
+              assertThat(be.getErrorResponse().getCode()).isEqualTo("conflict");
+              assertThat(be.getErrorResponse().isDryRun()).isTrue();
+              assertThat(be.getErrorResponse().getFailedStepIndex()).isEqualTo(1);
+              assertThat(be.getErrorResponse().getMessage())
+                  .contains("SelfCls ($ref:self) -> SelfCls ($ref:self)");
+            });
+
+    // Closing an existing chain A -> B via B -> A (dry_run: true)
+    assertThatThrownBy(
+            () ->
+                gateway.batchMutate(
+                    new BatchMutateRequest(
+                        true,
+                        List.of(
+                            new BatchOperationRequest(
+                                "create_relationship",
+                                null,
+                                Map.of(
+                                    "relationship_type",
+                                    "Generalization",
+                                    "from_id",
+                                    clsB.id,
+                                    "to_id",
+                                    clsA.id))))))
+        .isInstanceOf(VpBatchExecutionException.class)
+        .satisfies(
+            ex -> {
+              VpBatchExecutionException be = (VpBatchExecutionException) ex;
+              assertThat(be.getHttpStatus()).isEqualTo(409);
+              assertThat(be.getErrorResponse().getCode()).isEqualTo("conflict");
+              assertThat(be.getErrorResponse().isDryRun()).isTrue();
+              assertThat(be.getErrorResponse().getMessage())
+                  .contains("Beta (cls-b) -> Alpha (cls-a) -> Beta (cls-b)")
+                  .contains("StackOverflowError")
+                  .contains("vp_get_element");
+            });
+
+    // Mixed existing + pending chain closure: existing A -> B, batch adds B -> $ref:g and $ref:g ->
+    // A
+    assertThatThrownBy(
+            () ->
+                gateway.batchMutate(
+                    new BatchMutateRequest(
+                        true,
+                        List.of(
+                            new BatchOperationRequest(
+                                "create_element",
+                                "g",
+                                Map.of("model_type", "Class", "name", "Gamma")),
+                            new BatchOperationRequest(
+                                "create_relationship",
+                                null,
+                                Map.of(
+                                    "relationship_type",
+                                    "Generalization",
+                                    "from_id",
+                                    clsB.id,
+                                    "to_id",
+                                    "$ref:g")),
+                            new BatchOperationRequest(
+                                "create_relationship",
+                                null,
+                                Map.of(
+                                    "relationship_type",
+                                    "Generalization",
+                                    "from_id",
+                                    "$ref:g",
+                                    "to_id",
+                                    clsA.id))))))
+        .isInstanceOf(VpBatchExecutionException.class)
+        .satisfies(
+            ex -> {
+              VpBatchExecutionException be = (VpBatchExecutionException) ex;
+              assertThat(be.getHttpStatus()).isEqualTo(409);
+              assertThat(be.getErrorResponse().getCode()).isEqualTo("conflict");
+              assertThat(be.getErrorResponse().isDryRun()).isTrue();
+              assertThat(be.getErrorResponse().getFailedStepIndex()).isEqualTo(2);
+              assertThat(be.getErrorResponse().getMessage())
+                  .contains("Gamma ($ref:g) -> Alpha (cls-a) -> Beta (cls-b) -> Gamma ($ref:g)");
+            });
+
+    // Intra-batch $ref 2-cycle (dry_run: true)
+    assertThatThrownBy(
+            () ->
+                gateway.batchMutate(
+                    new BatchMutateRequest(
+                        true,
+                        List.of(
+                            new BatchOperationRequest(
+                                "create_element",
+                                "a",
+                                Map.of("model_type", "Class", "name", "BatchA")),
+                            new BatchOperationRequest(
+                                "create_element",
+                                "b",
+                                Map.of("model_type", "Class", "name", "BatchB")),
+                            new BatchOperationRequest(
+                                "create_relationship",
+                                null,
+                                Map.of(
+                                    "relationship_type",
+                                    "Generalization",
+                                    "from_id",
+                                    "$ref:a",
+                                    "to_id",
+                                    "$ref:b")),
+                            new BatchOperationRequest(
+                                "create_relationship",
+                                null,
+                                Map.of(
+                                    "relationship_type",
+                                    "Generalization",
+                                    "from_id",
+                                    "$ref:b",
+                                    "to_id",
+                                    "$ref:a"))))))
+        .isInstanceOf(VpBatchExecutionException.class)
+        .satisfies(
+            ex -> {
+              VpBatchExecutionException be = (VpBatchExecutionException) ex;
+              assertThat(be.getHttpStatus()).isEqualTo(409);
+              assertThat(be.getErrorResponse().getCode()).isEqualTo("conflict");
+              assertThat(be.getErrorResponse().isDryRun()).isTrue();
+              assertThat(be.getErrorResponse().getFailedStepIndex()).isEqualTo(3);
+              assertThat(be.getErrorResponse().getMessage())
+                  .contains("BatchB ($ref:b) -> BatchA ($ref:a) -> BatchB ($ref:b)");
+            });
+
+    // Intra-batch $ref 3-cycle (dry_run: true)
+    assertThatThrownBy(
+            () ->
+                gateway.batchMutate(
+                    new BatchMutateRequest(
+                        true,
+                        List.of(
+                            new BatchOperationRequest(
+                                "create_element",
+                                "a",
+                                Map.of("model_type", "Class", "name", "BatchA")),
+                            new BatchOperationRequest(
+                                "create_element",
+                                "b",
+                                Map.of("model_type", "Class", "name", "BatchB")),
+                            new BatchOperationRequest(
+                                "create_element",
+                                "c",
+                                Map.of("model_type", "Class", "name", "BatchC")),
+                            new BatchOperationRequest(
+                                "create_relationship",
+                                null,
+                                Map.of(
+                                    "relationship_type",
+                                    "Generalization",
+                                    "from_id",
+                                    "$ref:a",
+                                    "to_id",
+                                    "$ref:b")),
+                            new BatchOperationRequest(
+                                "create_relationship",
+                                null,
+                                Map.of(
+                                    "relationship_type",
+                                    "Generalization",
+                                    "from_id",
+                                    "$ref:b",
+                                    "to_id",
+                                    "$ref:c")),
+                            new BatchOperationRequest(
+                                "create_relationship",
+                                null,
+                                Map.of(
+                                    "relationship_type",
+                                    "Generalization",
+                                    "from_id",
+                                    "$ref:c",
+                                    "to_id",
+                                    "$ref:a"))))))
+        .isInstanceOf(VpBatchExecutionException.class)
+        .satisfies(
+            ex -> {
+              VpBatchExecutionException be = (VpBatchExecutionException) ex;
+              assertThat(be.getHttpStatus()).isEqualTo(409);
+              assertThat(be.getErrorResponse().getCode()).isEqualTo("conflict");
+              assertThat(be.getErrorResponse().isDryRun()).isTrue();
+              assertThat(be.getErrorResponse().getFailedStepIndex()).isEqualTo(5);
+              assertThat(be.getErrorResponse().getMessage())
+                  .contains(
+                      "BatchC ($ref:c) -> BatchA ($ref:a) -> BatchB ($ref:b) -> BatchC ($ref:c)");
+            });
+
+    // Valid acyclic diamond succeeds in dry_run: true
+    BatchMutateResultDto diamondRes =
+        gateway.batchMutate(
+            new BatchMutateRequest(
+                true,
+                List.of(
+                    new BatchOperationRequest(
+                        "create_element", "d1", Map.of("model_type", "Class", "name", "D1")),
+                    new BatchOperationRequest(
+                        "create_element", "d2", Map.of("model_type", "Class", "name", "D2")),
+                    new BatchOperationRequest(
+                        "create_element", "d3", Map.of("model_type", "Class", "name", "D3")),
+                    new BatchOperationRequest(
+                        "create_element", "d4", Map.of("model_type", "Class", "name", "D4")),
+                    new BatchOperationRequest(
+                        "create_relationship",
+                        null,
+                        Map.of(
+                            "relationship_type",
+                            "Generalization",
+                            "from_id",
+                            "$ref:d1",
+                            "to_id",
+                            "$ref:d2")),
+                    new BatchOperationRequest(
+                        "create_relationship",
+                        null,
+                        Map.of(
+                            "relationship_type",
+                            "Generalization",
+                            "from_id",
+                            "$ref:d1",
+                            "to_id",
+                            "$ref:d3")),
+                    new BatchOperationRequest(
+                        "create_relationship",
+                        null,
+                        Map.of(
+                            "relationship_type",
+                            "Generalization",
+                            "from_id",
+                            "$ref:d2",
+                            "to_id",
+                            "$ref:d4")),
+                    new BatchOperationRequest(
+                        "create_relationship",
+                        null,
+                        Map.of(
+                            "relationship_type",
+                            "Generalization",
+                            "from_id",
+                            "$ref:d3",
+                            "to_id",
+                            "$ref:d4")))));
+    assertThat(diamondRes.isDryRun()).isTrue();
+    assertThat(diamondRes.isValidated()).isTrue();
+    assertThat(project.txStarted.get()).isZero();
+    assertThat(factory.createCalls.get()).isZero();
+  }
+
+  @Test
+  void shouldTerminateCleanlyWhenPreExistingGeneralizationGraphContainsCycle() {
+    FakeProject project = new FakeProject();
+    FakeElement clsA = project.addElement("cls-a", "Outside", "Class", IClass.class);
+    FakeElement clsB = project.addElement("cls-b", "CycleB", "Class", IClass.class);
+    FakeElement clsC = project.addElement("cls-c", "CycleC", "Class", IClass.class);
+    FakeElement clsD = project.addElement("cls-d", "Downstream", "Class", IClass.class);
+    FakeElement bc = project.addElement("rel-bc", "", "Generalization", IGeneralization.class);
+    bc.connectSimple(clsB, clsC);
+    FakeElement cb = project.addElement("rel-cb", "", "Generalization", IGeneralization.class);
+    cb.connectSimple(clsC, clsB);
+    FakeElement cd = project.addElement("rel-cd", "", "Generalization", IGeneralization.class);
+    cd.connectSimple(clsC, clsD);
+
+    VpWriteApiGateway gateway = newGateway(project, new FakeFactory(project));
+
+    // A -> B traverses the existing B <-> C cycle without looping infinitely and succeeds
+    CreatedRelationshipDto ab =
+        gateway.createRelationship(
+            new CreateRelationshipRequest(
+                "Generalization", clsA.id, clsB.id, null, null, List.of(), null, null, null));
+    assertThat(ab.getId()).isNotBlank();
+
+    // D -> B reaches D through B -> C -> D while traversing B <-> C and rejects cleanly with 409
+    assertThatThrownBy(
+            () ->
+                gateway.createRelationship(
+                    new CreateRelationshipRequest(
+                        "Generalization",
+                        clsD.id,
+                        clsB.id,
+                        null,
+                        null,
+                        List.of(),
+                        null,
+                        null,
+                        null)))
+        .isInstanceOf(VpConflictException.class)
+        .hasMessageContaining(
+            "Downstream (cls-d) -> CycleB (cls-b) -> CycleC (cls-c) -> Downstream (cls-d)");
   }
 
   @Test
@@ -263,6 +630,42 @@ class VpWriteSafeDeletionTest {
     assertThat(deleted.isDeleted()).isTrue();
     assertThat(dep.deleted).isTrue();
     assertThat(clsA.deleted).isTrue();
+  }
+
+  @Test
+  void shouldThrow409ConflictWhenTargetDeleteThrowsStackOverflowError() {
+    FakeProject project = new FakeProject();
+    FakeElement broken = project.addElement("cls-broken", "BrokenCycle", "Class", IClass.class);
+    broken.throwStackOverflowOnDelete = true;
+
+    VpWriteApiGateway gateway = newGateway(project, new FakeFactory(project));
+
+    assertThatThrownBy(() -> gateway.deleteElement(broken.id, true))
+        .isInstanceOf(VpConflictException.class)
+        .hasMessageContaining("BrokenCycle (cls-broken)")
+        .hasMessageContaining("StackOverflowError")
+        .hasMessageContaining("Generalization")
+        .hasMessageContaining("Visual Paradigm Desktop GUI");
+    assertThat(broken.deleted).isFalse();
+    assertThat(project.elements).containsKey("cls-broken");
+  }
+
+  @Test
+  void shouldDetachAndDeleteAttachedBpMessageWhenDeletingBpMessageFlowDirectly() {
+    FakeProject project = new FakeProject();
+    FakeElement flow =
+        project.addElement("flow-1", "OrderFlow", "BPMessageFlow", IBPMessageFlow.class);
+    FakeElement msg = project.addElement("msg-1", "OrderPayload", "BPMessage", IBPMessage.class);
+    flow.attachedMessage = (IBPMessage) msg.proxy;
+
+    VpWriteApiGateway gateway = newGateway(project, new FakeFactory(project));
+    ElementDeletionDto deleted = gateway.deleteElement(flow.id, true);
+
+    assertThat(deleted.isDeleted()).isTrue();
+    assertThat(flow.attachedMessage).isNull();
+    assertThat(msg.deleted).isTrue();
+    assertThat(flow.deleted).isTrue();
+    assertThat(project.deleteOrder).containsExactly("msg-1", "flow-1");
   }
 
   @Test
@@ -389,7 +792,173 @@ class VpWriteSafeDeletionTest {
     assertThat(lifeline.parent).isSameAs(rootFrame);
   }
 
+  @Test
+  void shouldAttachUnparentedActorAndPreserveAlreadyParentedLifelineOnAddNode() {
+    FakeProject project = new FakeProject();
+    FakeDiagram seqDiag = project.addDiagram("seq-1", "Seq", "InteractionDiagram");
+    FakeElement existingPkg = project.addElement("pkg-1", "Pkg", "Package", IPackage.class);
+    FakeElement parentedLl =
+        project.addElement(
+            "ll-parented", "owned", "InteractionLifeLine", IInteractionLifeLine.class);
+    existingPkg.addChild(parentedLl);
+    FakeElement unparentedActor =
+        project.addElement("act-1", "Customer", "InteractionActor", IInteractionActor.class);
+
+    VpWriteApiGateway gateway = newGateway(project, new FakeFactory(project));
+
+    gateway.addDiagramNode(
+        seqDiag.id,
+        new AddDiagramNodeRequest(unparentedActor.id, 40, 40, 80, 300, null, null, null));
+    gateway.addDiagramNode(
+        seqDiag.id, new AddDiagramNodeRequest(parentedLl.id, 200, 40, 120, 300, null, null, null));
+
+    assertThat(seqDiag.rootFrame.children).containsExactly(unparentedActor);
+    assertThat(unparentedActor.parent).isSameAs(seqDiag.rootFrame);
+    assertThat(parentedLl.parent).isSameAs(existingPkg);
+    assertThat(existingPkg.children).containsExactly(parentedLl);
+  }
+
+  @Test
+  void shouldDetachLifelineAndActorFromExistingInteractionDiagramOnBatchRollback() {
+    FakeProject project = new FakeProject();
+    FakeDiagram seqDiag = project.addDiagram("seq-existing", "ExistingSeq", "InteractionDiagram");
+    FakeElement preLl =
+        project.addElement(
+            "ll-pre", "PreLifeline", "InteractionLifeLine", IInteractionLifeLine.class);
+    FakeElement preActor =
+        project.addElement("act-pre", "PreActor", "InteractionActor", IInteractionActor.class);
+
+    VpWriteApiGateway gateway = newGateway(project, new FakeFactory(project));
+
+    // Place preLl and preActor onto existing InteractionDiagram, then force Phase 2 409 Ambiguous
+    // by placing a temporary lifeline twice and wiring a Message without from_shape_id.
+    List<BatchOperationRequest> ops =
+        List.of(
+            new BatchOperationRequest(
+                "add_node_to_diagram",
+                "s_ll",
+                Map.of("diagram_id", seqDiag.id, "model_element_id", preLl.id)),
+            new BatchOperationRequest(
+                "add_node_to_diagram",
+                "s_act",
+                Map.of("diagram_id", seqDiag.id, "model_element_id", preActor.id)),
+            new BatchOperationRequest(
+                "create_element",
+                "dup_ll",
+                Map.of("model_type", "InteractionLifeLine", "name", "Dup")),
+            new BatchOperationRequest(
+                "add_node_to_diagram",
+                "s_dup1",
+                Map.of("diagram_id", seqDiag.id, "model_element_id", "$ref:dup_ll")),
+            new BatchOperationRequest(
+                "add_node_to_diagram",
+                "s_dup2",
+                Map.of("diagram_id", seqDiag.id, "model_element_id", "$ref:dup_ll")),
+            new BatchOperationRequest(
+                "create_relationship",
+                null,
+                Map.of(
+                    "relationship_type",
+                    "Message",
+                    "from_id",
+                    "$ref:dup_ll",
+                    "to_id",
+                    preLl.id,
+                    "diagram_id",
+                    seqDiag.id)));
+
+    assertThatThrownBy(() -> gateway.batchMutate(new BatchMutateRequest(false, ops)))
+        .isInstanceOf(VpBatchExecutionException.class)
+        .satisfies(
+            ex -> {
+              VpBatchExecutionException be = (VpBatchExecutionException) ex;
+              assertThat(be.getHttpStatus()).isEqualTo(409);
+              assertThat(be.getErrorResponse().getFailedStepIndex()).isEqualTo(5);
+              assertThat(be.getErrorResponse().isRolledBack()).isTrue();
+            });
+
+    assertThat(preLl.deleted).isFalse();
+    assertThat(preActor.deleted).isFalse();
+    assertThat(preLl.parent).isNull();
+    assertThat(preActor.parent).isNull();
+    assertThat(seqDiag.rootFrame.children).isEmpty();
+    assertThat(seqDiag.shapes).isEmpty();
+  }
+
+  @Test
+  void shouldNotCascadeDeletePreExistingLifelineOrActorWhenRollingBackNewInteractionDiagram() {
+    FakeProject project = new FakeProject();
+    FakeElement preLl =
+        project.addElement(
+            "ll-pre", "PreLifeline", "InteractionLifeLine", IInteractionLifeLine.class);
+    FakeElement preActor =
+        project.addElement("act-pre", "PreActor", "InteractionActor", IInteractionActor.class);
+
+    VpWriteApiGateway gateway = newGateway(project, new FakeFactory(project));
+
+    // Step 0 creates a new InteractionDiagram; Steps 1-2 place pre-existing unparented lifeline &
+    // actor (attaching them to rootFrame); Step 6 fails in Phase 2, triggering reverse rollback.
+    // Step 0's diagram.delete() cascade-deletes rootFrame children, so Steps 1-2 MUST detach first!
+    List<BatchOperationRequest> ops =
+        List.of(
+            new BatchOperationRequest(
+                "create_diagram",
+                "seq",
+                Map.of("diagram_type", "SequenceDiagram", "name", "RolledBackSeq")),
+            new BatchOperationRequest(
+                "add_node_to_diagram",
+                "s_ll",
+                Map.of("diagram_id", "$ref:seq", "model_element_id", preLl.id)),
+            new BatchOperationRequest(
+                "add_node_to_diagram",
+                "s_act",
+                Map.of("diagram_id", "$ref:seq", "model_element_id", preActor.id)),
+            new BatchOperationRequest(
+                "create_element",
+                "dup_ll",
+                Map.of("model_type", "InteractionLifeLine", "name", "Dup")),
+            new BatchOperationRequest(
+                "add_node_to_diagram",
+                "s_dup1",
+                Map.of("diagram_id", "$ref:seq", "model_element_id", "$ref:dup_ll")),
+            new BatchOperationRequest(
+                "add_node_to_diagram",
+                "s_dup2",
+                Map.of("diagram_id", "$ref:seq", "model_element_id", "$ref:dup_ll")),
+            new BatchOperationRequest(
+                "create_relationship",
+                null,
+                Map.of(
+                    "relationship_type",
+                    "Message",
+                    "from_id",
+                    "$ref:dup_ll",
+                    "to_id",
+                    preLl.id,
+                    "diagram_id",
+                    "$ref:seq")));
+
+    assertThatThrownBy(() -> gateway.batchMutate(new BatchMutateRequest(false, ops)))
+        .isInstanceOf(VpBatchExecutionException.class)
+        .satisfies(
+            ex -> {
+              VpBatchExecutionException be = (VpBatchExecutionException) ex;
+              assertThat(be.getHttpStatus()).isEqualTo(409);
+              assertThat(be.getErrorResponse().getFailedStepIndex()).isEqualTo(6);
+              assertThat(be.getErrorResponse().isRolledBack()).isTrue();
+            });
+
+    assertThat(project.diagrams).isEmpty();
+    assertThat(preLl.deleted).isFalse();
+    assertThat(preActor.deleted).isFalse();
+    assertThat(preLl.parent).isNull();
+    assertThat(preActor.parent).isNull();
+    assertThat(project.elements).containsOnlyKeys("ll-pre", "act-pre");
+  }
+
   private static VpWriteApiGateway newGateway(FakeProject project, FakeFactory factory) {
+    AtomicInteger shapeSeq = new AtomicInteger(1);
+    AtomicInteger diagSeq = new AtomicInteger(1);
     ProjectManager pm =
         (ProjectManager)
             Proxy.newProxyInstance(
@@ -401,7 +970,34 @@ class VpWriteSafeDeletionTest {
             Proxy.newProxyInstance(
                 DiagramManager.class.getClassLoader(),
                 new Class<?>[] {DiagramManager.class},
-                (p, m, args) -> null);
+                (p, m, args) -> {
+                  switch (m.getName()) {
+                    case "createDiagram":
+                      String dType = (String) args[0];
+                      String dId = "new-diag-" + diagSeq.getAndIncrement();
+                      return project.addDiagram(dId, "", dType).proxy;
+                    case "createDiagramElement":
+                      IDiagramUIModel diagProxy = (IDiagramUIModel) args[0];
+                      IModelElement modelProxy = (IModelElement) args[1];
+                      FakeDiagram fd = project.diagrams.get(diagProxy.getId());
+                      FakeElement fe = project.elements.get(modelProxy.getId());
+                      FakeShape shape =
+                          new FakeShape(
+                              "new-sh-" + shapeSeq.getAndIncrement(),
+                              modelProxy.getModelType(),
+                              fe,
+                              fd);
+                      if (fd != null) {
+                        fd.shapes.add(shape);
+                      }
+                      if (fe != null) {
+                        fe.diagramViews.add(shape);
+                      }
+                      return shape.proxy;
+                    default:
+                      return null;
+                  }
+                });
     return new VpWriteApiGateway(
         new EdtExecutor(), () -> pm, () -> dm, () -> factory.proxy, new TextSanitizer());
   }
@@ -471,8 +1067,10 @@ class VpWriteSafeDeletionTest {
   private static final class FakeDiagram {
     final FakeProject project;
     final String id;
-    final String name;
+    String name;
     final String type;
+    String documentation = "";
+    final FakeElement rootFrame;
     final List<FakeShape> shapes = new ArrayList<>();
     final List<FakeConnector> connectors = new ArrayList<>();
     boolean deleted;
@@ -483,28 +1081,74 @@ class VpWriteSafeDeletionTest {
       this.id = id;
       this.name = name;
       this.type = type;
+      this.rootFrame =
+          "InteractionDiagram".equals(type)
+              ? new FakeElement(project, "frame-" + id, "RootFrame", "Frame", IFrame.class)
+              : null;
+      Class<?>[] ifaces =
+          "InteractionDiagram".equals(type)
+              ? new Class<?>[] {IInteractionDiagramUIModel.class}
+              : new Class<?>[] {IDiagramUIModel.class};
       this.proxy =
           (IDiagramUIModel)
               Proxy.newProxyInstance(
                   IDiagramUIModel.class.getClassLoader(),
-                  new Class<?>[] {IDiagramUIModel.class},
+                  ifaces,
                   (p, m, args) -> {
                     switch (m.getName()) {
                       case "getId":
                         return this.id;
                       case "getName":
                         return this.name;
+                      case "setName":
+                        this.name = (String) args[0];
+                        return null;
+                      case "getDocumentation":
+                        return this.documentation;
+                      case "setDocumentation":
+                        this.documentation = args[0] != null ? (String) args[0] : "";
+                        return null;
                       case "getType":
                         return this.type;
+                      case "getRootFrame":
+                        return this.rootFrame != null ? this.rootFrame.proxy : null;
                       case "toShapeUIModelArray":
                         return shapes.stream().map(s -> s.proxy).toArray(IShapeUIModel[]::new);
                       case "toConnectorUIModelArray":
                         return connectors.stream()
                             .map(c -> c.proxy)
                             .toArray(IConnectorUIModel[]::new);
+                      case "toDiagramElementArray":
+                        List<IDiagramElement> all = new ArrayList<>();
+                        for (FakeShape s : shapes) {
+                          all.add(s.proxy);
+                        }
+                        for (FakeConnector c : connectors) {
+                          all.add(c.proxy);
+                        }
+                        return all.toArray(new IDiagramElement[0]);
+                      case "getDiagramElementById":
+                        String targetId = (String) args[0];
+                        for (FakeShape s : shapes) {
+                          if (targetId.equals(s.id)) {
+                            return s.proxy;
+                          }
+                        }
+                        for (FakeConnector c : connectors) {
+                          if (targetId.equals(c.id)) {
+                            return c.proxy;
+                          }
+                        }
+                        return null;
                       case "delete":
                         this.deleted = true;
                         project.diagrams.remove(this.id);
+                        if (this.rootFrame != null) {
+                          for (FakeElement child : new ArrayList<>(this.rootFrame.children)) {
+                            child.proxy.delete();
+                          }
+                          this.rootFrame.children.clear();
+                        }
                         project.events.add("deleteDiagram:" + this.id);
                         return null;
                       case "equals":
@@ -523,6 +1167,10 @@ class VpWriteSafeDeletionTest {
     final String shapeType;
     final FakeElement model;
     final FakeDiagram diagram;
+    int x;
+    int y;
+    int width = 140;
+    int height = 60;
     final List<FakeShape> children = new ArrayList<>();
     final IShapeUIModel proxy;
 
@@ -546,8 +1194,37 @@ class VpWriteSafeDeletionTest {
                         return this.model != null ? this.model.proxy : null;
                       case "getDiagramUIModel":
                         return this.diagram != null ? this.diagram.proxy : null;
+                      case "getX":
+                        return this.x;
+                      case "getY":
+                        return this.y;
+                      case "getWidth":
+                        return this.width;
+                      case "getHeight":
+                        return this.height;
+                      case "setBounds":
+                        this.x = (Integer) args[0];
+                        this.y = (Integer) args[1];
+                        this.width = (Integer) args[2];
+                        this.height = (Integer) args[3];
+                        return null;
                       case "toChildArray":
                         return children.stream().map(c -> c.proxy).toArray(IShapeUIModel[]::new);
+                      case "toFromConnectorArray":
+                      case "toToConnectorArray":
+                        return new IConnectorUIModel[0];
+                      case "deleteViewOnly":
+                        if (this.diagram != null) {
+                          this.diagram.shapes.remove(this);
+                        }
+                        if (this.model != null) {
+                          this.model.diagramViews.remove(this);
+                        }
+                        return null;
+                      case "equals":
+                        return p == args[0];
+                      case "hashCode":
+                        return System.identityHashCode(p);
                       default:
                         if (m.getReturnType() == int.class) {
                           return 0;
@@ -611,6 +1288,7 @@ class VpWriteSafeDeletionTest {
     final List<IRelationshipEnd> toEnds = new ArrayList<>();
     IModelElement from;
     IModelElement to;
+    IBPMessage attachedMessage;
     boolean deleted;
     boolean throwStackOverflowOnDelete;
     final IModelElement proxy;
@@ -651,10 +1329,26 @@ class VpWriteSafeDeletionTest {
                       case "getParent":
                         return this.parent != null ? this.parent.proxy : null;
                       case "addInteractionLifeLine":
-                        FakeElement addedLl = REGISTRY.get((IModelElement) args[0]);
-                        if (addedLl != null) {
-                          addChild(addedLl);
+                      case "addInteractionActor":
+                        FakeElement addedChild = REGISTRY.get((IModelElement) args[0]);
+                        if (addedChild != null) {
+                          addChild(addedChild);
                         }
+                        return null;
+                      case "removeInteractionLifeLine":
+                      case "removeInteractionActor":
+                        FakeElement removedChild = REGISTRY.get((IModelElement) args[0]);
+                        if (removedChild != null) {
+                          this.children.remove(removedChild);
+                          if (removedChild.parent == this) {
+                            removedChild.parent = null;
+                          }
+                        }
+                        return null;
+                      case "getMessage":
+                        return this.attachedMessage;
+                      case "setMessage":
+                        this.attachedMessage = (IBPMessage) args[0];
                         return null;
                       case "toChildArray":
                         return this.children.stream()
@@ -803,6 +1497,12 @@ class VpWriteSafeDeletionTest {
                         return make(project, "Dependency", IDependency.class);
                       case "createAssociation":
                         return make(project, "Association", IAssociation.class);
+                      case "createInteractionLifeLine":
+                        return make(project, "InteractionLifeLine", IInteractionLifeLine.class);
+                      case "createInteractionActor":
+                        return make(project, "InteractionActor", IInteractionActor.class);
+                      case "createMessage":
+                        return make(project, "Message", IMessage.class);
                       default:
                         throw new UnsupportedOperationException("Unexpected factory call: " + m);
                     }

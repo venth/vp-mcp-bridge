@@ -528,4 +528,160 @@ func TestSafeDeletionAndCycleGuardE2E(t *testing.T) {
 			t.Fatalf("expected 0 ValidateWire violations (no dangling relationships) after vp_delete_element, got %d: %v", len(vs), vs)
 		}
 	})
+
+	// 6. Rolled-back [create_diagram(InteractionDiagram), add_node_to_diagram(pre-existing unparented lifeline), <failing step>]
+	//    must detach the lifeline from rootFrame before diagram.delete(), preserving the lifeline with 0 leaked diagrams and 0 dangling refs.
+	t.Run("batch_rollback_interaction_diagram_preserves_preexisting_unparented_lifeline", func(t *testing.T) {
+		preLL := callCreateElement(t, ctx, session, map[string]any{
+			"model_type": "InteractionLifeLine",
+			"name":       "PreExistingLL_" + suffix,
+		})
+		t.Cleanup(func() { bestEffortDeleteElement(t, session, preLL.ID) })
+
+		beforeLL := callGetElement(t, ctx, session, preLL.ID, nil)
+		if beforeLL.ParentID != "" {
+			t.Fatalf("expected pre-existing lifeline %q to start unparented, got parentId=%q", preLL.ID, beforeLL.ParentID)
+		}
+
+		rolledBackDiagName := "E2E_RollbackSeqDiag_" + suffix
+		tempDupName := "TempDupLL_" + suffix
+		batchRes, err := session.CallTool(ctx, &mcp.CallToolParams{
+			Name: "vp_batch_mutate",
+			Arguments: map[string]any{
+				"operations": []map[string]any{
+					{
+						"op":    "create_diagram",
+						"alias": "seq",
+						"params": map[string]any{
+							"diagram_type": "SequenceDiagram",
+							"name":         rolledBackDiagName,
+						},
+					},
+					{
+						"op":    "add_node_to_diagram",
+						"alias": "s_pre",
+						"params": map[string]any{
+							"diagram_id":       "$ref:seq",
+							"model_element_id": preLL.ID,
+							"x":                80,
+							"y":                40,
+							"width":            120,
+							"height":           300,
+						},
+					},
+					{
+						"op":    "create_element",
+						"alias": "dup",
+						"params": map[string]any{
+							"model_type": "InteractionLifeLine",
+							"name":       tempDupName,
+						},
+					},
+					{
+						"op":    "add_node_to_diagram",
+						"alias": "s_dup1",
+						"params": map[string]any{
+							"diagram_id":       "$ref:seq",
+							"model_element_id": "$ref:dup",
+							"x":                260,
+							"y":                40,
+							"width":            120,
+							"height":           300,
+						},
+					},
+					{
+						"op":    "add_node_to_diagram",
+						"alias": "s_dup2",
+						"params": map[string]any{
+							"diagram_id":       "$ref:seq",
+							"model_element_id": "$ref:dup",
+							"x":                420,
+							"y":                40,
+							"width":            120,
+							"height":           300,
+						},
+					},
+					{
+						"op": "create_relationship",
+						"params": map[string]any{
+							"relationship_type": "Message",
+							"from_id":           "$ref:dup",
+							"to_id":             preLL.ID,
+							"name":              "ambiguousMsg",
+							"diagram_id":        "$ref:seq",
+						},
+					},
+				},
+			},
+		})
+		if err != nil {
+			t.Fatalf("transport error on InteractionDiagram rollback batch: %v", err)
+		}
+		if !batchRes.IsError {
+			t.Fatalf("expected Phase 2 409 error on ambiguous Message step, got success: %s", extractToolText(t, batchRes))
+		}
+		errMsg := extractToolText(t, batchRes)
+		if !strings.Contains(errMsg, "409") {
+			t.Fatalf("expected 409 Conflict from ambiguous Message step, got:\n%s", errMsg)
+		}
+
+		// 0 leaked diagrams
+		for _, d := range callListDiagrams(t, ctx, session) {
+			if d.Name == rolledBackDiagName {
+				t.Fatalf("rolled-back SequenceDiagram %q (%s) leaked into vp_list_diagrams", d.Name, d.ID)
+			}
+		}
+
+		// Pre-existing unparented lifeline MUST survive rollback and return to project root (parentId == "")
+		afterLL := callGetElement(t, ctx, session, preLL.ID, nil)
+		if afterLL.ID != preLL.ID || afterLL.Name != preLL.Name {
+			t.Fatalf("pre-existing lifeline mismatch after rollback: got %+v", afterLL)
+		}
+		if afterLL.ParentID != "" {
+			t.Fatalf("expected pre-existing lifeline %q to be detached back to project root (parentId==\"\") after rollback, got parentId=%q",
+				preLL.ID, afterLL.ParentID)
+		}
+
+		// Temporary batch-created lifeline must be rolled back
+		searchRes, err := session.CallTool(ctx, &mcp.CallToolParams{
+			Name: "vp_search_elements",
+			Arguments: map[string]any{
+				"q":          tempDupName,
+				"model_type": "InteractionLifeLine",
+			},
+		})
+		if err != nil || searchRes.IsError {
+			t.Fatalf("vp_search_elements(%q) failed: err=%v res=%v", tempDupName, err, searchRes)
+		}
+		var sr vpclient.ElementSearchResult
+		if err := json.Unmarshal([]byte(extractToolText(t, searchRes)), &sr); err != nil {
+			t.Fatalf("unmarshal search result: %v", err)
+		}
+		if sr.Total != 0 {
+			t.Fatalf("expected temporary lifeline %q to be rolled back, found %d element(s)", tempDupName, sr.Total)
+		}
+
+		// Snapshot must have 0 ValidateWire violations (0 dangling refs) and still contain preLL unparented
+		snapCtx, snapCancel := context.WithTimeout(context.Background(), 60*time.Second)
+		defer snapCancel()
+		snap, err := client.GetProjectSnapshot(snapCtx, vpclient.SnapshotOptions{})
+		if err != nil {
+			t.Fatalf("GetProjectSnapshot after InteractionDiagram batch rollback failed: %v", err)
+		}
+		if vs := modeldiff.ValidateWire(snap); len(vs) != 0 {
+			t.Fatalf("expected 0 ValidateWire violations after InteractionDiagram batch rollback, got %d: %v", len(vs), vs)
+		}
+		foundPreLL := false
+		for _, el := range snap.Elements {
+			if el.ID == preLL.ID {
+				foundPreLL = true
+				if el.ParentID != "" {
+					t.Fatalf("expected pre-existing lifeline %q in snapshot to have empty parentId, got %q", preLL.ID, el.ParentID)
+				}
+			}
+		}
+		if !foundPreLL {
+			t.Fatalf("pre-existing lifeline %q missing from snapshot after InteractionDiagram batch rollback", preLL.ID)
+		}
+	})
 }

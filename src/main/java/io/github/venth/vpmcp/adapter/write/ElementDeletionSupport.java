@@ -8,6 +8,7 @@ import com.vp.plugin.model.IModelElement;
 import com.vp.plugin.model.IRelationship;
 import com.vp.plugin.model.IRelationshipEnd;
 import com.vp.plugin.model.ISimpleRelationship;
+import io.github.venth.vpmcp.ports.VpConflictException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -53,18 +54,25 @@ final class ElementDeletionSupport {
     }
 
     for (IModelElement node : subtree) {
+      deleteAttachedMessageIfMessageFlow(node);
       ActivityStateWriteDelegate.deleteBehavioralSubElements(node);
     }
 
     try {
       target.delete();
     } catch (StackOverflowError err) {
-      // Defensive guard for pre-existing cyclic IGeneralization graphs in user .vpp files.
       System.err.println(
           "[VP MCP Bridge] StackOverflowError during IModelElement.delete() on "
               + safeElementDescription(target)
               + ": "
               + err);
+      throw new VpConflictException(
+          "Unable to delete element "
+              + safeElementLabel(target)
+              + ": Visual Paradigm 18.1 threw StackOverflowError while deleting this element,"
+              + " typically caused by a pre-existing cyclic Generalization hierarchy. Suggested"
+              + " action: inspect and break the inheritance cycle manually in Visual Paradigm"
+              + " Desktop GUI before retrying deletion.");
     }
   }
 
@@ -72,14 +80,7 @@ final class ElementDeletionSupport {
     if (rel == null) {
       return;
     }
-    if (rel instanceof IBPMessageFlow) {
-      IBPMessageFlow flow = (IBPMessageFlow) rel;
-      IBPMessage msg = flow.getMessage();
-      if (msg != null) {
-        flow.setMessage(null);
-        msg.delete();
-      }
-    }
+    deleteAttachedMessageIfMessageFlow(rel);
     ActivityStateWriteDelegate.deleteBehavioralSubElements(rel);
     try {
       rel.delete();
@@ -143,6 +144,46 @@ final class ElementDeletionSupport {
         out.add(rel);
       }
     }
+  }
+
+  private static void deleteAttachedMessageIfMessageFlow(IModelElement element) {
+    if (element instanceof IBPMessageFlow) {
+      IBPMessageFlow flow = (IBPMessageFlow) element;
+      IBPMessage msg = flow.getMessage();
+      if (msg != null) {
+        flow.setMessage(null);
+        msg.delete();
+      }
+    }
+  }
+
+  private static String safeElementLabel(IModelElement element) {
+    String name = "";
+    String id = "";
+    try {
+      if (element.getName() != null) {
+        name = element.getName().trim();
+      }
+    } catch (RuntimeException ignored) {
+      // Fall back to ID or type description below.
+    }
+    try {
+      if (element.getId() != null) {
+        id = element.getId().trim();
+      }
+    } catch (RuntimeException ignored) {
+      // Fall back to name or type description below.
+    }
+    if (!name.isEmpty() && !id.isEmpty()) {
+      return name + " (" + id + ")";
+    }
+    if (!name.isEmpty()) {
+      return name;
+    }
+    if (!id.isEmpty()) {
+      return id;
+    }
+    return safeElementDescription(element);
   }
 
   private static String safeElementDescription(IModelElement element) {
