@@ -129,13 +129,13 @@ func buildDiagramKeyMap(wire *vpclient.SnapshotWire, elemKeys map[string]string)
 	return out
 }
 
-// buildReferencedDiagramKeyMap resolves semantic keys for wire.ReferencedDiagrams
+// buildReferencedDiagramKeyMap resolves semantic keys for diagram-scoped wire.ReferencedDiagrams
 // without adding them to canonical Snapshot.Diagrams. Entries with a unique non-empty
 // (diagramType, name) across wire.Diagrams ∪ wire.ReferencedDiagrams resolve to
-// DiagramType:Name; ambiguous or unnamed entries are recorded in ambiguous so callers
-// emit a clear warning and fall back to ~dangling instead of guessing #k.
+// DiagramType:Name; malformed, unnamed, or ambiguous entries are recorded in ambiguous so callers
+// emit a clear warning and fall back to ~dangling instead of emitting ":Name" or guessing #k.
 func buildReferencedDiagramKeyMap(wire *vpclient.SnapshotWire) (map[string]string, map[string]string) {
-	if len(wire.ReferencedDiagrams) == 0 {
+	if normalizeScalar(wire.Scope.Kind) != "diagram" || len(wire.ReferencedDiagrams) == 0 {
 		return nil, nil
 	}
 	type typeName struct {
@@ -158,6 +158,10 @@ func buildReferencedDiagramKeyMap(wire *vpclient.SnapshotWire) (map[string]strin
 		}
 		dType := normalizeScalar(rd.DiagramType)
 		dName := normalizeScalar(rd.Name)
+		if dType == "" {
+			ambiguous[rd.ID] = fmt.Sprintf("malformed referenced diagram %q (empty diagramType)", rd.ID)
+			continue
+		}
 		if dName == "" {
 			ambiguous[rd.ID] = fmt.Sprintf("unnamed referenced diagram %q (%s)", rd.ID, dType)
 			continue
@@ -639,9 +643,11 @@ func buildElementKeyMap(wire *vpclient.SnapshotWire) map[string]string {
 	for _, d := range wire.Diagrams {
 		diagLabelByID[d.ID] = normalizeScalar(d.DiagramType) + ":" + normalizeScalar(d.Name)
 	}
-	for _, rd := range wire.ReferencedDiagrams {
-		if _, exists := diagLabelByID[rd.ID]; !exists {
-			diagLabelByID[rd.ID] = normalizeScalar(rd.DiagramType) + ":" + normalizeScalar(rd.Name)
+	if normalizeScalar(wire.Scope.Kind) == "diagram" {
+		for _, rd := range wire.ReferencedDiagrams {
+			if _, exists := diagLabelByID[rd.ID]; !exists {
+				diagLabelByID[rd.ID] = normalizeScalar(rd.DiagramType) + ":" + normalizeScalar(rd.Name)
+			}
 		}
 	}
 

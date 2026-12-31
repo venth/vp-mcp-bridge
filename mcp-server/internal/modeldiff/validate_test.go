@@ -215,18 +215,28 @@ func TestValidateWireCatchesInvariantViolations(t *testing.T) {
 			t.Fatalf("expected 0 violations for valid diagram-scoped referencedDiagrams, got %v", vs)
 		}
 
-		// Empty ID, empty DiagramType, duplicate ID, overlap with Diagrams
+		// Empty ID, empty/whitespace DiagramType, duplicate ID, overlap with Diagrams
 		wBad := minimalValidProjectWire()
 		wBad.Scope = vpclient.SnapshotScope{Kind: "diagram", RootDiagramID: "d1"}
 		wBad.ReferencedDiagrams = []vpclient.WireReferencedDiagram{
 			{ID: "", DiagramType: "ClassDiagram", Name: "EmptyID"},
 			{ID: "d-ref-1", DiagramType: "", Name: "EmptyType"},
+			{ID: "d-ref-ws", DiagramType: "   \t ", Name: "WhitespaceType"},
 			{ID: "d-ref-1", DiagramType: "ClassDiagram", Name: "Dup"},
 			{ID: "d1", DiagramType: "ClassDiagram", Name: "OverlapRoot"},
 		}
 		vs := ValidateWire(wBad)
 		if !hasViolationCode(vs, "EMPTY_ID") || !hasViolationCode(vs, "EMPTY_DIAGRAM_TYPE") || !hasViolationCode(vs, "DUPLICATE_ID") {
 			t.Fatalf("expected EMPTY_ID, EMPTY_DIAGRAM_TYPE, DUPLICATE_ID, got %v", vs)
+		}
+		wsTypeFound := false
+		for _, v := range vs {
+			if v.Code == "EMPTY_DIAGRAM_TYPE" && v.Path == "$.referencedDiagrams[2].diagramType" {
+				wsTypeFound = true
+			}
+		}
+		if !wsTypeFound {
+			t.Fatalf("expected EMPTY_DIAGRAM_TYPE for whitespace-only diagramType at $.referencedDiagrams[2].diagramType, got %v", vs)
 		}
 
 		// Diagram scope rejects subDiagramId missing from both Diagrams and ReferencedDiagrams
@@ -238,15 +248,25 @@ func TestValidateWireCatchesInvariantViolations(t *testing.T) {
 			t.Fatalf("expected DANGLING_REF for missing subDiagramId in diagram scope, got %v", vsDangling)
 		}
 
-		// Project scope still requires subDiagramIds to exist in Diagrams (not ReferencedDiagrams)
+		// Project scope rejects non-empty referencedDiagrams with INVALID_SCOPE and still requires subDiagramIds in Diagrams
 		wProj := minimalValidProjectWire()
 		wProj.Elements[1].SubDiagramIDs = []string{"d-ref-only"}
 		wProj.ReferencedDiagrams = []vpclient.WireReferencedDiagram{
 			{ID: "d-ref-only", DiagramType: "ClassDiagram", Name: "RefOnly"},
 		}
 		vsProj := ValidateWire(wProj)
-		if !hasViolationCode(vsProj, "DANGLING_REF") {
-			t.Fatalf("expected DANGLING_REF in project scope when subDiagramId is only in referencedDiagrams, got %v", vsProj)
+		if !hasViolationCode(vsProj, "INVALID_SCOPE") || !hasViolationCode(vsProj, "DANGLING_REF") {
+			t.Fatalf("expected INVALID_SCOPE and DANGLING_REF in project scope with referencedDiagrams, got %v", vsProj)
+		}
+
+		// Project scope with referencedDiagrams yields INVALID_SCOPE even when unreferenced by subDiagramIds
+		wProjUnused := minimalValidProjectWire()
+		wProjUnused.ReferencedDiagrams = []vpclient.WireReferencedDiagram{
+			{ID: "d-ref-unused", DiagramType: "ClassDiagram", Name: "RefUnused"},
+		}
+		vsProjUnused := ValidateWire(wProjUnused)
+		if !hasViolationCode(vsProjUnused, "INVALID_SCOPE") {
+			t.Fatalf("expected INVALID_SCOPE for project-scoped referencedDiagrams, got %v", vsProjUnused)
 		}
 	})
 }

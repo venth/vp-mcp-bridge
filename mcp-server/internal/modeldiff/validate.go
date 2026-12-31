@@ -98,7 +98,7 @@ func ValidateWire(wire *vpclient.SnapshotWire) []WireViolation {
 		} else {
 			refDiagByID[rd.ID] = i
 		}
-		if rd.DiagramType == "" {
+		if normalizeScalar(rd.DiagramType) == "" {
 			add("EMPTY_DIAGRAM_TYPE", rp+".diagramType", "referenced diagram diagramType must not be empty")
 		}
 	}
@@ -107,6 +107,9 @@ func ValidateWire(wire *vpclient.SnapshotWire) []WireViolation {
 	case "project":
 		if wire.Scope.RootDiagramID != "" {
 			add("INVALID_SCOPE", "$.scope.rootDiagramId", "project scope must have empty rootDiagramId, got %q", wire.Scope.RootDiagramID)
+		}
+		if len(wire.ReferencedDiagrams) > 0 {
+			add("INVALID_SCOPE", "$.referencedDiagrams", "project scope must not include referencedDiagrams, got %d", len(wire.ReferencedDiagrams))
 		}
 	case "diagram":
 		if wire.Scope.RootDiagramID == "" {
