@@ -219,9 +219,10 @@ class VpWriteSafeDeletionTest {
     FakeProject project = new FakeProject();
     FakeElement clsA = project.addElement("cls-a", "Alpha", "Class", IClass.class);
     FakeElement clsB = project.addElement("cls-b", "Beta", "Class", IClass.class);
+    // Pre-existing Alpha --|> Beta stored in VP 18.1 inverted order (from=Beta, to=Alpha)
     FakeElement existingGen =
         project.addElement("rel-ab", "", "Generalization", IGeneralization.class);
-    existingGen.connectSimple(clsA, clsB);
+    existingGen.connectSimple(clsB, clsA);
     FakeFactory factory = new FakeFactory(project);
     VpWriteApiGateway gateway = newGateway(project, factory);
 
@@ -540,12 +541,14 @@ class VpWriteSafeDeletionTest {
     FakeElement clsB = project.addElement("cls-b", "CycleB", "Class", IClass.class);
     FakeElement clsC = project.addElement("cls-c", "CycleC", "Class", IClass.class);
     FakeElement clsD = project.addElement("cls-d", "Downstream", "Class", IClass.class);
+    // Pre-existing B --|> C, C --|> B, C --|> D stored in VP 18.1 inverted order (from=supertype,
+    // to=subtype)
     FakeElement bc = project.addElement("rel-bc", "", "Generalization", IGeneralization.class);
-    bc.connectSimple(clsB, clsC);
+    bc.connectSimple(clsC, clsB);
     FakeElement cb = project.addElement("rel-cb", "", "Generalization", IGeneralization.class);
-    cb.connectSimple(clsC, clsB);
+    cb.connectSimple(clsB, clsC);
     FakeElement cd = project.addElement("rel-cd", "", "Generalization", IGeneralization.class);
-    cd.connectSimple(clsC, clsD);
+    cd.connectSimple(clsD, clsC);
 
     VpWriteApiGateway gateway = newGateway(project, new FakeFactory(project));
 

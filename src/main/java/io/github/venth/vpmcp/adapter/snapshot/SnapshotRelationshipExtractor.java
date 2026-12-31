@@ -17,6 +17,7 @@ import io.github.venth.vpmcp.adapter.DeploymentDetailExtractor;
 import io.github.venth.vpmcp.adapter.SemanticDetailExtractor;
 import io.github.venth.vpmcp.adapter.StateMachineDetailExtractor;
 import io.github.venth.vpmcp.adapter.TraceabilityService;
+import io.github.venth.vpmcp.adapter.VpRelationshipDirection;
 import io.github.venth.vpmcp.domain.TaggedValueDto;
 import io.github.venth.vpmcp.domain.snapshot.SnapshotAssociationEndDto;
 import io.github.venth.vpmcp.domain.snapshot.SnapshotExtendDetailsDto;
@@ -367,7 +368,10 @@ final class SnapshotRelationshipExtractor {
         return normalizeNonEmpty(sanitizePlain(end.getModelElement().getId()));
       }
     }
-    IModelElement endpoint = source ? rel.getFrom() : rel.getTo();
+    IModelElement endpoint =
+        source
+            ? VpRelationshipDirection.logicalSource(rel)
+            : VpRelationshipDirection.logicalTarget(rel);
     return endpoint != null ? normalizeNonEmpty(sanitizePlain(endpoint.getId())) : null;
   }
 

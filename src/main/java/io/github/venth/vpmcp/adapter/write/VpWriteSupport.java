@@ -13,6 +13,7 @@ import com.vp.plugin.model.IProjectTransaction;
 import com.vp.plugin.model.IRelationship;
 import com.vp.plugin.model.IRelationshipEnd;
 import com.vp.plugin.model.IStereotype;
+import io.github.venth.vpmcp.adapter.VpRelationshipDirection;
 import io.github.venth.vpmcp.domain.IdValidator;
 import io.github.venth.vpmcp.ports.VpConflictException;
 import io.github.venth.vpmcp.ports.VpNotFoundException;
@@ -63,17 +64,19 @@ public final class VpWriteSupport {
       String fromId,
       String toId) {
     try {
-      rel.setFrom(fromElement);
-      rel.setTo(toElement);
+      IModelElement vpFrom = VpRelationshipDirection.toVpFrom(rel, fromElement, toElement);
+      IModelElement vpTo = VpRelationshipDirection.toVpTo(rel, fromElement, toElement);
+      rel.setFrom(vpFrom);
+      rel.setTo(vpTo);
       if (rel instanceof IEndRelationship) {
         IEndRelationship endRel = (IEndRelationship) rel;
         IRelationshipEnd fromEnd = endRel.getFromEnd();
         if (fromEnd != null && fromEnd.getModelElement() == null) {
-          fromEnd.setModelElement(fromElement);
+          fromEnd.setModelElement(vpFrom);
         }
         IRelationshipEnd toEnd = endRel.getToEnd();
         if (toEnd != null && toEnd.getModelElement() == null) {
-          toEnd.setModelElement(toElement);
+          toEnd.setModelElement(vpTo);
         }
       }
     } catch (IllegalArgumentException | ClassCastException e) {

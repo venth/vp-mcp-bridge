@@ -61,7 +61,6 @@ import com.vp.plugin.model.IProject;
 import com.vp.plugin.model.IProjectTransaction;
 import com.vp.plugin.model.IRealization;
 import com.vp.plugin.model.IRelationship;
-import com.vp.plugin.model.IRelationshipEnd;
 import com.vp.plugin.model.IStep;
 import com.vp.plugin.model.IStepContainer;
 import com.vp.plugin.model.ITaggedValue;
@@ -228,8 +227,8 @@ public final class SampleFixtureGenerator {
 
     IRealization realization = factory.createRealization();
     attachEndpoints(realization, emailNotifier, notifier);
-    diagramManager.createConnector(
-        classDiagram, realization, emailNotifierShape, notifierShape, null);
+    VpRelationshipDirection.createConnector(
+        diagramManager, classDiagram, realization, emailNotifierShape, notifierShape, null);
 
     IAssociation notifierAssoc = factory.createAssociation();
     notifierAssoc.setName("notifier");
@@ -649,17 +648,17 @@ public final class SampleFixtureGenerator {
 
   static void attachEndpoints(
       IRelationship relationship, IModelElement fromElement, IModelElement toElement) {
-    relationship.setFrom(fromElement);
-    relationship.setTo(toElement);
+    IModelElement vpFrom = VpRelationshipDirection.toVpFrom(relationship, fromElement, toElement);
+    IModelElement vpTo = VpRelationshipDirection.toVpTo(relationship, fromElement, toElement);
+    relationship.setFrom(vpFrom);
+    relationship.setTo(vpTo);
     if (relationship instanceof IEndRelationship) {
       IEndRelationship endRel = (IEndRelationship) relationship;
-      IRelationshipEnd fromEnd = endRel.getFromEnd();
-      if (fromEnd != null && fromEnd.getModelElement() == null) {
-        fromEnd.setModelElement(fromElement);
+      if (endRel.getFromEnd() != null && endRel.getFromEnd().getModelElement() == null) {
+        endRel.getFromEnd().setModelElement(vpFrom);
       }
-      IRelationshipEnd toEnd = endRel.getToEnd();
-      if (toEnd != null && toEnd.getModelElement() == null) {
-        toEnd.setModelElement(toElement);
+      if (endRel.getToEnd() != null && endRel.getToEnd().getModelElement() == null) {
+        endRel.getToEnd().setModelElement(vpTo);
       }
     }
   }

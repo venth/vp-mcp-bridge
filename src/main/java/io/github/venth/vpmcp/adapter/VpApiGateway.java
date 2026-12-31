@@ -922,8 +922,11 @@ public final class VpApiGateway implements VpGateway {
       String name = model != null ? sanitizePlain(model.getName()) : "";
       String modelType = model != null ? sanitizePlain(model.getModelType()) : "";
 
-      String sourceId = resolveEndpointId(connector.getFromShape(), connector.getFromConnector());
-      String targetId = resolveEndpointId(connector.getToShape(), connector.getToConnector());
+      boolean inverted = VpRelationshipDirection.hasInvertedVpEndpoints(connector);
+      String rawFromId = resolveEndpointId(connector.getFromShape(), connector.getFromConnector());
+      String rawToId = resolveEndpointId(connector.getToShape(), connector.getToConnector());
+      String sourceId = inverted ? rawToId : rawFromId;
+      String targetId = inverted ? rawFromId : rawToId;
 
       Optional<String> documentation =
           includeDocs
@@ -1073,9 +1076,8 @@ public final class VpApiGateway implements VpGateway {
     boolean[] truncated = {false};
 
     collectSimpleRelationships(
-        element.toFromRelationshipArray(), "OUTGOING", true, result, seenKeys, truncated);
-    collectSimpleRelationships(
-        element.toToRelationshipArray(), "INCOMING", false, result, seenKeys, truncated);
+        element.toFromRelationshipArray(), true, result, seenKeys, truncated);
+    collectSimpleRelationships(element.toToRelationshipArray(), false, result, seenKeys, truncated);
     collectEndRelationships(
         element.toFromRelationshipEndArray(), "OUTGOING", true, result, seenKeys, truncated);
     collectEndRelationships(
@@ -1109,7 +1111,6 @@ public final class VpApiGateway implements VpGateway {
 
   private void collectSimpleRelationships(
       ISimpleRelationship[] relationships,
-      String direction,
       boolean outgoing,
       List<ModelRelationshipDto> result,
       Set<String> seenKeys,
@@ -1121,7 +1122,8 @@ public final class VpApiGateway implements VpGateway {
       if (rel == null) {
         continue;
       }
-      IModelElement otherEnd = outgoing ? rel.getTo() : rel.getFrom();
+      String direction = VpRelationshipDirection.logicalDirection(rel, outgoing);
+      IModelElement otherEnd = VpRelationshipDirection.oppositeElement(rel, outgoing);
       addRelationshipCandidate(
           buildRelationshipDto(rel, direction, otherEnd), result, seenKeys, truncated);
     }

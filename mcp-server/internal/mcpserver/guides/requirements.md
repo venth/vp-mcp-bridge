@@ -27,11 +27,11 @@ For multi-element requirement hierarchies or traceability matrices, prefer `vp_b
 
 | `relationship_type` | Required Direction (`from_id -> to_id`) | Notes |
 | --- | --- | --- |
-| `RequirementDerive` | `Requirement -> Requirement` | Derived requirement |
+| `RequirementDerive` | `Derived Requirement -> Source Requirement` | Derived requirement (`stereotypes: ["deriveReqt"]` renders `<<deriveReqt>>`) |
 | `RQRefine` | `UseCase -> Requirement` | Use case refines requirement |
 | `RQTrace` | `Class -> Requirement` | Reversed `Requirement -> Class` fails with `409 Conflict` |
-| `Satisfy` | `Component -> Requirement` | Design satisfies requirement |
-| `Verify` | `TestCase -> Requirement` | Test verifies requirement |
+| `Satisfy` | `Component -> Requirement` | Design satisfies requirement (`stereotypes: ["satisfy"]` renders `<<satisfy>>`) |
+| `Verify` | `TestCase -> Requirement` | Test verifies requirement (`stereotypes: ["verify"]` renders `<<verify>>`) |
 | `SysMLCopy` | `Requirement -> Requirement` | Copy relationship |
 
 ## Traceability Traversal (`vp_get_traceability`)
