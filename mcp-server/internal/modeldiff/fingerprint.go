@@ -129,6 +129,52 @@ func buildDiagramKeyMap(wire *vpclient.SnapshotWire, elemKeys map[string]string)
 	return out
 }
 
+// buildReferencedDiagramKeyMap resolves semantic keys for diagram-scoped wire.ReferencedDiagrams
+// without adding them to canonical Snapshot.Diagrams. Entries with a unique non-empty
+// (diagramType, name) across wire.Diagrams ∪ wire.ReferencedDiagrams resolve to
+// DiagramType:Name; malformed, unnamed, or ambiguous entries are recorded in ambiguous so callers
+// emit a clear warning and fall back to ~dangling instead of emitting ":Name" or guessing #k.
+func buildReferencedDiagramKeyMap(wire *vpclient.SnapshotWire) (map[string]string, map[string]string) {
+	if normalizeScalar(wire.Scope.Kind) != "diagram" || len(wire.ReferencedDiagrams) == 0 {
+		return nil, nil
+	}
+	type typeName struct {
+		dType string
+		dName string
+	}
+	counts := make(map[typeName]int, len(wire.Diagrams)+len(wire.ReferencedDiagrams))
+	for _, d := range wire.Diagrams {
+		counts[typeName{normalizeScalar(d.DiagramType), normalizeScalar(d.Name)}]++
+	}
+	for _, rd := range wire.ReferencedDiagrams {
+		counts[typeName{normalizeScalar(rd.DiagramType), normalizeScalar(rd.Name)}]++
+	}
+
+	resolved := make(map[string]string, len(wire.ReferencedDiagrams))
+	ambiguous := make(map[string]string)
+	for _, rd := range wire.ReferencedDiagrams {
+		if rd.ID == "" {
+			continue
+		}
+		dType := normalizeScalar(rd.DiagramType)
+		dName := normalizeScalar(rd.Name)
+		if dType == "" {
+			ambiguous[rd.ID] = fmt.Sprintf("malformed referenced diagram %q (empty diagramType)", rd.ID)
+			continue
+		}
+		if dName == "" {
+			ambiguous[rd.ID] = fmt.Sprintf("unnamed referenced diagram %q (%s)", rd.ID, dType)
+			continue
+		}
+		if c := counts[typeName{dType, dName}]; c > 1 {
+			ambiguous[rd.ID] = fmt.Sprintf("ambiguous referenced diagram %q (%s:%s appears %d times)", rd.ID, dType, dName, c)
+			continue
+		}
+		resolved[rd.ID] = escapeKeySegment(dType) + ":" + escapeKeySegment(dName)
+	}
+	return resolved, ambiguous
+}
+
 func elementSubKindDescriptor(el vpclient.SnapshotElement, peerLabel func(string) string) string {
 	var parts []string
 	if el.Bpmn != nil {
@@ -593,9 +639,16 @@ func buildElementKeyMap(wire *vpclient.SnapshotWire) map[string]string {
 	}
 
 	// ID-free diagram labels for SubDiagramIDs tie-breaking.
-	diagLabelByID := make(map[string]string, len(wire.Diagrams))
+	diagLabelByID := make(map[string]string, len(wire.Diagrams)+len(wire.ReferencedDiagrams))
 	for _, d := range wire.Diagrams {
 		diagLabelByID[d.ID] = normalizeScalar(d.DiagramType) + ":" + normalizeScalar(d.Name)
+	}
+	if normalizeScalar(wire.Scope.Kind) == "diagram" {
+		for _, rd := range wire.ReferencedDiagrams {
+			if _, exists := diagLabelByID[rd.ID]; !exists {
+				diagLabelByID[rd.ID] = normalizeScalar(rd.DiagramType) + ":" + normalizeScalar(rd.Name)
+			}
+		}
 	}
 
 	// Secondary geometry/ID-free content hash for deterministic tie-breaking,

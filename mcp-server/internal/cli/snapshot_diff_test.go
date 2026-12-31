@@ -609,7 +609,55 @@ func TestRunDiffExitCodesFormatsAndOptions(t *testing.T) {
 		}
 	})
 
-	t.Run("snapshot --diagram then diff --live --diagram --mode golden with out-of-scope subDiagramId exits 0", func(t *testing.T) {
+	t.Run("snapshot --diagram then diff --live --diagram --mode golden with resolved referencedDiagrams exits 0 without warnings", func(t *testing.T) {
+		projectWire := sampleWireSnapshot()
+		projectWire.Elements[1].SubDiagramIDs = []string{"diag-other"}
+		projectWire.Diagrams = append(projectWire.Diagrams, vpclient.SnapshotDiagram{
+			ID:          "diag-other",
+			DiagramType: "ClassDiagram",
+			Name:        "Other Diagram",
+			Nodes:       []vpclient.SnapshotDiagramNode{},
+			Edges:       []vpclient.SnapshotDiagramEdge{},
+		})
+
+		diagramWire := sampleDiagramWireSnapshot()
+		diagramWire.Elements[1].SubDiagramIDs = []string{"diag-other"}
+		diagramWire.ReferencedDiagrams = []vpclient.WireReferencedDiagram{
+			{ID: "diag-other", DiagramType: "ClassDiagram", Name: "Other Diagram"},
+		}
+
+		srv := newFakeSnapshotServer(t, projectWire, diagramWire, nil)
+		defer srv.Close()
+
+		beforePath := filepath.Join(t.TempDir(), "before-diagram-ref.json")
+		var snapOut, snapErr bytes.Buffer
+		snapCode := RunSnapshot([]string{"--bridge-url", srv.URL, "--diagram", "Core Domain", "-o", beforePath}, &Env{
+			Stdout: &snapOut,
+			Stderr: &snapErr,
+			Getenv: func(string) string { return "" },
+		})
+		if snapCode != 0 {
+			t.Fatalf("snapshot --diagram exited %d (stderr=%s)", snapCode, snapErr.String())
+		}
+		if snapErr.Len() != 0 {
+			t.Fatalf("expected 0 warnings on stderr with referencedDiagrams, got %q", snapErr.String())
+		}
+
+		var diffOut, diffErr bytes.Buffer
+		diffCode := RunDiff([]string{beforePath, "--live", "--bridge-url", srv.URL, "--diagram", "Core Domain", "--mode", "golden"}, &Env{
+			Stdout: &diffOut,
+			Stderr: &diffErr,
+			Getenv: func(string) string { return "" },
+		})
+		if diffCode != 0 {
+			t.Fatalf("diff --live --diagram --mode golden exited %d, want 0 (stdout=%s stderr=%s)", diffCode, diffOut.String(), diffErr.String())
+		}
+		if diffErr.Len() != 0 {
+			t.Fatalf("expected 0 warnings on diff stderr, got %q", diffErr.String())
+		}
+	})
+
+	t.Run("snapshot --diagram then diff --live --diagram --mode golden with truly dangling subDiagramId exits 0 with warning", func(t *testing.T) {
 		projectWire := sampleWireSnapshot()
 		projectWire.Elements[1].SubDiagramIDs = []string{"diag-other"}
 		projectWire.Diagrams = append(projectWire.Diagrams, vpclient.SnapshotDiagram{
@@ -635,6 +683,9 @@ func TestRunDiffExitCodesFormatsAndOptions(t *testing.T) {
 		})
 		if snapCode != 0 {
 			t.Fatalf("snapshot --diagram exited %d (stderr=%s)", snapCode, snapErr.String())
+		}
+		if !strings.Contains(snapErr.String(), "warning:") {
+			t.Fatalf("expected warning on stderr for truly dangling subDiagramId, got %q", snapErr.String())
 		}
 
 		var diffOut, diffErr bytes.Buffer

@@ -86,10 +86,30 @@ func ValidateWire(wire *vpclient.SnapshotWire) []WireViolation {
 		}
 	}
 
+	refDiagByID := make(map[string]int, len(wire.ReferencedDiagrams))
+	for i, rd := range wire.ReferencedDiagrams {
+		rp := fmt.Sprintf("$.referencedDiagrams[%d]", i)
+		if rd.ID == "" {
+			add("EMPTY_ID", rp+".id", "referenced diagram id must not be empty")
+		} else if prev, dup := refDiagByID[rd.ID]; dup {
+			add("DUPLICATE_ID", rp+".id", "duplicate referenced diagram id %q (first seen at $.referencedDiagrams[%d])", rd.ID, prev)
+		} else if prev, overlap := diagByID[rd.ID]; overlap {
+			add("DUPLICATE_ID", rp+".id", "referenced diagram id %q overlaps with $.diagrams[%d]", rd.ID, prev)
+		} else {
+			refDiagByID[rd.ID] = i
+		}
+		if normalizeScalar(rd.DiagramType) == "" {
+			add("EMPTY_DIAGRAM_TYPE", rp+".diagramType", "referenced diagram diagramType must not be empty")
+		}
+	}
+
 	switch wire.Scope.Kind {
 	case "project":
 		if wire.Scope.RootDiagramID != "" {
 			add("INVALID_SCOPE", "$.scope.rootDiagramId", "project scope must have empty rootDiagramId, got %q", wire.Scope.RootDiagramID)
+		}
+		if len(wire.ReferencedDiagrams) > 0 {
+			add("INVALID_SCOPE", "$.referencedDiagrams", "project scope must not include referencedDiagrams, got %d", len(wire.ReferencedDiagrams))
 		}
 	case "diagram":
 		if wire.Scope.RootDiagramID == "" {
@@ -150,6 +170,16 @@ func ValidateWire(wire *vpclient.SnapshotWire) []WireViolation {
 					add("EMPTY_ID", fmt.Sprintf("%s.subDiagramIds[%d]", elPath, j), "subDiagramId must not be empty")
 				} else if _, ok := diagByID[subID]; !ok {
 					add("DANGLING_REF", fmt.Sprintf("%s.subDiagramIds[%d]", elPath, j), "referenced diagram id %q not found in diagrams[]", subID)
+				}
+			}
+		} else if wire.Scope.Kind == "diagram" {
+			for j, subID := range el.SubDiagramIDs {
+				if subID == "" {
+					add("EMPTY_ID", fmt.Sprintf("%s.subDiagramIds[%d]", elPath, j), "subDiagramId must not be empty")
+				} else if _, okDiag := diagByID[subID]; !okDiag {
+					if _, okRef := refDiagByID[subID]; !okRef {
+						add("DANGLING_REF", fmt.Sprintf("%s.subDiagramIds[%d]", elPath, j), "referenced diagram id %q not found in diagrams[] or referencedDiagrams[]", subID)
+					}
 				}
 			}
 		}

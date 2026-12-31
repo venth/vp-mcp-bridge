@@ -539,3 +539,253 @@ func TestNormalizeArtifactsInnerTextAndIgnoreDocumentation(t *testing.T) {
 			nCRLF.Artifacts.BusinessRules[0].Documentation)
 	}
 }
+
+func TestCanonicalizeReferencedDiagrams(t *testing.T) {
+	t.Run("unique referenced diagram resolves identically to project scope with matching contentHash", func(t *testing.T) {
+		projWire := &vpclient.SnapshotWire{
+			WireVersion: 1,
+			Scope:       vpclient.SnapshotScope{Kind: "project"},
+			Elements: []vpclient.SnapshotElement{
+				{ID: "uc1", ModelType: "UseCase", Name: "Checkout", SubDiagramIDs: []string{"d-sub"}},
+			},
+			Diagrams: []vpclient.SnapshotDiagram{
+				{
+					ID: "d-root", DiagramType: "UseCaseDiagram", Name: "System Use Cases",
+					Nodes: []vpclient.SnapshotDiagramNode{{NodeID: "n1", ElementID: "uc1", ShapeType: "UseCase"}},
+				},
+				{
+					ID: "d-sub", DiagramType: "BusinessProcessDiagram", Name: "Order Fulfillment",
+				},
+			},
+		}
+		diagWire := &vpclient.SnapshotWire{
+			WireVersion: 1,
+			Scope:       vpclient.SnapshotScope{Kind: "diagram", RootDiagramID: "d-root"},
+			Elements: []vpclient.SnapshotElement{
+				{ID: "uc1", ModelType: "UseCase", Name: "Checkout", SubDiagramIDs: []string{"d-sub"}},
+			},
+			Diagrams: []vpclient.SnapshotDiagram{
+				{
+					ID: "d-root", DiagramType: "UseCaseDiagram", Name: "System Use Cases",
+					Nodes: []vpclient.SnapshotDiagramNode{{NodeID: "n1", ElementID: "uc1", ShapeType: "UseCase"}},
+				},
+			},
+			ReferencedDiagrams: []vpclient.WireReferencedDiagram{
+				{ID: "d-sub", DiagramType: "BusinessProcessDiagram", Name: "Order Fulfillment"},
+			},
+		}
+
+		projRes, err := Canonicalize(projWire, CanonicalizeOptions{StripIDs: true})
+		if err != nil {
+			t.Fatalf("Canonicalize(projWire) failed: %v", err)
+		}
+		diagRes, err := Canonicalize(diagWire, CanonicalizeOptions{StripIDs: true})
+		if err != nil {
+			t.Fatalf("Canonicalize(diagWire) failed: %v", err)
+		}
+		if len(diagRes.Warnings) != 0 {
+			t.Fatalf("expected 0 warnings, got %v", diagRes.Warnings)
+		}
+		if len(diagRes.Snapshot.Diagrams) != 1 {
+			t.Fatalf("referencedDiagrams must not be added to Snapshot.Diagrams; got %d", len(diagRes.Snapshot.Diagrams))
+		}
+		if got := diagRes.Snapshot.Elements[0].SubDiagramKeys; len(got) != 1 || got[0] != "BusinessProcessDiagram:Order Fulfillment" {
+			t.Fatalf("expected resolved subDiagramKeys [BusinessProcessDiagram:Order Fulfillment], got %v", got)
+		}
+
+		report, err := Compare(projRes.Snapshot, diagRes.Snapshot, CompareOptions{
+			Mode:          ModeGolden,
+			DiagramFilter: diagRes.Snapshot.Scope.RootDiagramKey,
+		})
+		if err != nil {
+			t.Fatalf("Compare failed: %v", err)
+		}
+		if !report.Equal || len(report.Changes) != 0 || report.BeforeHash != report.AfterHash {
+			t.Fatalf("expected strict 0-diff parity and matching hashes, got equal=%v before=%s after=%s changes=%v",
+				report.Equal, report.BeforeHash, report.AfterHash, report.Changes)
+		}
+	})
+
+	t.Run("colliding (diagramType, name) in referencedDiagrams falls back to ~dangling with warning", func(t *testing.T) {
+		diagWire := &vpclient.SnapshotWire{
+			WireVersion: 1,
+			Scope:       vpclient.SnapshotScope{Kind: "diagram", RootDiagramID: "d-root"},
+			Elements: []vpclient.SnapshotElement{
+				{ID: "uc1", ModelType: "UseCase", Name: "Checkout", SubDiagramIDs: []string{"d-dup-1", "d-dup-2"}},
+			},
+			Diagrams: []vpclient.SnapshotDiagram{
+				{
+					ID: "d-root", DiagramType: "UseCaseDiagram", Name: "System Use Cases",
+					Nodes: []vpclient.SnapshotDiagramNode{{NodeID: "n1", ElementID: "uc1", ShapeType: "UseCase"}},
+				},
+			},
+			ReferencedDiagrams: []vpclient.WireReferencedDiagram{
+				{ID: "d-dup-1", DiagramType: "BusinessProcessDiagram", Name: "Shared Name"},
+				{ID: "d-dup-2", DiagramType: "BusinessProcessDiagram", Name: "Shared Name"},
+			},
+		}
+
+		res, err := Canonicalize(diagWire, CanonicalizeOptions{StripIDs: true})
+		if err != nil {
+			t.Fatalf("Canonicalize failed: %v", err)
+		}
+		if len(res.Warnings) != 2 {
+			t.Fatalf("expected 2 ambiguity warnings, got %d: %v", len(res.Warnings), res.Warnings)
+		}
+		for _, w := range res.Warnings {
+			if !strings.Contains(w, "ambiguous") || !strings.Contains(w, DanglingRef) {
+				t.Fatalf("expected clear ambiguity warning with %s, got %q", DanglingRef, w)
+			}
+		}
+		if got := res.Snapshot.Elements[0].SubDiagramKeys; len(got) != 1 || got[0] != DanglingRef {
+			t.Fatalf("expected subDiagramKeys [%s], got %v", DanglingRef, got)
+		}
+	})
+
+	t.Run("truly missing subDiagramId still warns and rewrites to ~dangling", func(t *testing.T) {
+		diagWire := &vpclient.SnapshotWire{
+			WireVersion: 1,
+			Scope:       vpclient.SnapshotScope{Kind: "diagram", RootDiagramID: "d-root"},
+			Elements: []vpclient.SnapshotElement{
+				{ID: "uc1", ModelType: "UseCase", Name: "Checkout", SubDiagramIDs: []string{"d-missing"}},
+			},
+			Diagrams: []vpclient.SnapshotDiagram{
+				{
+					ID: "d-root", DiagramType: "UseCaseDiagram", Name: "System Use Cases",
+					Nodes: []vpclient.SnapshotDiagramNode{{NodeID: "n1", ElementID: "uc1", ShapeType: "UseCase"}},
+				},
+			},
+		}
+
+		res, err := Canonicalize(diagWire, CanonicalizeOptions{StripIDs: true})
+		if err != nil {
+			t.Fatalf("Canonicalize failed: %v", err)
+		}
+		if len(res.Warnings) != 1 || !strings.Contains(res.Warnings[0], "d-missing") {
+			t.Fatalf("expected 1 dangling warning for d-missing, got %v", res.Warnings)
+		}
+		if got := res.Snapshot.Elements[0].SubDiagramKeys; len(got) != 1 || got[0] != DanglingRef {
+			t.Fatalf("expected subDiagramKeys [%s], got %v", DanglingRef, got)
+		}
+	})
+
+	t.Run("whitespace-only diagramType in referencedDiagrams warns and rewrites to ~dangling", func(t *testing.T) {
+		diagWire := &vpclient.SnapshotWire{
+			WireVersion: 1,
+			Scope:       vpclient.SnapshotScope{Kind: "diagram", RootDiagramID: "d-root"},
+			Elements: []vpclient.SnapshotElement{
+				{ID: "uc1", ModelType: "UseCase", Name: "Checkout", SubDiagramIDs: []string{"d-blank-type"}},
+			},
+			Diagrams: []vpclient.SnapshotDiagram{
+				{
+					ID: "d-root", DiagramType: "UseCaseDiagram", Name: "System Use Cases",
+					Nodes: []vpclient.SnapshotDiagramNode{{NodeID: "n1", ElementID: "uc1", ShapeType: "UseCase"}},
+				},
+			},
+			ReferencedDiagrams: []vpclient.WireReferencedDiagram{
+				{ID: "d-blank-type", DiagramType: "  \t ", Name: "Order Fulfillment"},
+			},
+		}
+
+		res, err := Canonicalize(diagWire, CanonicalizeOptions{StripIDs: true})
+		if err != nil {
+			t.Fatalf("Canonicalize failed: %v", err)
+		}
+		if len(res.Warnings) != 1 || !strings.Contains(res.Warnings[0], "d-blank-type") || !strings.Contains(res.Warnings[0], DanglingRef) {
+			t.Fatalf("expected 1 malformed warning for d-blank-type with %s, got %v", DanglingRef, res.Warnings)
+		}
+		if got := res.Snapshot.Elements[0].SubDiagramKeys; len(got) != 1 || got[0] != DanglingRef {
+			t.Fatalf("expected subDiagramKeys [%s], got %v", DanglingRef, got)
+		}
+	})
+
+	t.Run("unnamed referencedDiagrams warns and rewrites to ~dangling", func(t *testing.T) {
+		diagWire := &vpclient.SnapshotWire{
+			WireVersion: 1,
+			Scope:       vpclient.SnapshotScope{Kind: "diagram", RootDiagramID: "d-root"},
+			Elements: []vpclient.SnapshotElement{
+				{ID: "uc1", ModelType: "UseCase", Name: "Checkout", SubDiagramIDs: []string{"d-unnamed"}},
+			},
+			Diagrams: []vpclient.SnapshotDiagram{
+				{
+					ID: "d-root", DiagramType: "UseCaseDiagram", Name: "System Use Cases",
+					Nodes: []vpclient.SnapshotDiagramNode{{NodeID: "n1", ElementID: "uc1", ShapeType: "UseCase"}},
+				},
+			},
+			ReferencedDiagrams: []vpclient.WireReferencedDiagram{
+				{ID: "d-unnamed", DiagramType: "BusinessProcessDiagram", Name: "   "},
+			},
+		}
+
+		res, err := Canonicalize(diagWire, CanonicalizeOptions{StripIDs: true})
+		if err != nil {
+			t.Fatalf("Canonicalize failed: %v", err)
+		}
+		if len(res.Warnings) != 1 || !strings.Contains(res.Warnings[0], "unnamed") || !strings.Contains(res.Warnings[0], DanglingRef) {
+			t.Fatalf("expected 1 unnamed warning with %s, got %v", DanglingRef, res.Warnings)
+		}
+		if got := res.Snapshot.Elements[0].SubDiagramKeys; len(got) != 1 || got[0] != DanglingRef {
+			t.Fatalf("expected subDiagramKeys [%s], got %v", DanglingRef, got)
+		}
+	})
+
+	t.Run("root diagram vs referencedDiagrams (diagramType, name) collision warns and rewrites to ~dangling", func(t *testing.T) {
+		diagWire := &vpclient.SnapshotWire{
+			WireVersion: 1,
+			Scope:       vpclient.SnapshotScope{Kind: "diagram", RootDiagramID: "d-root"},
+			Elements: []vpclient.SnapshotElement{
+				{ID: "uc1", ModelType: "UseCase", Name: "Checkout", SubDiagramIDs: []string{"d-collide"}},
+			},
+			Diagrams: []vpclient.SnapshotDiagram{
+				{
+					ID: "d-root", DiagramType: "UseCaseDiagram", Name: "System Use Cases",
+					Nodes: []vpclient.SnapshotDiagramNode{{NodeID: "n1", ElementID: "uc1", ShapeType: "UseCase"}},
+				},
+			},
+			ReferencedDiagrams: []vpclient.WireReferencedDiagram{
+				{ID: "d-collide", DiagramType: "UseCaseDiagram", Name: "System Use Cases"},
+			},
+		}
+
+		res, err := Canonicalize(diagWire, CanonicalizeOptions{StripIDs: true})
+		if err != nil {
+			t.Fatalf("Canonicalize failed: %v", err)
+		}
+		if len(res.Warnings) != 1 || !strings.Contains(res.Warnings[0], "ambiguous") || !strings.Contains(res.Warnings[0], DanglingRef) {
+			t.Fatalf("expected 1 ambiguity warning with %s, got %v", DanglingRef, res.Warnings)
+		}
+		if got := res.Snapshot.Elements[0].SubDiagramKeys; len(got) != 1 || got[0] != DanglingRef {
+			t.Fatalf("expected subDiagramKeys [%s], got %v", DanglingRef, got)
+		}
+	})
+
+	t.Run("project-scoped referencedDiagrams is ignored by Canonicalize", func(t *testing.T) {
+		projWire := &vpclient.SnapshotWire{
+			WireVersion: 1,
+			Scope:       vpclient.SnapshotScope{Kind: "project"},
+			Elements: []vpclient.SnapshotElement{
+				{ID: "uc1", ModelType: "UseCase", Name: "Checkout", SubDiagramIDs: []string{"d-ref"}},
+			},
+			Diagrams: []vpclient.SnapshotDiagram{
+				{
+					ID: "d-root", DiagramType: "UseCaseDiagram", Name: "System Use Cases",
+					Nodes: []vpclient.SnapshotDiagramNode{{NodeID: "n1", ElementID: "uc1", ShapeType: "UseCase"}},
+				},
+			},
+			ReferencedDiagrams: []vpclient.WireReferencedDiagram{
+				{ID: "d-ref", DiagramType: "BusinessProcessDiagram", Name: "Order Fulfillment"},
+			},
+		}
+
+		res, err := Canonicalize(projWire, CanonicalizeOptions{StripIDs: true})
+		if err != nil {
+			t.Fatalf("Canonicalize failed: %v", err)
+		}
+		if len(res.Warnings) != 1 || !strings.Contains(res.Warnings[0], "d-ref") || !strings.Contains(res.Warnings[0], DanglingRef) {
+			t.Fatalf("expected 1 dangling warning for project-scoped referencedDiagram d-ref, got %v", res.Warnings)
+		}
+		if got := res.Snapshot.Elements[0].SubDiagramKeys; len(got) != 1 || got[0] != DanglingRef {
+			t.Fatalf("expected subDiagramKeys [%s], got %v", DanglingRef, got)
+		}
+	})
+}

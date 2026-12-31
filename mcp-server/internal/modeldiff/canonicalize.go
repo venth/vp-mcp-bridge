@@ -32,6 +32,7 @@ func Canonicalize(wire *vpclient.SnapshotWire, opts CanonicalizeOptions) (Canoni
 
 	elemKeys := buildElementKeyMap(wire)
 	diagKeys := buildDiagramKeyMap(wire, elemKeys)
+	refDiagKeys, ambiguousRefDiags := buildReferencedDiagramKeyMap(wire)
 
 	// Build operationKey map across all elements' operations.
 	resolveElemKey := func(path, id string) string {
@@ -50,6 +51,23 @@ func Canonicalize(wire *vpclient.SnapshotWire, opts CanonicalizeOptions) (Canoni
 		}
 		if k, ok := diagKeys[id]; ok {
 			return k
+		}
+		warn(path, "diagram", id)
+		return DanglingRef
+	}
+	resolveSubDiagramKey := func(path, id string) string {
+		if id == "" {
+			return ""
+		}
+		if k, ok := diagKeys[id]; ok {
+			return k
+		}
+		if k, ok := refDiagKeys[id]; ok {
+			return k
+		}
+		if reason, ok := ambiguousRefDiags[id]; ok {
+			warnings = append(warnings, fmt.Sprintf("%s at %s replaced with %s", reason, path, DanglingRef))
+			return DanglingRef
 		}
 		warn(path, "diagram", id)
 		return DanglingRef
@@ -124,7 +142,7 @@ func Canonicalize(wire *vpclient.SnapshotWire, opts CanonicalizeOptions) (Canoni
 				if sid == "" {
 					continue
 				}
-				subKeys = append(subKeys, resolveDiagKey(fmt.Sprintf("%s.subDiagramIds[%d]", elPath, j), sid))
+				subKeys = append(subKeys, resolveSubDiagramKey(fmt.Sprintf("%s.subDiagramIds[%d]", elPath, j), sid))
 			}
 			el.SubDiagramKeys = dedupeAndSort(subKeys)
 		}
