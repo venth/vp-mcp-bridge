@@ -224,17 +224,17 @@ This document outlines the planned evolution of `vp-mcp-bridge` after the initia
 - [x] Go `internal/modeldiff` library (strict `ValidateWire`, resilient `Canonicalize` with ID-free `~dangling` sentinel, dual-mode `--mode=project` / `--mode=golden` diff engine, Myers/LCS sequence alignment, and formatters).
 - [x] Go CLI `vp-mcp-bridge snapshot` / `diff` (exit codes `0`/`1`/`2`), `AssertMatchesGoldenSnapshot`, and server-vs-client projection parity E2E (`31/33` strict `0`-diff parity on `sample.vpp`; remaining `2/33` out-of-scope `subDiagramIds` scheduled for Package 2b).
 
-### Package 2: Runtime Capabilities & Plugin Startup Diagnostics
-- Expose structured runtime `capabilities` (available diagram types, export formats, edition/license limits) via `/health`, `vp_get_project_info` / `vp://project`, and `vp-mcp-bridge doctor`, so AI agents, CLI tools, and tests query concrete capabilities instead of guessing from raw edition strings.
-- Announce plugin startup, version, bridge loopback URL, and detected edition/capabilities cleanly in the Visual Paradigm Message Pane / `vp.log` (GUI-safe and headless-safe) so architects immediately see that the bridge is active.
-- Resolve `v0.4.2` seam-review `F6` cleanup: consistent HTTP `422` mapping for edition-gated `UnsupportedOperationException` on single endpoints and consistent wire casing for shared `capabilities` across `/health` and `/project`.
+### Package 2: Runtime Capabilities & Plugin Startup Diagnostics *(Completed)*
+- [x] Expose structured runtime `capabilities` (available diagram types, export formats, edition/license limits) via `/health`, `vp_get_project_info` / `vp://project`, and `vp-mcp-bridge doctor`, so AI agents, CLI tools, and tests query concrete capabilities instead of guessing from raw edition strings.
+- [x] Announce plugin startup, version, bridge loopback URL, and detected edition/capabilities cleanly in the Visual Paradigm Message Pane / `vp.log` (GUI-safe and headless-safe; startup timing caveat documented in `docs/vp-18-quirks.md`) so architects immediately see that the bridge is active.
+- [x] Resolve `v0.4.2` seam-review `F6` cleanup: consistent HTTP `422` mapping for edition-gated `UnsupportedOperationException` on single endpoints and consistent wire casing for shared `capabilities` across `/health` and `/project`.
 
-### Package 2b (Pre-P3 Gate): Sequence Geometry, Safe Deletion & Snapshot Parity
-- Sequence diagram ergonomics: `Message` auto-stacking, 4-point self-message routing, automatic lifeline height extension, and rejecting/warning instead of silent no-op in `vp_layout_diagram` on `InteractionDiagram`.
-- `vp_delete_diagram(confirm=true)` (verifying `IFrame`/`IInteraction` cleanup and adding `seqDiagram` cleanup in `rich_uml_e2e_test.go`).
-- Safe cascading element deletion via a dedicated `ElementDeletionSupport` Single Quirk Gateway in `adapter.write`: explicit incident relationship cleanup (`IMessage`, `IAssociation`, etc.) before `IModelElement.delete()`, safe `IGeneralization` cycle-breaking (`F9` from `docs/reviews/v0.4.2-seam-review.md`), verified entries in `docs/vp-18-quirks.md`, and removal of the temporary 2-cycle `Generalization` allowlist from `snapshot_e2e_test.go`.
-- Rename misleading `removedDiagramCount` to unambiguous `removedViewCount` / `affectedDiagramCount`.
-- Full `33/33` diagram snapshot projection parity: emit lightweight `referencedDiagrams` (`{id, diagramType, name}`) in `SnapshotExportService` diagram-scoped exports (no stubs in `diagrams[]`), resolve `subDiagramIds` in `modeldiff.Canonicalize`, and remove the 2-diagram relaxation from `snapshot_parity_e2e_test.go`.
+### Package 2b (Pre-P3 Gate): Sequence Geometry, Safe Deletion & Snapshot Parity *(Completed)*
+- [x] Sequence diagram ergonomics: `Message` auto-stacking, optional `message_y`, 4-point self-message routing, default 300px lifeline height with automatic lifeline extension, and explicit `HTTP 422` rejection in `vp_layout_diagram` on `InteractionDiagram`.
+- [x] `vp_delete_diagram(confirm=true)` (preserving shared models on `ClassDiagram` vs. local cascade on `InteractionDiagram` and detaching `subDiagram` links) and diagram cleanup in `rich_uml_e2e_test.go`.
+- [x] Safe cascading element deletion via `ElementDeletionSupport`: explicit incident relationship cleanup before `IModelElement.delete()`, creation-time `HTTP 409` `IGeneralization` cycle guard (1/2/N-cycles across single + batch `dry_run: true/false`), verified `docs/vp-18-quirks.md` updates, and removal of `snapshot_allowlist.go` (strict `0` `ValidateWire` violations).
+- [x] Hard rename `removedDiagramCount` -> `affectedDiagramCount`.
+- [x] Emit `referencedDiagrams` in diagram-scoped snapshot exports with strict `0`-diff parity across all `31/31` fixture diagrams, plus isolated temp `user.home` headless E2E plugin loading.
 
 ### Package 3: Golden Specification Live Verification Suite (`//go:build live`)
 - Fully automated live tests recreating canonical reference diagrams from official specifications (OMG *BPMN 2.0 by Example*, UML 2.5, SysML Requirements) verified against three oracles: canonical semantic equality (reusing the Model Diffing engine), SVG geometric invariants (no text clipping, sibling overlap checks, positive canvas coordinates), and optional OMG BPMN 2.0 XSD validation (if confirmed in the `v0.4.2` spike).
@@ -256,6 +256,7 @@ This document outlines the planned evolution of `vp-mcp-bridge` after the initia
 
 ### Package 8: Seam Hygiene, Rollback Symmetry & Cross-Language Guardrails
 - Resolve remaining structural and rollback findings from `docs/reviews/v0.4.2-seam-review.md`: fix `BatchDiagramStepExecutor` pre-existing model containment rollback (`F3`), restore `CaptionResetHelper` symmetry in `BatchSnapshotManager` (`F4`), evaluate complex `update_element` rollback (`attribute`/`operation`/`bpmn`), and tighten hexagonal package-direction assertions in `ArchitectureBoundaryTest` (`F11`). (`F9` is delivered in Package 2b.)
+  - Introduce a shared Java unit-test state-invariance helper (`FakeVpProjectSnapshot.assertUnchanged(...)`) covering write-failure and batch-rollback tests.
 - Add Java `VpOpenApiGuardrailsTest` (separated from `ArchitectureBoundaryTest`): ban `IdentityHashMap` on VP objects, and enforce Single Quirk Gateways for `getHTMLDocumentation()`, `PROP_TRANSIT_*`, and `IModelElement.delete()` via `ElementDeletionSupport`.
 - Add Go (`mcp-server`) guardrails: static `arch_test.go` (strict internal DAG including `internal/mcpserver` !-> `internal/modeldiff`, ban `time.Now`/`math/rand` in `modeldiff`, ban `os.Exit` outside `cmd/`, skip `bin/`, soft line-count ratchet `<= 750` lines for new production Go files with frozen ceilings for existing large files) plus reflective `contract_test.go` in `internal/modeldiff` (adversarial ID/order invariance, `BeforeHash != AfterHash <=> !Equal`, reflective `StripIDs`/`IgnoreDocumentation`/`\r` scan).
 
@@ -268,6 +269,7 @@ Prioritized backlog based on verified Visual Paradigm 18.1 `openapi.jar` capabil
 1. **ArchiMate (3.x / 4):** Dedicated element and relationship interfaces (selecting target version per diagram).
 2. **Physical ERD:** `IDBTable`, `IDBColumn`, `IDBForeignKey`, `IDBIndex`.
 3. **Windows Native Tooling:** PowerShell equivalents for helper scripts (`scripts/*.ps1`) and Windows Visual Paradigm installation auto-detection in the E2E harness.
+4. **Sequence Diagram In-Place Message Repositioning:** Extend `vp_update_diagram_element` (and batch updates) to support vertical `y` repositioning of existing `IMessageUIModel` connectors on `InteractionDiagram` via `IConnectorUIModel.clearPoints()` + `addPoint(...)` (preserving 4-point self-message loops and auto-extending lifelines) without delete-and-recreate.
 
 ---
 

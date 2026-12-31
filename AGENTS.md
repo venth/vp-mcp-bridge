@@ -83,6 +83,14 @@ Run all applicable checks before completing a task or creating a commit:
 - **Headless E2E:** `./scripts/run-e2e.sh` (when changes touch the adapter, HTTP bridge, or MCP tool behavior against Visual Paradigm)
 - **Pre-Release AI Ergonomics Gate:** Before tagging a minor release (`v0.X.0`), run 2–3 realistic live AI modeling-and-linting scenarios (including `vp_validate_diagram`) alongside headless E2E to catch misleading tool descriptions or error messages.
 
+### Java Write & Batch Verification Checklist
+
+For any Java write or batch mutation change, verify all three invariants in unit tests:
+
+- `VpWriteSupport.inTransaction(...)` does not roll back VP state on exception — every write-failure test must assert zero leaked/orphaned elements or relationships (not only restored bounds/fields).
+- Every `POST /batch` rollback unit test must assert `failedStepIndex > 0`, prove step `k-1` actually mutated state before failure, and verify full state restoration afterward.
+- Every new write validation/guard (`400`/`409`/`422`) must be tested across all 3 paths: single endpoint, `POST /batch` with `dry_run: true`, and `POST /batch` with `dry_run: false`.
+
 ## Repository Hygiene & Architecture Rules
 
 - **License (Apache 2.0) & forbidden artifacts:** Never track or force-add ignored, proprietary, or generated local artifacts: `.env.local`, `.vp-api-index/` (signatures extracted from proprietary `openapi.jar`), `openapi.jar`, `bin/`, `target/`, `*.test`, or private `.vpp` files.
