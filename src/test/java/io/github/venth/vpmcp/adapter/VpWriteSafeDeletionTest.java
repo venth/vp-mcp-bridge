@@ -8,12 +8,15 @@ import com.vp.plugin.ProjectManager;
 import com.vp.plugin.diagram.IConnectorUIModel;
 import com.vp.plugin.diagram.IDiagramElement;
 import com.vp.plugin.diagram.IDiagramUIModel;
+import com.vp.plugin.diagram.IInteractionDiagramUIModel;
 import com.vp.plugin.diagram.IShapeUIModel;
 import com.vp.plugin.model.IAssociation;
 import com.vp.plugin.model.IClass;
 import com.vp.plugin.model.IDependency;
 import com.vp.plugin.model.IEndRelationship;
+import com.vp.plugin.model.IFrame;
 import com.vp.plugin.model.IGeneralization;
+import com.vp.plugin.model.IInteractionLifeLine;
 import com.vp.plugin.model.IModelElement;
 import com.vp.plugin.model.IPackage;
 import com.vp.plugin.model.IProject;
@@ -21,6 +24,7 @@ import com.vp.plugin.model.IProjectTransaction;
 import com.vp.plugin.model.IRelationshipEnd;
 import com.vp.plugin.model.ISimpleRelationship;
 import com.vp.plugin.model.IStereotype;
+import io.github.venth.vpmcp.domain.AddDiagramNodeRequest;
 import io.github.venth.vpmcp.domain.BatchMutateRequest;
 import io.github.venth.vpmcp.domain.BatchOperationRequest;
 import io.github.venth.vpmcp.domain.CreateRelationshipRequest;
@@ -318,6 +322,73 @@ class VpWriteSafeDeletionTest {
     assertThat(project.txEnded.get()).isEqualTo(1);
   }
 
+  @Test
+  void shouldAttachUnparentedLifelineToInteractionDiagramRootFrameOnAddNode() {
+    FakeProject project = new FakeProject();
+    FakeElement rootFrame = project.addElement("frame-1", "SeqFrame", "Frame", IFrame.class);
+    FakeElement lifeline =
+        project.addElement("ll-1", "caller", "InteractionLifeLine", IInteractionLifeLine.class);
+
+    IInteractionDiagramUIModel seqDiag =
+        (IInteractionDiagramUIModel)
+            Proxy.newProxyInstance(
+                IInteractionDiagramUIModel.class.getClassLoader(),
+                new Class<?>[] {IInteractionDiagramUIModel.class},
+                (p, m, args) -> {
+                  switch (m.getName()) {
+                    case "getId":
+                      return "seq-1";
+                    case "getName":
+                      return "Seq";
+                    case "getType":
+                      return "InteractionDiagram";
+                    case "getRootFrame":
+                      return rootFrame.proxy;
+                    case "toShapeUIModelArray":
+                      return new IShapeUIModel[0];
+                    default:
+                      return null;
+                  }
+                });
+
+    FakeShape createdShape = new FakeShape("sh-ll-1", "InteractionLifeLine", lifeline, null);
+    IProject projectWithSeq =
+        (IProject)
+            Proxy.newProxyInstance(
+                IProject.class.getClassLoader(),
+                new Class<?>[] {IProject.class},
+                (p, m, args) -> {
+                  if ("getDiagramById".equals(m.getName()) && "seq-1".equals(args[0])) {
+                    return seqDiag;
+                  }
+                  return m.invoke(project.proxy, args);
+                });
+    ProjectManager seqPm =
+        (ProjectManager)
+            Proxy.newProxyInstance(
+                ProjectManager.class.getClassLoader(),
+                new Class<?>[] {ProjectManager.class},
+                (p, m, args) -> "getProject".equals(m.getName()) ? projectWithSeq : null);
+    DiagramManager dm =
+        (DiagramManager)
+            Proxy.newProxyInstance(
+                DiagramManager.class.getClassLoader(),
+                new Class<?>[] {DiagramManager.class},
+                (p, m, args) ->
+                    "createDiagramElement".equals(m.getName()) ? createdShape.proxy : null);
+
+    FakeFactory factory = new FakeFactory(project);
+    VpWriteApiGateway gateway =
+        new VpWriteApiGateway(
+            new EdtExecutor(), () -> seqPm, () -> dm, () -> factory.proxy, new TextSanitizer());
+
+    gateway.addDiagramNode(
+        "seq-1", new AddDiagramNodeRequest("ll-1", 40, 40, 120, 300, null, null, null));
+
+    assertThat(rootFrame.children).containsExactly(lifeline);
+    assertThat(lifeline.parent).isSameAs(rootFrame);
+  }
+
   private static VpWriteApiGateway newGateway(FakeProject project, FakeFactory factory) {
     ProjectManager pm =
         (ProjectManager)
@@ -478,6 +549,12 @@ class VpWriteSafeDeletionTest {
                       case "toChildArray":
                         return children.stream().map(c -> c.proxy).toArray(IShapeUIModel[]::new);
                       default:
+                        if (m.getReturnType() == int.class) {
+                          return 0;
+                        }
+                        if (m.getReturnType() == boolean.class) {
+                          return false;
+                        }
                         return null;
                     }
                   });
@@ -573,6 +650,12 @@ class VpWriteSafeDeletionTest {
                         return new IStereotype[0];
                       case "getParent":
                         return this.parent != null ? this.parent.proxy : null;
+                      case "addInteractionLifeLine":
+                        FakeElement addedLl = REGISTRY.get((IModelElement) args[0]);
+                        if (addedLl != null) {
+                          addChild(addedLl);
+                        }
+                        return null;
                       case "toChildArray":
                         return this.children.stream()
                             .map(c -> c.proxy)

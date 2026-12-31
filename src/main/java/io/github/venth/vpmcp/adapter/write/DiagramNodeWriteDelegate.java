@@ -3,11 +3,15 @@ package io.github.venth.vpmcp.adapter.write;
 import com.vp.plugin.DiagramManager;
 import com.vp.plugin.diagram.IDiagramElement;
 import com.vp.plugin.diagram.IDiagramUIModel;
+import com.vp.plugin.diagram.IInteractionDiagramUIModel;
 import com.vp.plugin.diagram.IShapeUIModel;
 import com.vp.plugin.diagram.shape.IBPPoolUIModel;
 import com.vp.plugin.diagram.shape.IBPSubProcessUIModel;
 import com.vp.plugin.model.IBPPool;
 import com.vp.plugin.model.IBPSubProcess;
+import com.vp.plugin.model.IFrame;
+import com.vp.plugin.model.IInteractionActor;
+import com.vp.plugin.model.IInteractionLifeLine;
 import com.vp.plugin.model.IModelElement;
 import com.vp.plugin.model.IProject;
 import com.vp.plugin.model.IRequirement;
@@ -169,6 +173,19 @@ public final class DiagramNodeWriteDelegate {
                   resolvedParentShape.addChild((IShapeUIModel) shape);
                   VpParentAttachmentSupport.syncDiagramContainment(
                       null, resolvedParentShape, modelElement);
+                } else if (diagram instanceof IInteractionDiagramUIModel
+                    && modelElement.getParent() == null) {
+                  if (modelElement instanceof IInteractionLifeLine) {
+                    IFrame rootFrame = ((IInteractionDiagramUIModel) diagram).getRootFrame(true);
+                    if (rootFrame != null) {
+                      rootFrame.addInteractionLifeLine((IInteractionLifeLine) modelElement);
+                    }
+                  } else if (modelElement instanceof IInteractionActor) {
+                    IFrame rootFrame = ((IInteractionDiagramUIModel) diagram).getRootFrame(true);
+                    if (rootFrame != null) {
+                      rootFrame.addInteractionActor((IInteractionActor) modelElement);
+                    }
+                  }
                 }
                 shape.setBounds(finalX, finalY, finalW, finalH);
 
