@@ -356,6 +356,69 @@ class VpBridgePluginTest {
   }
 
   @Test
+  void shouldInvokeSandboxInitializerWithoutStartingHttpServer() {
+    AtomicBoolean initializerCalled = new AtomicBoolean(false);
+    AtomicReference<Path> capturedOutputPath = new AtomicReference<>();
+    AtomicBoolean portSupplierCalled = new AtomicBoolean(false);
+
+    VpBridgePlugin plugin =
+        new VpBridgePlugin(
+            () -> healthOnlyGateway(new HealthStatus("ok", true, "SandboxProject")),
+            () -> null,
+            () -> null,
+            () -> {
+              portSupplierCalled.set(true);
+              return 0;
+            },
+            () -> stubViewManager(new CopyOnWriteArrayList<>()),
+            () -> null,
+            path -> {},
+            outputPath -> {
+              initializerCalled.set(true);
+              capturedOutputPath.set(outputPath);
+            },
+            new VpProductMetadata(() -> null, () -> null, () -> null, () -> null),
+            new VpCapabilitiesResolver(),
+            () -> true,
+            msg -> {});
+
+    plugin.invoke(new String[] {"--init-sandbox=.cache/sandbox.vpp"});
+
+    assertThat(initializerCalled.get()).isTrue();
+    assertThat(capturedOutputPath.get()).isEqualTo(Path.of(".cache/sandbox.vpp"));
+    assertThat(portSupplierCalled.get()).isFalse();
+    assertThat(plugin.getRunningPort()).isEqualTo(-1);
+  }
+
+  @Test
+  void shouldSkipStartingServerInLoadedWhenCliOnlyPropertyIsSet() {
+    AtomicBoolean portSupplierCalled = new AtomicBoolean(false);
+    VpBridgePlugin plugin =
+        new VpBridgePlugin(
+            () -> healthOnlyGateway(new HealthStatus("ok", true, "CliOnlyProject")),
+            () -> {
+              portSupplierCalled.set(true);
+              return 0;
+            },
+            () -> stubViewManager(new CopyOnWriteArrayList<>()));
+
+    String previous = System.getProperty(VpBridgePlugin.CLI_ONLY_PROPERTY);
+    System.setProperty(VpBridgePlugin.CLI_ONLY_PROPERTY, "true");
+    try {
+      plugin.loaded(new VPPluginInfo("io.github.venth.vpmcp", new File(".")));
+      assertThat(portSupplierCalled.get()).isFalse();
+      assertThat(plugin.getRunningPort()).isEqualTo(-1);
+    } finally {
+      if (previous == null) {
+        System.clearProperty(VpBridgePlugin.CLI_ONLY_PROPERTY);
+      } else {
+        System.setProperty(VpBridgePlugin.CLI_ONLY_PROPERTY, previous);
+      }
+      plugin.unloaded();
+    }
+  }
+
+  @Test
   void shouldRegisterSharedGatewayOnLoadedAndInvokeUiUnloadHookOnUnloaded() throws Exception {
     VpGateway sharedGateway = healthOnlyGateway(new HealthStatus("ok", true, "RuntimeProject"));
     AtomicBoolean uiCleanedUp = new AtomicBoolean(false);

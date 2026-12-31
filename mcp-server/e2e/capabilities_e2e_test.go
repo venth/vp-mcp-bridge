@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"net/http"
 	"os/exec"
 	"reflect"
 	"sort"
@@ -90,6 +91,25 @@ func TestRuntimeCapabilitiesAndDoctorE2E(t *testing.T) {
 	}
 	if !strings.HasSuffix(strings.ToLower(health.ProjectFileName), ".vpp") {
 		t.Fatalf("expected .vpp basename in projectFileName, got %q", health.ProjectFileName)
+	}
+	// Verify raw /health JSON explicitly reports "sandbox": false on sample.vpp.
+	if testEnv.mode == "headless" && strings.EqualFold(health.ProjectFileName, "sample.vpp") {
+		rawResp, err := http.Get(testEnv.baseURL + "/health")
+		if err != nil {
+			t.Fatalf("raw GET /health failed: %v", err)
+		}
+		defer rawResp.Body.Close()
+		var rawHealth map[string]any
+		if err := json.NewDecoder(rawResp.Body).Decode(&rawHealth); err != nil {
+			t.Fatalf("decode raw /health: %v", err)
+		}
+		sandboxVal, exists := rawHealth["sandbox"]
+		if !exists {
+			t.Fatalf("expected explicit 'sandbox' boolean field on GET /health, got keys: %+v", rawHealth)
+		}
+		if b, ok := sandboxVal.(bool); !ok || b {
+			t.Fatalf("expected GET /health sandbox=false on sample.vpp, got %#v", sandboxVal)
+		}
 	}
 
 	caps := health.Capabilities
