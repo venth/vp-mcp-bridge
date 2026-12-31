@@ -2034,6 +2034,7 @@ func TestClientCreateRelationshipRichMessage(t *testing.T) {
 		t.Fatalf("NewClient failed: %v", err)
 	}
 
+	msgY := 240
 	got, err := client.CreateRelationship(context.Background(), vpclient.CreateRelationshipRequest{
 		RelationshipType: "Message",
 		FromID:           "ll-1",
@@ -2043,11 +2044,12 @@ func TestClientCreateRelationshipRichMessage(t *testing.T) {
 		MessageKind:      "synch",
 		OperationID:      "op-1",
 		Guard:            "[amount > 0]",
+		MessageY:         &msgY,
 	})
 	if err != nil {
 		t.Fatalf("CreateRelationship failed: %v", err)
 	}
-	if gotBody["messageKind"] != "synch" || gotBody["operationId"] != "op-1" || gotBody["guard"] != "[amount > 0]" {
+	if gotBody["messageKind"] != "synch" || gotBody["operationId"] != "op-1" || gotBody["guard"] != "[amount > 0]" || gotBody["messageY"] != float64(240) {
 		t.Fatalf("unexpected request body: %v", gotBody)
 	}
 	if got.Message == nil || got.Message.MessageKind != "synch" || got.Message.OperationID != "op-1" || got.Message.OperationName != "charge" || got.Message.Guard != "[amount > 0]" {

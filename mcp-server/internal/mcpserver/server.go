@@ -254,6 +254,7 @@ type CreateRelationshipInput struct {
 	MessageKind      string             `json:"message_kind,omitempty" jsonschema:"Message kind: synch, asynch, reply, create, destroy, or send."`
 	OperationID      string             `json:"operation_id,omitempty" jsonschema:"Operation ID bound to a Message (synch/asynch)."`
 	Guard            string             `json:"guard,omitempty" jsonschema:"Guard expression (Message, ControlFlow, ObjectFlow, Transition)."`
+	MessageY         *int               `json:"message_y,omitempty" jsonschema:"Optional vertical Y for Message on InteractionDiagram (default: auto-stacked)."`
 	Bpmn             *BpmnInput         `json:"bpmn,omitempty" jsonschema:"BPMN 2.0 flow properties (vp://guides/bpmn)."`
 	Activity         *ActivityInput     `json:"activity,omitempty" jsonschema:"Activity flow properties (vp://guides/uml)."`
 	StateMachine     *StateMachineInput `json:"state_machine,omitempty" jsonschema:"State Machine Transition properties (vp://guides/uml)."`
@@ -820,6 +821,7 @@ func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 			MessageKind:      in.MessageKind,
 			OperationID:      in.OperationID,
 			Guard:            in.Guard,
+			MessageY:         in.MessageY,
 			Bpmn:             toBpmnSpec(in.Bpmn),
 			Activity:         toActivitySpec(in.Activity),
 			StateMachine:     toStateMachineSpec(in.StateMachine),

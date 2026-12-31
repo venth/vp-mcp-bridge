@@ -18,11 +18,14 @@ For creating 3+ elements or relationships at once, prefer `vp_batch_mutate` (see
 
 ## Sequence Diagrams (`InteractionDiagram` / `SequenceDiagram`)
 
-- **Lifelines:** `model_type: "InteractionLifeLine"` with optional `base_classifier_id` (`Class`, `Interface`, `Component`, `Actor`). On `vp_update_element`, pass `base_classifier_id: ""` to detach.
-- **Messages:** `relationship_type: "Message"` with:
+- **Lifelines:** `model_type: "InteractionLifeLine"` with optional `base_classifier_id` (`Class`, `Interface`, `Component`, `Actor`). On `vp_update_element`, pass `base_classifier_id: ""` to detach. Placing a lifeline/actor without explicit `height` defaults to `300px` tall with `100px` horizontal spacing.
+- **Messages & Automatic Geometry:** `relationship_type: "Message"` with:
   - `message_kind`: `synch` (default), `asynch`, `reply`, `create`, `destroy`, `send`
   - `operation_id`: `Operation` element ID (supported for `synch` and `asynch`)
   - `guard`: optional guard expression
+  - `message_y`: optional non-negative vertical Y coordinate on an `InteractionDiagram` (valid only for `Message` on `InteractionDiagram`). Omit `message_y` for automatic vertical stacking (`+50px` below the lowest existing message); self-messages (`from_id == to_id` on the same shape) automatically route as a 4-point loop (`55x30px`) with subsequent messages stepping below the loop's lower Y. Pass explicit `message_y` when inserting messages into an existing sequence diagram or aligning inside `CombinedFragment` operands.
+  - **Lifeline Auto-Extension:** Creating a `Message` on an `InteractionDiagram` automatically extends all lifeline/actor heights to at least `bottomMessageY + 60px` without shifting `x`, `y`, or `width`.
+- **No Auto-Layout (`HTTP 422`):** `vp_layout_diagram` rejects `InteractionDiagram` with `422` because Visual Paradigm 18.1 has no sequence-safe layout algorithm and generic layout corrupts lifeline order and message Y-stacking. Rely on automatic `Message` Y-stacking, explicit `message_y`, and `vp_update_diagram_element` for targeted lifeline or `CombinedFragment` adjustments.
 - **Combined Fragments (`CombinedFragment`):** Use `vp_create_combined_fragment` (or batch op `create_combined_fragment`):
   - `diagram_id`, `operator` (`alt`, `opt`, `loop`, `par`, `break`, `critical`, `neg`, `assert`, `ignore`, `consider`, `strict`, `seq`), `operands` (1+ items with optional `name`, `guard`), optional `covered_lifeline_ids`, optional `x`, `y`, `width`, `height`, `name`, `documentation`.
 - **Reading:** `vp_get_diagram` returns Sequence edges sorted chronologically top-to-bottom.

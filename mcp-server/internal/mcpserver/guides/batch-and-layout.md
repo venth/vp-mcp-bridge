@@ -43,6 +43,7 @@ In `vp_add_node_to_diagram` and `vp_update_diagram_element`:
 
 - **Safe** on newly created diagrams to eliminate overlaps and arrange shapes cleanly.
 - **Never** run `vp_layout_diagram` on pre-existing human-curated diagrams without explicit user confirmation, because it repositions manual layouts.
+- **`InteractionDiagram` (Sequence) rejected (`HTTP 422`):** Visual Paradigm 18.1 has no sequence-safe auto-layout algorithm, and generic layout corrupts lifeline order and message vertical stacking. For sequence diagrams, omit `layout_diagram` and rely on automatic `Message` Y-stacking (including 4-point self-message loops and lifeline auto-extension), optional `message_y` in `create_relationship` (for inserting messages or placing inside `CombinedFragment` operands), and `update_diagram_element` for targeted lifeline/fragment adjustments.
 - Supported `layout_type`: `auto` (default), `hierarchical`, `orthogonal`, `organic`, `circular`, `tree`, `compact`, `balloon_tree`, `compact_tree`, `directed_tree`, `hv_tree`, `smart_organic`.
 - Supported `orientation` (`hierarchical` and `directed_tree`): `top_to_bottom`, `bottom_to_top`, `left_to_right`, `right_to_left`.
 
