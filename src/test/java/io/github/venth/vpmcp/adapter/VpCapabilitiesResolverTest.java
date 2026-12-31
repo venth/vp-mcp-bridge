@@ -23,6 +23,17 @@ class VpCapabilitiesResolverTest {
           "StateDiagram",
           "UseCaseDiagram");
 
+  private static final List<String> BPMN_DIAGRAMS =
+      List.of(
+          "ActivityDiagram",
+          "BusinessProcessDiagram",
+          "ClassDiagram",
+          "ComponentDiagram",
+          "DeploymentDiagram",
+          "InteractionDiagram",
+          "StateDiagram",
+          "UseCaseDiagram");
+
   private static final List<String> EXTENDED_DIAGRAMS =
       List.of(
           "ActivityDiagram",
@@ -73,6 +84,9 @@ class VpCapabilitiesResolverTest {
     if ("community".equals(expectedTier) || "unknown".equals(expectedTier)) {
       assertThat(capabilities.getDiagramTypes()).containsExactlyElementsOf(CORE_UML_DIAGRAMS);
       assertThat(capabilities.getExportFormats()).containsExactly("png", "svg");
+    } else if ("modeler".equals(expectedTier)) {
+      assertThat(capabilities.getDiagramTypes()).containsExactlyElementsOf(BPMN_DIAGRAMS);
+      assertThat(capabilities.getExportFormats()).containsExactly("bpmn_xml", "png", "svg");
     } else {
       assertThat(capabilities.getDiagramTypes()).containsExactlyElementsOf(EXTENDED_DIAGRAMS);
       assertThat(capabilities.getExportFormats()).containsExactly("bpmn_xml", "png", "svg");

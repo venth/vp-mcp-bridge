@@ -607,10 +607,27 @@ func TestDiagramLinterE2E(t *testing.T) {
 	t.Run("uml_requirement_complete_vs_incomplete", func(t *testing.T) {
 		requireDiagramTypeSupportedE2E(t, ctx, "RequirementDiagram")
 
-		reqDiag := callCreateDiagram(t, ctx, session, map[string]any{
-			"diagram_type": "RequirementDiagram",
-			"name":         "E2E_Linter_Req_" + suffix,
+		reqCreateRes, err := session.CallTool(ctx, &mcp.CallToolParams{
+			Name: "vp_create_diagram",
+			Arguments: map[string]any{
+				"diagram_type": "RequirementDiagram",
+				"name":         "E2E_Linter_Req_" + suffix,
+			},
 		})
+		if err != nil {
+			t.Fatalf("CallTool vp_create_diagram(RequirementDiagram) failed: %v", err)
+		}
+		if reqCreateRes.IsError {
+			errText := extractToolText(t, reqCreateRes)
+			if isEditionUnsupportedErrorE2E(errText) {
+				t.Skipf("skipping RequirementDiagram linter E2E subtest on edition without RequirementDiagram support: %s", errText)
+			}
+			t.Fatalf("vp_create_diagram(RequirementDiagram) failed: %s", errText)
+		}
+		var reqDiag vpclient.DiagramSummary
+		if err := json.Unmarshal([]byte(extractToolText(t, reqCreateRes)), &reqDiag); err != nil {
+			t.Fatalf("unmarshal RequirementDiagram summary: %v", err)
+		}
 		completeReq := callCreateElement(t, ctx, session, map[string]any{
 			"model_type": "Requirement",
 			"name":       "CompleteSecurityReq_" + suffix,

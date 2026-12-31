@@ -32,6 +32,17 @@ public final class VpCapabilitiesResolver {
           "StateDiagram",
           "UseCaseDiagram");
 
+  private static final List<String> BPMN_DIAGRAMS =
+      List.of(
+          "ActivityDiagram",
+          "BusinessProcessDiagram",
+          "ClassDiagram",
+          "ComponentDiagram",
+          "DeploymentDiagram",
+          "InteractionDiagram",
+          "StateDiagram",
+          "UseCaseDiagram");
+
   private static final List<String> EXTENDED_DIAGRAMS =
       List.of(
           "ActivityDiagram",
@@ -65,11 +76,16 @@ public final class VpCapabilitiesResolver {
 
   public CapabilitiesDto resolveFromNames(String name, String shortName) {
     String tier = resolveEditionTier(name, shortName);
-    boolean supportsExtended = supportsBpmnAndRequirements(tier);
+    boolean supportsBpmn = supportsBpmn(tier);
+    boolean supportsRequirements = supportsRequirements(tier);
+    List<String> diagrams =
+        supportsRequirements
+            ? EXTENDED_DIAGRAMS
+            : (supportsBpmn ? BPMN_DIAGRAMS : CORE_UML_DIAGRAMS);
     return new CapabilitiesDto(
         tier,
-        supportsExtended ? EXTENDED_DIAGRAMS : CORE_UML_DIAGRAMS,
-        supportsExtended ? EXTENDED_EXPORT_FORMATS : CORE_EXPORT_FORMATS,
+        diagrams,
+        supportsBpmn ? EXTENDED_EXPORT_FORMATS : CORE_EXPORT_FORMATS,
         RESOLUTION_SOURCE_PRODUCT_INFO);
   }
 
@@ -88,9 +104,17 @@ public final class VpCapabilitiesResolver {
     return TIER_UNKNOWN;
   }
 
-  private static boolean supportsBpmnAndRequirements(String tier) {
+  private static boolean supportsBpmn(String tier) {
     return TIER_MODELER.equals(tier)
         || TIER_STANDARD.equals(tier)
+        || TIER_PROFESSIONAL.equals(tier)
+        || TIER_ENTERPRISE.equals(tier);
+  }
+
+  private static boolean supportsRequirements(String tier) {
+    // Modeler SysML RequirementDiagram support is unverified; keep it conservative here while
+    // Visual Paradigm runtime remains ground truth for actual diagram creation.
+    return TIER_STANDARD.equals(tier)
         || TIER_PROFESSIONAL.equals(tier)
         || TIER_ENTERPRISE.equals(tier);
   }

@@ -300,7 +300,7 @@ public final class VpBridgePlugin implements VPPlugin, VPPluginCommandLineSuppor
     String pluginVersion = PluginMetadata.getPluginVersion();
     CapabilitiesDto capabilities = capabilitiesResolver.resolve(vpProductMetadata);
     String productSummary = formatProductSummary(vpProductMetadata);
-    return "VP MCP Bridge v"
+    return "v"
         + pluginVersion
         + " started at http://127.0.0.1:"
         + port

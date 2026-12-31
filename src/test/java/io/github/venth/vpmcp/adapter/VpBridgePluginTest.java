@@ -70,18 +70,20 @@ class VpBridgePluginTest {
       int port = plugin.getRunningPort();
       assertThat(port).isPositive();
       String expectedUrl = "http://127.0.0.1:" + port;
+      String expectedBannerPrefix =
+          "v" + io.github.venth.vpmcp.domain.PluginMetadata.getPluginVersion() + " started at ";
       assertThat(messages)
           .anyMatch(
               msg ->
-                  msg.contains(io.github.venth.vpmcp.domain.PluginMetadata.getPluginVersion())
-                      && msg.contains(expectedUrl)
+                  msg.startsWith(expectedBannerPrefix + expectedUrl)
                       && msg.contains("Visual Paradigm Enterprise 18.1 build 20260914")
                       && msg.contains("tier=enterprise")
                       && msg.contains("diagram_types=9"));
       assertThat(stderrLines)
           .anyMatch(
               line ->
-                  line.contains(expectedUrl)
+                  line.startsWith("[VP MCP Bridge] " + expectedBannerPrefix + expectedUrl)
+                      && !line.contains("[VP MCP Bridge] VP MCP Bridge")
                       && line.contains("Visual Paradigm Enterprise 18.1 build 20260914")
                       && line.contains("tier=enterprise"));
 
@@ -150,7 +152,12 @@ class VpBridgePluginTest {
       assertThat(viewManagerTouched.get()).isFalse();
       assertThat(stderrLines).hasSize(1);
       assertThat(stderrLines.get(0))
-          .contains("http://127.0.0.1:" + ephemeralPort)
+          .startsWith(
+              "[VP MCP Bridge] v"
+                  + io.github.venth.vpmcp.domain.PluginMetadata.getPluginVersion()
+                  + " started at http://127.0.0.1:"
+                  + ephemeralPort)
+          .doesNotContain("[VP MCP Bridge] VP MCP Bridge")
           .contains("Visual Paradigm Community Edition 18.1 build 20260914")
           .contains("tier=community")
           .contains("diagram_types=7");

@@ -147,7 +147,6 @@ class VpApiGatewayTest {
 
   @Test
   void shouldIncludeProjectFileBasenameAndMatchingCapabilitiesAcrossHealthAndProjectInfo() {
-    AtomicBoolean modifiedCalled = new AtomicBoolean(false);
     IProject project =
         new ProjectStubBuilder()
             .nameSupplier(() -> "SandboxModel")
@@ -170,7 +169,6 @@ class VpApiGatewayTest {
     HealthStatus health = gateway.getHealth();
     io.github.venth.vpmcp.domain.ProjectInfoDto info = gateway.getProjectInfo();
 
-    assertThat(modifiedCalled.get()).isFalse();
     assertThat(health.getProjectFileName()).isEqualTo("sandbox.vpp");
     assertThat(health.getCapabilities()).isNotNull();
     assertThat(health.getCapabilities().getEditionTier()).isEqualTo("enterprise");
