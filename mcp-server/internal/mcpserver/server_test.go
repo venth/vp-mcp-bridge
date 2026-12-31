@@ -153,6 +153,7 @@ func TestServerRegistersWriteToolsByDefault(t *testing.T) {
 		"vp_create_combined_fragment": {destructive: false, idempotent: false},
 		"vp_remove_diagram_element":   {destructive: false, idempotent: true},
 		"vp_delete_element":           {destructive: true, idempotent: true},
+		"vp_delete_diagram":           {destructive: true, idempotent: true},
 		"vp_create_diagram":           {destructive: false, idempotent: false},
 		"vp_link_subdiagram":          {destructive: false, idempotent: true},
 		"vp_update_diagram_element":   {destructive: false, idempotent: true},
@@ -193,8 +194,8 @@ func TestServerRegistersWriteToolsByDefault(t *testing.T) {
 			t.Errorf("expected write tool %q to be registered", name)
 		}
 	}
-	if len(listRes.Tools) != 28 {
-		t.Errorf("got %d total tools, want 28 (13 read + 15 write)", len(listRes.Tools))
+	if len(listRes.Tools) != 29 {
+		t.Errorf("got %d total tools, want 29 (13 read + 16 write)", len(listRes.Tools))
 	}
 }
 
@@ -230,6 +231,7 @@ func TestServerReadOnlyModeBlocksWriteToolsAndAllowsReadTools(t *testing.T) {
 		"vp_create_combined_fragment": true,
 		"vp_remove_diagram_element":   true,
 		"vp_delete_element":           true,
+		"vp_delete_diagram":           true,
 		"vp_create_diagram":           true,
 		"vp_link_subdiagram":          true,
 		"vp_update_diagram_element":   true,
@@ -265,6 +267,13 @@ func TestServerReadOnlyModeBlocksWriteToolsAndAllowsReadTools(t *testing.T) {
 	})
 	if err == nil {
 		t.Fatalf("expected error calling unregistered write tool in read-only mode, got nil")
+	}
+	_, err = session.CallTool(ctx, &mcp.CallToolParams{
+		Name:      "vp_delete_diagram",
+		Arguments: map[string]any{"diagram_id": "diag-1", "confirm": true},
+	})
+	if err == nil {
+		t.Fatalf("expected error calling unregistered vp_delete_diagram in read-only mode, got nil")
 	}
 	_, err = session.CallTool(ctx, &mcp.CallToolParams{
 		Name: "vp_create_combined_fragment",
@@ -813,7 +822,17 @@ func TestServerWriteToolsEndToEnd(t *testing.T) {
 			}
 			_, _ = w.Write([]byte(`{
 				"id":"elem-2","name":"PaymentGateway","modelType":"Class","deleted":true,
-				"removedChildCount":0,"removedDiagramCount":1,"removedDiagramViewCount":1
+				"removedChildCount":0,"affectedDiagramCount":1,"removedDiagramViewCount":1
+			}`))
+		case r.Method == http.MethodDelete && r.URL.Path == "/diagrams/diag-2":
+			if r.URL.Query().Get("confirm") != "true" {
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = w.Write([]byte(`{"status":400,"error":"Bad Request","message":"Deletion requires confirm=true"}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{
+				"id":"diag-2","name":"Checkout Flow","diagramType":"InteractionDiagram",
+				"deleted":true,"removedShapeCount":3,"removedConnectorCount":2
 			}`))
 		case r.Method == http.MethodPost && r.URL.Path == "/diagrams":
 			var body map[string]any
@@ -1030,7 +1049,40 @@ func TestServerWriteToolsEndToEnd(t *testing.T) {
 		if err := json.Unmarshal([]byte(extractText(t, res)), &out); err != nil {
 			t.Fatalf("unmarshal failed: %v", err)
 		}
-		if !out.Deleted || out.RemovedDiagramCount != 1 {
+		if !out.Deleted || out.AffectedDiagramCount != 1 {
+			t.Fatalf("unexpected output: %+v", out)
+		}
+	})
+
+	t.Run("vp_delete_diagram without confirm surfaces 400 tool error", func(t *testing.T) {
+		res, err := session.CallTool(ctx, &mcp.CallToolParams{
+			Name:      "vp_delete_diagram",
+			Arguments: map[string]any{"diagram_id": "diag-2"},
+		})
+		if err != nil {
+			t.Fatalf("expected tool error, not protocol error: %v", err)
+		}
+		if !res.IsError || !strings.Contains(extractText(t, res), "confirm=true") {
+			t.Fatalf("expected 400 confirm error, got IsError=%v text=%q", res.IsError, extractText(t, res))
+		}
+	})
+
+	t.Run("vp_delete_diagram with confirm true", func(t *testing.T) {
+		res, err := session.CallTool(ctx, &mcp.CallToolParams{
+			Name: "vp_delete_diagram",
+			Arguments: map[string]any{
+				"diagram_id": "diag-2",
+				"confirm":    true,
+			},
+		})
+		if err != nil || res.IsError {
+			t.Fatalf("vp_delete_diagram failed: err=%v res=%v", err, res)
+		}
+		var out vpclient.DiagramDeletion
+		if err := json.Unmarshal([]byte(extractText(t, res)), &out); err != nil {
+			t.Fatalf("unmarshal failed: %v", err)
+		}
+		if !out.Deleted || out.ID != "diag-2" || out.RemovedShapeCount != 3 || out.RemovedConnectorCount != 2 {
 			t.Fatalf("unexpected output: %+v", out)
 		}
 	})

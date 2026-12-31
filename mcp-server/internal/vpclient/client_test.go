@@ -1137,7 +1137,7 @@ func TestClientDeleteElement(t *testing.T) {
 				"modelType": "Class",
 				"deleted": true,
 				"removedChildCount": 3,
-				"removedDiagramCount": 2,
+				"affectedDiagramCount": 2,
 				"removedDiagramViewCount": 2
 			}`))
 		}))
@@ -1155,7 +1155,7 @@ func TestClientDeleteElement(t *testing.T) {
 		if gotMethod != http.MethodDelete || gotPath != "/elements/elem-1" || gotQuery != "confirm=true" {
 			t.Fatalf("unexpected request: %s %s?%s", gotMethod, gotPath, gotQuery)
 		}
-		if !got.Deleted || got.RemovedChildCount != 3 || got.RemovedDiagramCount != 2 || got.RemovedDiagramViewCount != 2 {
+		if !got.Deleted || got.RemovedChildCount != 3 || got.AffectedDiagramCount != 2 || got.RemovedDiagramViewCount != 2 {
 			t.Fatalf("unexpected deletion result: %+v", got)
 		}
 	})
@@ -1199,6 +1199,85 @@ func TestClientDeleteElement(t *testing.T) {
 		}
 		if _, err := client.DeleteElement(context.Background(), "", true); err == nil {
 			t.Fatalf("expected validation error for empty element id")
+		}
+	})
+}
+
+func TestClientDeleteDiagram(t *testing.T) {
+	t.Run("sends DELETE /diagrams/{id}?confirm=true", func(t *testing.T) {
+		var gotMethod, gotPath, gotQuery string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			gotMethod = r.Method
+			gotPath = r.URL.EscapedPath()
+			gotQuery = r.URL.RawQuery
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{
+				"id": "diag-1",
+				"name": "Core Domain",
+				"diagramType": "ClassDiagram",
+				"deleted": true,
+				"removedShapeCount": 4,
+				"removedConnectorCount": 2
+			}`))
+		}))
+		defer srv.Close()
+
+		client, err := vpclient.NewClient(srv.URL, nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+
+		got, err := client.DeleteDiagram(context.Background(), "diag-1", true)
+		if err != nil {
+			t.Fatalf("DeleteDiagram failed: %v", err)
+		}
+		if gotMethod != http.MethodDelete || gotPath != "/diagrams/diag-1" || gotQuery != "confirm=true" {
+			t.Fatalf("unexpected request: %s %s?%s", gotMethod, gotPath, gotQuery)
+		}
+		if !got.Deleted || got.ID != "diag-1" || got.Name != "Core Domain" || got.DiagramType != "ClassDiagram" || got.RemovedShapeCount != 4 || got.RemovedConnectorCount != 2 {
+			t.Fatalf("unexpected diagram deletion result: %+v", got)
+		}
+	})
+
+	t.Run("maps 400 Bad Request to APIError when confirm is false", func(t *testing.T) {
+		var gotQuery string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			gotQuery = r.URL.RawQuery
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"status":  400,
+				"error":   "Bad Request",
+				"message": "Deletion requires confirm=true",
+			})
+		}))
+		defer srv.Close()
+
+		client, err := vpclient.NewClient(srv.URL, nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+
+		_, err = client.DeleteDiagram(context.Background(), "diag-1", false)
+		if err == nil {
+			t.Fatalf("expected 400 error, got nil")
+		}
+		if gotQuery != "confirm=false" {
+			t.Fatalf("unexpected query for confirm=false: %q", gotQuery)
+		}
+		var apiErr *vpclient.APIError
+		if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusBadRequest {
+			t.Fatalf("expected 400 *APIError, got %T: %v", err, err)
+		}
+	})
+
+	t.Run("rejects empty diagram id", func(t *testing.T) {
+		client, err := vpclient.NewClient("http://127.0.0.1:19876", nil)
+		if err != nil {
+			t.Fatalf("NewClient failed: %v", err)
+		}
+		if _, err := client.DeleteDiagram(context.Background(), " ", true); err == nil {
+			t.Fatalf("expected validation error for empty diagram id")
 		}
 	})
 }

@@ -22,6 +22,7 @@ var writeToolNames = []string{
 	"vp_create_relationship",
 	"vp_remove_diagram_element",
 	"vp_delete_element",
+	"vp_delete_diagram",
 	"vp_create_diagram",
 	"vp_link_subdiagram",
 	"vp_update_diagram_element",
@@ -1332,6 +1333,44 @@ func bestEffortDeleteElement(t *testing.T, session *mcp.ClientSession, elementID
 		Name: "vp_delete_element",
 		Arguments: map[string]any{
 			"element_id": elementID,
+			"confirm":    true,
+		},
+	})
+}
+
+func callDeleteDiagram(t *testing.T, ctx context.Context, session *mcp.ClientSession, diagramID string) *vpclient.DiagramDeletion {
+	t.Helper()
+	res, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name: "vp_delete_diagram",
+		Arguments: map[string]any{
+			"diagram_id": diagramID,
+			"confirm":    true,
+		},
+	})
+	if err != nil {
+		t.Fatalf("CallTool vp_delete_diagram(%q) failed: %v", diagramID, err)
+	}
+	if res.IsError {
+		t.Fatalf("vp_delete_diagram(%q) returned error: %s", diagramID, extractToolText(t, res))
+	}
+	var out vpclient.DiagramDeletion
+	if err := json.Unmarshal([]byte(extractToolText(t, res)), &out); err != nil {
+		t.Fatalf("unmarshal vp_delete_diagram(%q) response: %v", diagramID, err)
+	}
+	return &out
+}
+
+func bestEffortDeleteDiagram(t *testing.T, session *mcp.ClientSession, diagramID string) {
+	t.Helper()
+	if strings.TrimSpace(diagramID) == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), mcpCallTimeout)
+	defer cancel()
+	_, _ = session.CallTool(ctx, &mcp.CallToolParams{
+		Name: "vp_delete_diagram",
+		Arguments: map[string]any{
+			"diagram_id": diagramID,
 			"confirm":    true,
 		},
 	})

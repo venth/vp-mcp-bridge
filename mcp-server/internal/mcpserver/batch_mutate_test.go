@@ -50,8 +50,8 @@ func TestBatchMutateToolSchemaExecutionAndReadOnlyFiltering(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListTools failed: %v", err)
 	}
-	if len(listRes.Tools) != 28 {
-		t.Fatalf("got %d total tools, want 28 (13 read-only + 15 write)", len(listRes.Tools))
+	if len(listRes.Tools) != 29 {
+		t.Fatalf("got %d total tools, want 29 (13 read-only + 16 write)", len(listRes.Tools))
 	}
 	var batchTool *mcp.Tool
 	for _, tool := range listRes.Tools {

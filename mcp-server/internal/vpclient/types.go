@@ -780,8 +780,18 @@ type ElementDeletion struct {
 	ModelType               string `json:"modelType"`
 	Deleted                 bool   `json:"deleted"`
 	RemovedChildCount       int    `json:"removedChildCount"`
-	RemovedDiagramCount     int    `json:"removedDiagramCount"`
+	AffectedDiagramCount    int    `json:"affectedDiagramCount"`
 	RemovedDiagramViewCount int    `json:"removedDiagramViewCount"`
+}
+
+// DiagramDeletion mirrors the JSON response for DELETE /diagrams/{id}.
+type DiagramDeletion struct {
+	ID                    string `json:"id"`
+	Name                  string `json:"name"`
+	DiagramType           string `json:"diagramType"`
+	Deleted               bool   `json:"deleted"`
+	RemovedShapeCount     int    `json:"removedShapeCount"`
+	RemovedConnectorCount int    `json:"removedConnectorCount"`
 }
 
 // CreateDiagramRequest is the JSON request body for POST /diagrams.

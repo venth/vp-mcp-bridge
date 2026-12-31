@@ -271,6 +271,12 @@ type DeleteElementInput struct {
 	Confirm   bool   `json:"confirm,omitempty" jsonschema:"Must be set to true to confirm permanent deletion of the model element, its children, and all diagram views (default: false)."`
 }
 
+// DeleteDiagramInput defines the parameters for the vp_delete_diagram tool.
+type DeleteDiagramInput struct {
+	DiagramID string `json:"diagram_id" jsonschema:"ID of the diagram to permanently delete."`
+	Confirm   bool   `json:"confirm,omitempty" jsonschema:"Must be set to true to confirm permanent diagram deletion (default: false)."`
+}
+
 // ExportDiagramImageInput defines the parameters for the vp_export_diagram_image tool.
 type ExportDiagramImageInput struct {
 	DiagramID string   `json:"diagram_id" jsonschema:"ID of the diagram to export (obtained from vp_list_diagrams or vp_get_active_diagram)."`
@@ -877,6 +883,22 @@ func registerWriteTools(server *mcp.Server, client *vpclient.Client) {
 		},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in DeleteElementInput) (*mcp.CallToolResult, *vpclient.ElementDeletion, error) {
 		res, err := client.DeleteElement(ctx, in.ElementID, in.Confirm)
+		if err != nil {
+			return nil, nil, err
+		}
+		return nil, res, nil
+	})
+
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "vp_delete_diagram",
+		Description: "Permanently delete a diagram (requires confirm=true). Structural/behavioral diagrams (Class, BPMN, Use Case) keep model elements in the repository — run vp_find_orphan_elements to clean up orphans. InteractionDiagram (Sequence) automatically removes local sequence elements (IFrame, lifelines, fragments, messages) while preserving base classifiers.",
+		Annotations: &mcp.ToolAnnotations{
+			ReadOnlyHint:    false,
+			DestructiveHint: boolPtr(true),
+			IdempotentHint:  true,
+		},
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in DeleteDiagramInput) (*mcp.CallToolResult, *vpclient.DiagramDeletion, error) {
+		res, err := client.DeleteDiagram(ctx, in.DiagramID, in.Confirm)
 		if err != nil {
 			return nil, nil, err
 		}

@@ -63,8 +63,8 @@ func TestToolsListSchemaBudgetRatchet(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListTools: %v", err)
 	}
-	if len(list.Tools) != 28 {
-		t.Fatalf("expected 28 tools, got %d", len(list.Tools))
+	if len(list.Tools) != 29 {
+		t.Fatalf("expected 29 tools, got %d", len(list.Tools))
 	}
 
 	payload, err := json.Marshal(list)
