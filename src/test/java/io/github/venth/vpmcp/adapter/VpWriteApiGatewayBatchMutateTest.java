@@ -86,7 +86,11 @@ class VpWriteApiGatewayBatchMutateTest {
     // Disallowed destructive & save operations
     for (String disallowed :
         List.of(
-            "delete_element", "remove_from_diagram", "delete_traceability_link", "save_project")) {
+            "delete_element",
+            "delete_diagram",
+            "remove_from_diagram",
+            "delete_traceability_link",
+            "save_project")) {
       List<BatchOperationRequest> ops =
           List.of(
               new BatchOperationRequest(

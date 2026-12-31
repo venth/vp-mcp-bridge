@@ -35,20 +35,8 @@ func TestSnapshotServerVsClientProjectionParityE2E(t *testing.T) {
 		t.Fatalf("GetProjectSnapshot failed: %v", err)
 	}
 
-	orphanedCycleGenPaths := e2e.FindOrphanedGeneralizationCyclePaths(projectWire)
-	if len(orphanedCycleGenPaths) > 4 {
-		t.Fatalf("expected at most 4 allowlisted orphaned cyclic Generalization paths, got %d: %v",
-			len(orphanedCycleGenPaths), orphanedCycleGenPaths)
-	}
-	var unexpectedViolations []modeldiff.WireViolation
-	for _, v := range modeldiff.ValidateWire(projectWire) {
-		if v.Code == "DANGLING_REF" && orphanedCycleGenPaths[v.Path] {
-			continue
-		}
-		unexpectedViolations = append(unexpectedViolations, v)
-	}
-	if len(unexpectedViolations) != 0 {
-		t.Fatalf("project wire violated invariants (%d): %v", len(unexpectedViolations), unexpectedViolations)
+	if vs := modeldiff.ValidateWire(projectWire); len(vs) != 0 {
+		t.Fatalf("project wire violated invariants (%d): %v", len(vs), vs)
 	}
 
 	projectCanon, err := modeldiff.Canonicalize(projectWire, modeldiff.CanonicalizeOptions{})

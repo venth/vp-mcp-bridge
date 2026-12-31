@@ -244,6 +244,7 @@ This document outlines the planned evolution of `vp-mcp-bridge` after the initia
 - Pure-domain bounds checks in the built-in linter (overlapping sibling shapes, shapes overflowing `Pool`/`Lane` containers, undersized `Requirement` boxes) giving AI agents millisecond layout feedback without multi-pass PNG export loops.
 
 ### Package 5: Guide Discoverability & Agent Skill (`vp_get_guide` + `SKILL.md`)
+- [ ] **Actionable Error Standard (Cross-Cutting):** Standardize validation and guard error messages (`400`/`409`/`422`) across HTTP/MCP boundaries so every rejection states both the **concrete cause** (e.g., cycle path, edition limit, unsupported diagram layout) and a **suggested next action** (including relevant `vp_get_guide` topic pointers where applicable), retrofitting legacy handlers for consistency.
 - Add a lightweight read-only `vp_get_guide(topic)` tool mirroring `vp://guides/*` and mention available guide topics in `ServerOptions.Instructions` so MCP clients that do not auto-surface MCP Resources (e.g., Antigravity) reliably fetch notation guides on demand.
 - Ship a thin, workflow-focused `skills/visual-paradigm/SKILL.md` in the repository (topic trigger, high-level modeling/linting conventions, and pointers to `vp_get_guide` / `vp://guides/*` — keeping detailed notation specs single-sourced in the Go server).
 

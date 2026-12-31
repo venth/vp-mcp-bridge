@@ -189,8 +189,8 @@ func TestValidateDiagramToolRegistrationAndRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListTools(default) failed: %v", err)
 	}
-	if len(defaultList.Tools) != 28 {
-		t.Fatalf("got %d tools in default mode, want 28", len(defaultList.Tools))
+	if len(defaultList.Tools) != 29 {
+		t.Fatalf("got %d tools in default mode, want 29", len(defaultList.Tools))
 	}
 
 	var validateTool *mcp.Tool

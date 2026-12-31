@@ -9,7 +9,7 @@ public final class ElementDeletionDto {
   private final String modelType;
   private final boolean deleted;
   private final int removedChildCount;
-  private final int removedDiagramCount;
+  private final int affectedDiagramCount;
   private final int removedDiagramViewCount;
 
   public ElementDeletionDto(
@@ -18,14 +18,14 @@ public final class ElementDeletionDto {
       String modelType,
       boolean deleted,
       int removedChildCount,
-      int removedDiagramCount,
+      int affectedDiagramCount,
       int removedDiagramViewCount) {
     this.id = Objects.requireNonNull(id, "id must not be null");
     this.name = Objects.requireNonNull(name, "name must not be null");
     this.modelType = Objects.requireNonNull(modelType, "modelType must not be null");
     this.deleted = deleted;
     this.removedChildCount = removedChildCount;
-    this.removedDiagramCount = removedDiagramCount;
+    this.affectedDiagramCount = affectedDiagramCount;
     this.removedDiagramViewCount = removedDiagramViewCount;
   }
 
@@ -49,8 +49,8 @@ public final class ElementDeletionDto {
     return removedChildCount;
   }
 
-  public int getRemovedDiagramCount() {
-    return removedDiagramCount;
+  public int getAffectedDiagramCount() {
+    return affectedDiagramCount;
   }
 
   public int getRemovedDiagramViewCount() {
@@ -68,7 +68,7 @@ public final class ElementDeletionDto {
     ElementDeletionDto that = (ElementDeletionDto) o;
     return deleted == that.deleted
         && removedChildCount == that.removedChildCount
-        && removedDiagramCount == that.removedDiagramCount
+        && affectedDiagramCount == that.affectedDiagramCount
         && removedDiagramViewCount == that.removedDiagramViewCount
         && id.equals(that.id)
         && name.equals(that.name)
@@ -83,7 +83,7 @@ public final class ElementDeletionDto {
         modelType,
         deleted,
         removedChildCount,
-        removedDiagramCount,
+        affectedDiagramCount,
         removedDiagramViewCount);
   }
 
@@ -99,8 +99,8 @@ public final class ElementDeletionDto {
         + deleted
         + ", removedChildCount="
         + removedChildCount
-        + ", removedDiagramCount="
-        + removedDiagramCount
+        + ", affectedDiagramCount="
+        + affectedDiagramCount
         + ", removedDiagramViewCount="
         + removedDiagramViewCount
         + "}";

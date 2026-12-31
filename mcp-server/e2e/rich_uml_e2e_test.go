@@ -32,6 +32,7 @@ func TestWrite_RichUMLClassAndSequenceRoundTrip(t *testing.T) {
 		"diagram_type": "ClassDiagram",
 		"name":         "E2E_RichUML_Class_" + suffix,
 	})
+	t.Cleanup(func() { bestEffortDeleteDiagram(t, session, classDiagram.ID) })
 
 	moneyCls := callCreateElement(t, ctx, session, map[string]any{
 		"model_type": "Class",
@@ -234,6 +235,7 @@ func TestWrite_RichUMLClassAndSequenceRoundTrip(t *testing.T) {
 		"diagram_type": "SequenceDiagram",
 		"name":         "E2E_RichUML_Seq_" + suffix,
 	})
+	t.Cleanup(func() { bestEffortDeleteDiagram(t, session, seqDiagram.ID) })
 
 	callerLL := callCreateElement(t, ctx, session, map[string]any{
 		"model_type": "InteractionLifeLine",

@@ -191,8 +191,8 @@ func TestRequirementsAndTestCasesToolWiringAndReadOnlyExposure(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListTools: %v", err)
 	}
-	if len(tools.Tools) != 28 {
-		t.Fatalf("expected 28 tools, got %d", len(tools.Tools))
+	if len(tools.Tools) != 29 {
+		t.Fatalf("expected 29 tools, got %d", len(tools.Tools))
 	}
 
 	// Verify tool descriptions mention Requirement, TestCase, RequirementDerive, and link_kinds 'requirement'.

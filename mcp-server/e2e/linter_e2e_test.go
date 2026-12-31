@@ -465,8 +465,8 @@ func TestDiagramLinterE2E(t *testing.T) {
 		}
 	})
 
-	// 5. Class Diagram: valid Class<<Interface>> Realization vs flawed inheritance cycle (UML-CLS-001)
-	// and Realization to concrete Class (UML-CLS-002), plus min_severity filtering check.
+	// 5. Class Diagram: valid Class<<Interface>> Realization vs flawed Realization to concrete Class (UML-CLS-002),
+	// cyclic Generalization prevention (409 Conflict), and min_severity filtering check.
 	t.Run("uml_class_valid_flawed_and_min_severity", func(t *testing.T) {
 		validClsDiag := callCreateDiagram(t, ctx, session, map[string]any{
 			"diagram_type": "ClassDiagram",
@@ -508,32 +508,33 @@ func TestDiagramLinterE2E(t *testing.T) {
 		callAddNodeToDiagram(t, ctx, session, map[string]any{"diagram_id": flawedClsDiag.ID, "model_element_id": clsB.ID, "x": 240, "y": 60, "width": 140, "height": 70})
 		callAddNodeToDiagram(t, ctx, session, map[string]any{"diagram_id": flawedClsDiag.ID, "model_element_id": clsConcrete.ID, "x": 440, "y": 60, "width": 160, "height": 70})
 
-		// UML-CLS-001: Generalization cycle CycleA <-> CycleB (delete one edge first in LIFO cleanup
-		// to avoid VP 18.1's internal StackOverflowError when deleting classes in an active cycle).
-		genAB := callCreateRelationship(t, ctx, session, map[string]any{"relationship_type": "Generalization", "from_id": clsA.ID, "to_id": clsB.ID, "diagram_id": flawedClsDiag.ID})
-		genBA := callCreateRelationship(t, ctx, session, map[string]any{"relationship_type": "Generalization", "from_id": clsB.ID, "to_id": clsA.ID, "diagram_id": flawedClsDiag.ID})
-		t.Cleanup(func() {
-			bestEffortDeleteElement(t, session, genBA.ID)
-			bestEffortDeleteElement(t, session, genAB.ID)
-		})
-		// UML-CLS-002: Realization targeting concrete Class
+		// Acyclic Generalization succeeds, while the reverse cyclic Generalization is rejected with 409 Conflict
+		// (UML-CLS-001 remains active for pre-existing .vpp cycles and is unit-tested in Java).
+		_ = callCreateRelationship(t, ctx, session, map[string]any{"relationship_type": "Generalization", "from_id": clsA.ID, "to_id": clsB.ID, "diagram_id": flawedClsDiag.ID})
+		assertToolErrorContains(t, ctx, session, "vp_create_relationship", map[string]any{
+			"relationship_type": "Generalization",
+			"from_id":           clsB.ID,
+			"to_id":             clsA.ID,
+			"diagram_id":        flawedClsDiag.ID,
+		}, "409")
+
+		// UML-CLS-002: Realization targeting concrete Class (warning)
 		callCreateRelationship(t, ctx, session, map[string]any{"relationship_type": "Realization", "from_id": clsA.ID, "to_id": clsConcrete.ID, "diagram_id": flawedClsDiag.ID})
 
 		fullRes := callValidateDiagram(t, ctx, session, map[string]any{"diagram_id": flawedClsDiag.ID})
-		if fullRes.Valid {
-			t.Fatalf("expected flawed ClassDiagram valid=false")
+		if !fullRes.Valid {
+			t.Fatalf("expected warnings-only ClassDiagram valid=true, got %+v", fullRes)
 		}
-		assertViolationPresent(t, fullRes, "UML-CLS-001", "error")
 		assertViolationPresent(t, fullRes, "UML-CLS-002", "warning")
 
 		// Severity filtering invariant: min_severity="error" filters warnings out of violations
-		// while preserving true summary counts and valid=false.
+		// while preserving true summary counts.
 		errOnlyRes := callValidateDiagram(t, ctx, session, map[string]any{
 			"diagram_id":   flawedClsDiag.ID,
 			"min_severity": "error",
 		})
-		if errOnlyRes.Valid {
-			t.Fatalf("expected min_severity=error to preserve valid=false")
+		if !errOnlyRes.Valid {
+			t.Fatalf("expected min_severity=error on warnings-only ClassDiagram to preserve valid=true")
 		}
 		if errOnlyRes.Summary.ErrorCount != fullRes.Summary.ErrorCount ||
 			errOnlyRes.Summary.WarningCount != fullRes.Summary.WarningCount ||
@@ -541,10 +542,8 @@ func TestDiagramLinterE2E(t *testing.T) {
 			errOnlyRes.Summary.FilteredCount != len(errOnlyRes.Violations) {
 			t.Fatalf("min_severity=error altered summary counts: got %+v, want %+v", errOnlyRes.Summary, fullRes.Summary)
 		}
-		for _, v := range errOnlyRes.Violations {
-			if v.Severity != "error" {
-				t.Fatalf("expected only error violations with min_severity=error, got %+v", v)
-			}
+		if len(errOnlyRes.Violations) != 0 {
+			t.Fatalf("expected 0 error violations with min_severity=error, got %+v", errOnlyRes.Violations)
 		}
 		if hasRuleViolation(errOnlyRes, "UML-CLS-002") {
 			t.Fatalf("expected warning rule UML-CLS-002 to be filtered out when min_severity=error")

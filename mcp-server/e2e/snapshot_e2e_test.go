@@ -14,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/venth/vp-mcp-bridge/mcp-server/e2e"
 	"github.com/venth/vp-mcp-bridge/mcp-server/internal/modeldiff"
 	"github.com/venth/vp-mcp-bridge/mcp-server/internal/vpclient"
 )
@@ -380,23 +379,8 @@ func TestSnapshotWireContractAndDeterminismE2E(t *testing.T) {
 	}
 
 	// 5. modeldiff wire invariants, projection consistency across all diagrams, and canonical diff self-equality
-	// Allow only orphaned cyclic Generalization endpoints leaked by TestDiagramLinterE2E/uml_class_valid_flawed_and_min_severity
-	// (VP 18.1 throws StackOverflowError at v.cjy.bsf.a(:103) when deleting Generalizations in an active CycleA<->CycleB cycle,
-	// leaving both sourceId and targetId dangling after clsA/clsB are deleted).
-	orphanedCycleGenPaths := e2e.FindOrphanedGeneralizationCyclePaths(snap)
-	if len(orphanedCycleGenPaths) > 4 {
-		t.Fatalf("expected at most 4 allowlisted orphaned cyclic Generalization paths, got %d: %v",
-			len(orphanedCycleGenPaths), orphanedCycleGenPaths)
-	}
-	var unexpectedViolations []modeldiff.WireViolation
-	for _, v := range modeldiff.ValidateWire(snap) {
-		if v.Code == "DANGLING_REF" && orphanedCycleGenPaths[v.Path] {
-			continue
-		}
-		unexpectedViolations = append(unexpectedViolations, v)
-	}
-	if len(unexpectedViolations) != 0 {
-		t.Fatalf("project wire violated invariants (%d): %v", len(unexpectedViolations), unexpectedViolations)
+	if vs := modeldiff.ValidateWire(snap); len(vs) != 0 {
+		t.Fatalf("project wire violated invariants (%d): %v", len(vs), vs)
 	}
 
 	for _, d := range snap.Diagrams {
@@ -429,22 +413,9 @@ func TestSnapshotWireContractAndDeterminismE2E(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Canonicalize(projectWire) failed: %v", err)
 	}
-	if len(canonRes.Warnings) != len(orphanedCycleGenPaths) {
-		t.Fatalf("expected %d canonicalization warnings (matching orphaned cyclic Generalizations), got %d: %v",
-			len(orphanedCycleGenPaths), len(canonRes.Warnings), canonRes.Warnings)
-	}
-	for _, w := range canonRes.Warnings {
-		matched := false
-		for path := range orphanedCycleGenPaths {
-			if strings.Contains(w, " at "+path+" replaced with ") {
-				matched = true
-				break
-			}
-		}
-		if !matched {
-			t.Fatalf("canonicalization warning %q did not map to an allowlisted orphaned cyclic Generalization path (%v)",
-				w, orphanedCycleGenPaths)
-		}
+	if len(canonRes.Warnings) != 0 {
+		t.Fatalf("expected 0 canonicalization warnings on project snapshot, got %d: %v",
+			len(canonRes.Warnings), canonRes.Warnings)
 	}
 	if canonRes.Snapshot.ContentHash == "" {
 		t.Fatal("expected non-empty contentHash on canonicalized sample.vpp")

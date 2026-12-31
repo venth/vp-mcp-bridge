@@ -223,7 +223,7 @@ public final class BatchElementStepValidator {
       }
     }
 
-    return new AliasMeta(BatchAliasKind.ELEMENT, normalizedType, null);
+    return new AliasMeta(BatchAliasKind.ELEMENT, normalizedType, null, name);
   }
 
   public void validateUpdateElement(

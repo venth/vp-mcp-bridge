@@ -366,6 +366,24 @@ func (c *Client) DeleteElement(ctx context.Context, elementID string, confirm bo
 	return &out, nil
 }
 
+// DeleteDiagram calls DELETE /diagrams/{id}?confirm=...
+func (c *Client) DeleteDiagram(ctx context.Context, diagramID string, confirm bool) (*DiagramDeletion, error) {
+	id := strings.TrimSpace(diagramID)
+	if id == "" {
+		return nil, errors.New("diagram_id must not be empty")
+	}
+
+	query := url.Values{}
+	query.Set("confirm", strconv.FormatBool(confirm))
+
+	var out DiagramDeletion
+	path := "/diagrams/" + url.PathEscape(id)
+	if err := c.doJSON(ctx, http.MethodDelete, path, query, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // CreateDiagram calls POST /diagrams.
 func (c *Client) CreateDiagram(ctx context.Context, req CreateDiagramRequest) (*DiagramSummary, error) {
 	var out DiagramSummary

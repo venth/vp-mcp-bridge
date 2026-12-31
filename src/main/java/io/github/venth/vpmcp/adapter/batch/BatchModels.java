@@ -27,11 +27,18 @@ public final class BatchModels {
     private final BatchAliasKind kind;
     private final String modelOrDiagramType;
     private final String diagramKey;
+    private final String displayName;
 
     public AliasMeta(BatchAliasKind kind, String modelOrDiagramType, String diagramKey) {
+      this(kind, modelOrDiagramType, diagramKey, null);
+    }
+
+    public AliasMeta(
+        BatchAliasKind kind, String modelOrDiagramType, String diagramKey, String displayName) {
       this.kind = kind;
       this.modelOrDiagramType = modelOrDiagramType;
       this.diagramKey = diagramKey;
+      this.displayName = displayName;
     }
 
     public BatchAliasKind kind() {
@@ -44,6 +51,10 @@ public final class BatchModels {
 
     public String diagramKey() {
       return diagramKey;
+    }
+
+    public String displayName() {
+      return displayName;
     }
   }
 
@@ -119,6 +130,15 @@ public final class BatchModels {
         "Bad Request",
         new BatchErrorResponse(
             400, "Bad Request", code, message, stepIndex, op, dryRun, false, null));
+  }
+
+  public static VpBatchExecutionException phase1Conflict(
+      String message, Integer stepIndex, String op, boolean dryRun) {
+    return new VpBatchExecutionException(
+        409,
+        "Conflict",
+        new BatchErrorResponse(
+            409, "Conflict", "conflict", message, stepIndex, op, dryRun, false, null));
   }
 
   public static VpBatchExecutionException phase2Error(
