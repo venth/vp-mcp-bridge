@@ -261,6 +261,57 @@ class WriteRequestHandlerTest {
   }
 
   @Test
+  void shouldParseOptionalMessageYOnCreateRelationshipAndRejectNonInteger() throws Exception {
+    java.util.concurrent.atomic.AtomicReference<CreateRelationshipRequest> captured =
+        new java.util.concurrent.atomic.AtomicReference<>();
+    VpWriteGateway writeGateway =
+        new StubWriteGateway() {
+          @Override
+          public CreatedRelationshipDto createRelationship(CreateRelationshipRequest request) {
+            captured.set(request);
+            return new CreatedRelationshipDto(
+                "rel-msg-1",
+                "Message",
+                "call",
+                request.getFromId(),
+                request.getToId(),
+                List.of(),
+                "",
+                request.getDiagramId(),
+                "conn-msg-1");
+          }
+        };
+
+    startServer(writeGateway);
+
+    HttpResponse<String> okRes =
+        httpClient.send(
+            HttpRequest.newBuilder(uri("/relationships"))
+                .POST(
+                    HttpRequest.BodyPublishers.ofString(
+                        "{\"relationshipType\":\"Message\",\"fromId\":\"ll-1\",\"toId\":\"ll-2\","
+                            + "\"diagramId\":\"diag-seq\",\"messageY\":240}"))
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
+
+    assertThat(okRes.statusCode()).isEqualTo(201);
+    assertThat(captured.get().getMessageY()).isEqualTo(240);
+
+    HttpResponse<String> badRes =
+        httpClient.send(
+            HttpRequest.newBuilder(uri("/relationships"))
+                .POST(
+                    HttpRequest.BodyPublishers.ofString(
+                        "{\"relationshipType\":\"Message\",\"fromId\":\"ll-1\",\"toId\":\"ll-2\","
+                            + "\"diagramId\":\"diag-seq\",\"messageY\":\"not-an-int\"}"))
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
+
+    assertThat(badRes.statusCode()).isEqualTo(400);
+    assertThat(badRes.body()).contains("messageY");
+  }
+
+  @Test
   void shouldHandleDeleteDiagramElementAndDeleteModelElement() throws Exception {
     VpWriteGateway writeGateway =
         new StubWriteGateway() {

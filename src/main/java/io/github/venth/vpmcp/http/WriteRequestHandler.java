@@ -303,6 +303,7 @@ final class WriteRequestHandler {
     BpmnElementSpec bpmn = readOptionalBpmnSpec(json, "bpmn");
     ActivityElementSpec activity = readOptionalActivitySpec(json, "activity");
     StateMachineElementSpec stateMachine = readOptionalStateMachineSpec(json, "stateMachine");
+    Integer messageY = readOptionalInteger(json, "messageY");
 
     CreatedRelationshipDto created =
         writeGateway.createRelationship(
@@ -321,7 +322,8 @@ final class WriteRequestHandler {
                 guard,
                 bpmn,
                 activity,
-                stateMachine));
+                stateMachine,
+                messageY));
     return new WriteResponse(201, "Created", created);
   }
 

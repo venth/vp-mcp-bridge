@@ -407,18 +407,34 @@ class VpWriteApiGatewayBatchMutateTest {
                     "name",
                     "uses_currency")),
             new BatchOperationRequest(
-                "layout_diagram", null, Map.of("diagram_id", "$ref:seq", "layout_type", "auto")));
+                "create_diagram",
+                "cls_diag",
+                Map.of("diagram_type", "ClassDiagram", "name", "DomainClasses")),
+            new BatchOperationRequest(
+                "layout_diagram",
+                null,
+                Map.of("diagram_id", "$ref:cls_diag", "layout_type", "auto")));
 
     BatchMutateResultDto res = gateway.batchMutate(new BatchMutateRequest(false, ops));
 
     assertThat(res.isDryRun()).isFalse();
     assertThat(res.isValidated()).isTrue();
-    assertThat(res.getOperationCount()).isEqualTo(12);
-    assertThat(res.getExecutedCount()).isEqualTo(12);
+    assertThat(res.getOperationCount()).isEqualTo(13);
+    assertThat(res.getExecutedCount()).isEqualTo(13);
     assertThat(res.getAliases())
         .containsKeys(
-            "seq", "pkg", "order", "money", "attr_total", "op_pay", "ll1", "s_ll1", "cf1", "tr1");
-    assertThat(res.getResults()).hasSize(12);
+            "seq",
+            "cls_diag",
+            "pkg",
+            "order",
+            "money",
+            "attr_total",
+            "op_pay",
+            "ll1",
+            "s_ll1",
+            "cf1",
+            "tr1");
+    assertThat(res.getResults()).hasSize(13);
     // CombinedFragment result exposes diagram_element_id
     Map<String, Object> cfResult = res.getResults().get(8).getResult();
     assertThat(cfResult).containsKey("diagram_element_id");

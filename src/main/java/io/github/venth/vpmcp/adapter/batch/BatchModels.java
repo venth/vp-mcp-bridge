@@ -141,6 +141,23 @@ public final class BatchModels {
             409, "Conflict", "conflict", message, stepIndex, op, dryRun, false, null));
   }
 
+  public static VpBatchExecutionException phase1Unprocessable(
+      String message, Integer stepIndex, String op, boolean dryRun) {
+    return new VpBatchExecutionException(
+        422,
+        "Unprocessable Entity",
+        new BatchErrorResponse(
+            422,
+            "Unprocessable Entity",
+            "unprocessable_entity",
+            message,
+            stepIndex,
+            op,
+            dryRun,
+            false,
+            null));
+  }
+
   public static VpBatchExecutionException phase2Error(
       int stepIndex,
       String op,

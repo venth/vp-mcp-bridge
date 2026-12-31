@@ -16,6 +16,8 @@ import com.vp.plugin.model.ISimpleRelationship;
 import com.vp.plugin.model.ITransition2;
 import io.github.venth.vpmcp.adapter.DeploymentDetailExtractor;
 import io.github.venth.vpmcp.adapter.EdtExecutor;
+import io.github.venth.vpmcp.adapter.write.SequenceGeometrySupport.MessageRoutingPlan;
+import io.github.venth.vpmcp.adapter.write.SequenceGeometrySupport.ShapeBoundsSnapshot;
 import io.github.venth.vpmcp.domain.ActivityElementSpec;
 import io.github.venth.vpmcp.domain.BpmnElementSpec;
 import io.github.venth.vpmcp.domain.CreateRelationshipRequest;
@@ -95,12 +97,34 @@ public final class RelationshipWriteDelegate {
     String messageKind = request.getMessageKind();
     String operationId = request.getOperationId();
     String guard = request.getGuard();
+    Integer messageY = request.getMessageY();
     boolean hasMessageOnlyOptions = messageKind != null || operationId != null;
     boolean hasMessageOptions =
         hasMessageOnlyOptions || (guard != null && "Message".equals(relType));
     if (hasMessageOnlyOptions && !"Message".equals(relType)) {
       throw new VpValidationException(
           "messageKind and operationId are only valid when relationshipType is Message");
+    }
+    if (messageY != null) {
+      if (!"Message".equals(relType)) {
+        throw new VpValidationException(
+            "messageY (message_y) is only valid when relationshipType is Message, got: "
+                + relType
+                + ". Suggested action: omit message_y for non-Message relationships or set"
+                + " relationship_type to Message.");
+      }
+      if (messageY < 0) {
+        throw new VpValidationException(
+            "messageY (message_y) must be >= 0, got: "
+                + messageY
+                + ". Suggested action: pass a non-negative Y coordinate or omit message_y for"
+                + " automatic vertical stacking.");
+      }
+      if (diagramId == null) {
+        throw new VpValidationException(
+            "messageY (message_y) requires diagramId referencing an InteractionDiagram. Suggested"
+                + " action: pass diagram_id for an InteractionDiagram or omit message_y.");
+      }
     }
     if (guard != null
         && !"Message".equals(relType)
@@ -208,6 +232,13 @@ public final class RelationshipWriteDelegate {
             if (diagram == null) {
               throw new VpNotFoundException("Diagram not found: " + diagramId);
             }
+            if (messageY != null && !SequenceGeometrySupport.isInteractionDiagram(diagram)) {
+              throw new VpValidationException(
+                  "messageY (message_y) is only supported on InteractionDiagram, got: "
+                      + support.sanitizePlain(diagram.getType())
+                      + ". Suggested action: omit message_y for non-sequence diagrams or target an"
+                      + " InteractionDiagram.");
+            }
             fromShape =
                 support.resolveEndpointShape(diagram, request.getFromId(), fromShapeId, "from");
             toShape = support.resolveEndpointShape(diagram, request.getToId(), toShapeId, "to");
@@ -271,12 +302,47 @@ public final class RelationshipWriteDelegate {
 
                 String connectorId = null;
                 if (resolvedDiagram != null) {
-                  IDiagramElement connector =
-                      resolvedDiagramManager.createConnector(
-                          resolvedDiagram, rel, resolvedFromShape, resolvedToShape, null);
+                  boolean routeSequenceMessage =
+                      "Message".equals(relType)
+                          && SequenceGeometrySupport.isInteractionDiagram(resolvedDiagram);
+                  MessageRoutingPlan routingPlan =
+                      routeSequenceMessage
+                          ? SequenceGeometrySupport.planMessageRouting(
+                              resolvedDiagram, resolvedFromShape, resolvedToShape, messageY)
+                          : null;
+                  List<ShapeBoundsSnapshot> extendedLifelines =
+                      routingPlan != null
+                          ? SequenceGeometrySupport.extendLifelinesToBottom(
+                              resolvedDiagram,
+                              resolvedFromShape,
+                              resolvedToShape,
+                              routingPlan.bottomMessageY)
+                          : List.of();
+                  IDiagramElement connector;
+                  try {
+                    connector =
+                        resolvedDiagramManager.createConnector(
+                            resolvedDiagram,
+                            rel,
+                            resolvedFromShape,
+                            resolvedToShape,
+                            routingPlan != null ? routingPlan.points : null);
+                  } catch (RuntimeException ex) {
+                    SequenceGeometrySupport.restoreShapeBounds(extendedLifelines);
+                    throw ex;
+                  }
                   if (connector == null) {
+                    SequenceGeometrySupport.restoreShapeBounds(extendedLifelines);
                     throw new VpConflictException(
                         "Unable to create connector on diagram " + diagramId);
+                  }
+                  if (routingPlan != null) {
+                    SequenceGeometrySupport.extendLifelinesAfterConnectorIfNeeded(
+                        resolvedDiagram,
+                        resolvedFromShape,
+                        resolvedToShape,
+                        connector,
+                        routingPlan.bottomMessageY);
                   }
                   CaptionResetHelper.resetCaption(connector);
                   connectorId = support.sanitizePlain(connector.getId());

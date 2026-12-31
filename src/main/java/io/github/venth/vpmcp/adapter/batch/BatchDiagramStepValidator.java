@@ -1,6 +1,7 @@
 package io.github.venth.vpmcp.adapter.batch;
 
 import static io.github.venth.vpmcp.adapter.batch.BatchModels.phase1Error;
+import static io.github.venth.vpmcp.adapter.batch.BatchModels.phase1Unprocessable;
 import static io.github.venth.vpmcp.adapter.batch.BatchParamParser.readCoveredLifelineIds;
 import static io.github.venth.vpmcp.adapter.batch.BatchParamParser.readOptionalBoolean;
 import static io.github.venth.vpmcp.adapter.batch.BatchParamParser.readOptionalInteger;
@@ -23,6 +24,7 @@ import com.vp.plugin.model.IModelElement;
 import com.vp.plugin.model.IProject;
 import io.github.venth.vpmcp.adapter.batch.BatchModels.AliasMeta;
 import io.github.venth.vpmcp.adapter.batch.BatchModels.ResolvedRef;
+import io.github.venth.vpmcp.adapter.write.DiagramWriteDelegate;
 import io.github.venth.vpmcp.adapter.write.VpWriteSupport;
 import io.github.venth.vpmcp.domain.BatchAliasKind;
 import io.github.venth.vpmcp.domain.CombinedFragmentOperandSpec;
@@ -473,8 +475,21 @@ public final class BatchDiagramStepValidator {
             declared,
             allDeclaredAliasSteps,
             dryRun);
-    if (!diagRef.isAliasRef() && project.getDiagramById(diagRef.literalId()) == null) {
-      throw new VpNotFoundException("Diagram not found: " + diagRef.literalId());
+    if (diagRef.isAliasRef()) {
+      if (IDiagramTypeConstants.DIAGRAM_TYPE_INTERACTION_DIAGRAM.equals(
+          diagRef.aliasMeta().modelOrDiagramType())) {
+        throw phase1Unprocessable(
+            DiagramWriteDelegate.interactionLayoutUnsupportedMessage(), stepIndex, op, dryRun);
+      }
+    } else {
+      IDiagramUIModel diagram = project.getDiagramById(diagRef.literalId());
+      if (diagram == null) {
+        throw new VpNotFoundException("Diagram not found: " + diagRef.literalId());
+      }
+      if (DiagramWriteDelegate.isInteractionDiagram(diagram)) {
+        throw phase1Unprocessable(
+            DiagramWriteDelegate.interactionLayoutUnsupportedMessage(), stepIndex, op, dryRun);
+      }
     }
   }
 }
