@@ -1,0 +1,283 @@
+{
+  "contentHash": "sha256:340ad2ef90db39a9688bea33ce8e6d2a46d62770b08fc147b2dfb35fdf269283",
+  "diagrams": [
+    {
+      "diagramType": "ClassDiagram",
+      "documentation": "Canonical UML 2.5 Order Processing domain model.",
+      "edges": [
+        {
+          "modelType": "Association",
+          "name": "orders",
+          "relationshipKey": "Association|Package:OrderDomain/Class:OrderService|Package:OrderDomain/Class:OnlineOrder|orders|from={a=none,nav=true};to={a=none,nav=true}|",
+          "sourceNodeKey": "Package:OrderDomain/Class:OrderService",
+          "targetNodeKey": "Package:OrderDomain/Class:OnlineOrder"
+        },
+        {
+          "modelType": "Association",
+          "name": "gateway",
+          "relationshipKey": "Association|Package:OrderDomain/Class:OrderService|Package:OrderDomain/Class:PaymentGateway|gateway|from={a=none,nav=true};to={a=none,nav=true}|",
+          "sourceNodeKey": "Package:OrderDomain/Class:OrderService",
+          "targetNodeKey": "Package:OrderDomain/Class:PaymentGateway"
+        },
+        {
+          "modelType": "Generalization",
+          "relationshipKey": "Generalization|Package:OrderDomain/Class:OnlineOrder|Package:OrderDomain/Class:BaseOrder|||",
+          "sourceNodeKey": "Package:OrderDomain/Class:OnlineOrder",
+          "targetNodeKey": "Package:OrderDomain/Class:BaseOrder"
+        },
+        {
+          "modelType": "Realization",
+          "relationshipKey": "Realization|Package:OrderDomain/Class:StripeGateway|Package:OrderDomain/Class:PaymentGateway||compKind=provided_interface|",
+          "sourceNodeKey": "Package:OrderDomain/Class:StripeGateway",
+          "targetNodeKey": "Package:OrderDomain/Class:PaymentGateway"
+        }
+      ],
+      "key": "ClassDiagram:Golden UML 2.5 — Order Domain",
+      "name": "Golden UML 2.5 — Order Domain",
+      "nodes": [
+        {
+          "elementKey": "Package:OrderDomain/Class:BaseOrder",
+          "nodeKey": "Package:OrderDomain/Class:BaseOrder",
+          "shapeType": "Class"
+        },
+        {
+          "elementKey": "Package:OrderDomain/Class:OnlineOrder",
+          "nodeKey": "Package:OrderDomain/Class:OnlineOrder",
+          "shapeType": "Class"
+        },
+        {
+          "elementKey": "Package:OrderDomain/Class:OrderService",
+          "nodeKey": "Package:OrderDomain/Class:OrderService",
+          "shapeType": "Class"
+        },
+        {
+          "elementKey": "Package:OrderDomain/Class:PaymentGateway",
+          "nodeKey": "Package:OrderDomain/Class:PaymentGateway",
+          "shapeType": "Class"
+        },
+        {
+          "elementKey": "Package:OrderDomain/Class:StripeGateway",
+          "nodeKey": "Package:OrderDomain/Class:StripeGateway",
+          "shapeType": "Class"
+        }
+      ]
+    }
+  ],
+  "elements": [
+    {
+      "key": "Package:OrderDomain",
+      "modelType": "Package",
+      "name": "OrderDomain"
+    },
+    {
+      "attributes": [
+        {
+          "multiplicity": "1",
+          "name": "orderId",
+          "scope": "instance",
+          "type": "String",
+          "visibility": "protected"
+        }
+      ],
+      "classifier": {
+        "visibility": "public"
+      },
+      "key": "Package:OrderDomain/Class:BaseOrder",
+      "modelType": "Class",
+      "name": "BaseOrder",
+      "parentKey": "Package:OrderDomain"
+    },
+    {
+      "attributes": [
+        {
+          "multiplicity": "1",
+          "name": "totalAmount",
+          "scope": "instance",
+          "type": "double",
+          "visibility": "private"
+        }
+      ],
+      "classifier": {
+        "visibility": "public"
+      },
+      "key": "Package:OrderDomain/Class:OnlineOrder",
+      "modelType": "Class",
+      "name": "OnlineOrder",
+      "parentKey": "Package:OrderDomain"
+    },
+    {
+      "attributes": [
+        {
+          "initialValue": "3",
+          "multiplicity": "1",
+          "name": "maxRetries",
+          "scope": "instance",
+          "type": "int",
+          "visibility": "private"
+        }
+      ],
+      "classifier": {
+        "visibility": "public"
+      },
+      "key": "Package:OrderDomain/Class:OrderService",
+      "modelType": "Class",
+      "name": "OrderService",
+      "operations": [
+        {
+          "name": "checkout",
+          "parameters": [
+            {
+              "direction": "inout",
+              "name": "orderId",
+              "type": "String"
+            },
+            {
+              "direction": "inout",
+              "name": "amount",
+              "type": "double"
+            }
+          ],
+          "returnType": "boolean",
+          "scope": "instance",
+          "visibility": "public"
+        },
+        {
+          "name": "validateOrder",
+          "parameters": [
+            {
+              "direction": "inout",
+              "name": "orderId",
+              "type": "String"
+            }
+          ],
+          "returnType": "boolean",
+          "scope": "instance",
+          "visibility": "private"
+        }
+      ],
+      "parentKey": "Package:OrderDomain",
+      "stereotypes": [
+        "service"
+      ]
+    },
+    {
+      "classifier": {
+        "visibility": "public"
+      },
+      "key": "Package:OrderDomain/Class:PaymentGateway",
+      "modelType": "Class",
+      "name": "PaymentGateway",
+      "operations": [
+        {
+          "isAbstract": true,
+          "name": "charge",
+          "parameters": [
+            {
+              "direction": "inout",
+              "name": "orderId",
+              "type": "String"
+            },
+            {
+              "direction": "inout",
+              "name": "amount",
+              "type": "double"
+            }
+          ],
+          "returnType": "boolean",
+          "scope": "instance",
+          "visibility": "public"
+        }
+      ],
+      "parentKey": "Package:OrderDomain",
+      "stereotypes": [
+        "interface"
+      ]
+    },
+    {
+      "classifier": {
+        "visibility": "public"
+      },
+      "key": "Package:OrderDomain/Class:StripeGateway",
+      "modelType": "Class",
+      "name": "StripeGateway",
+      "operations": [
+        {
+          "name": "charge",
+          "parameters": [
+            {
+              "direction": "inout",
+              "name": "orderId",
+              "type": "String"
+            },
+            {
+              "direction": "inout",
+              "name": "amount",
+              "type": "double"
+            }
+          ],
+          "returnType": "boolean",
+          "scope": "instance",
+          "visibility": "public"
+        }
+      ],
+      "parentKey": "Package:OrderDomain"
+    }
+  ],
+  "metadata": {
+    "pluginVersion": "0.4.2",
+    "projectName": "sandbox",
+    "vpVersion": "18.1"
+  },
+  "relationships": [
+    {
+      "fromEnd": {
+        "aggregationKind": "none",
+        "navigable": true
+      },
+      "key": "Association|Package:OrderDomain/Class:OrderService|Package:OrderDomain/Class:OnlineOrder|orders|from={a=none,nav=true};to={a=none,nav=true}|",
+      "modelType": "Association",
+      "name": "orders",
+      "sourceKey": "Package:OrderDomain/Class:OrderService",
+      "targetKey": "Package:OrderDomain/Class:OnlineOrder",
+      "toEnd": {
+        "aggregationKind": "none",
+        "navigable": true
+      }
+    },
+    {
+      "fromEnd": {
+        "aggregationKind": "none",
+        "navigable": true
+      },
+      "key": "Association|Package:OrderDomain/Class:OrderService|Package:OrderDomain/Class:PaymentGateway|gateway|from={a=none,nav=true};to={a=none,nav=true}|",
+      "modelType": "Association",
+      "name": "gateway",
+      "sourceKey": "Package:OrderDomain/Class:OrderService",
+      "targetKey": "Package:OrderDomain/Class:PaymentGateway",
+      "toEnd": {
+        "aggregationKind": "none",
+        "navigable": true
+      }
+    },
+    {
+      "key": "Generalization|Package:OrderDomain/Class:OnlineOrder|Package:OrderDomain/Class:BaseOrder|||",
+      "modelType": "Generalization",
+      "sourceKey": "Package:OrderDomain/Class:OnlineOrder",
+      "targetKey": "Package:OrderDomain/Class:BaseOrder"
+    },
+    {
+      "component": {
+        "kind": "provided_interface"
+      },
+      "key": "Realization|Package:OrderDomain/Class:StripeGateway|Package:OrderDomain/Class:PaymentGateway||compKind=provided_interface|",
+      "modelType": "Realization",
+      "sourceKey": "Package:OrderDomain/Class:StripeGateway",
+      "targetKey": "Package:OrderDomain/Class:PaymentGateway"
+    }
+  ],
+  "schemaVersion": 1,
+  "scope": {
+    "kind": "diagram",
+    "rootDiagramKey": "ClassDiagram:Golden UML 2.5 — Order Domain"
+  }
+}

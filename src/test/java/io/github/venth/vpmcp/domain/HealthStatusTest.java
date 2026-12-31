@@ -124,5 +124,34 @@ class HealthStatusTest {
     JsonObject unloadedJson = JsonParser.parseString(gson.toJson(unloaded)).getAsJsonObject();
     assertThat(unloadedJson.has("projectFileName")).isFalse();
     assertThat(unloadedJson.has("capabilities")).isTrue();
+    assertThat(unloadedJson.get("sandbox").getAsBoolean()).isFalse();
+  }
+
+  @Test
+  void shouldSerializeSandboxFlagAndForceFalseWhenProjectIsNotLoaded() {
+    Gson gson = new Gson();
+
+    HealthStatus sandboxLoaded =
+        new HealthStatus(
+            "ok", true, "Sandbox", "/tmp/workspace/sandbox.vpp", true, "0.5.0", "18.1", null);
+    assertThat(sandboxLoaded.isSandbox()).isTrue();
+    assertThat(sandboxLoaded.getProjectFileName()).isEqualTo("sandbox.vpp");
+    JsonObject sandboxJson = JsonParser.parseString(gson.toJson(sandboxLoaded)).getAsJsonObject();
+    assertThat(sandboxJson.get("sandbox").getAsBoolean()).isTrue();
+    assertThat(sandboxJson.get("projectFileName").getAsString()).isEqualTo("sandbox.vpp");
+
+    HealthStatus regularLoaded =
+        new HealthStatus(
+            "ok", true, "Prod", "/tmp/workspace/prod.vpp", false, "0.5.0", "18.1", null);
+    assertThat(regularLoaded.isSandbox()).isFalse();
+    JsonObject regularJson = JsonParser.parseString(gson.toJson(regularLoaded)).getAsJsonObject();
+    assertThat(regularJson.get("sandbox").getAsBoolean()).isFalse();
+
+    HealthStatus unloadedEvenIfMarked =
+        new HealthStatus(
+            "ok", false, "", "/tmp/workspace/sandbox.vpp", true, "0.5.0", "18.1", null);
+    assertThat(unloadedEvenIfMarked.isSandbox()).isFalse();
+    assertThat(unloadedEvenIfMarked.getProjectFileName()).isNull();
+    assertThat(sandboxLoaded).isNotEqualTo(regularLoaded);
   }
 }

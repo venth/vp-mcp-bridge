@@ -40,13 +40,21 @@ final class ProjectHealthService {
     String pluginVersion = PluginMetadata.getPluginVersion();
     CapabilitiesDto capabilities = capabilitiesResolver.resolve(vpProductMetadata);
     if (project == null) {
-      return new HealthStatus("ok", false, "", null, pluginVersion, vpVersion, capabilities);
+      return new HealthStatus("ok", false, "", null, false, pluginVersion, vpVersion, capabilities);
     }
     String safeProjectName = sanitizePlain(project.getName());
     File projectFile = project.getProjectFile();
     String projectFileName = projectFile != null ? sanitizePlain(projectFile.getName()) : null;
+    boolean sandbox = SandboxProjectInitializer.hasSandboxMarker(project);
     return new HealthStatus(
-        "ok", true, safeProjectName, projectFileName, pluginVersion, vpVersion, capabilities);
+        "ok",
+        true,
+        safeProjectName,
+        projectFileName,
+        sandbox,
+        pluginVersion,
+        vpVersion,
+        capabilities);
   }
 
   ProjectInfoDto buildProjectInfo(RepositoryNavigationService navigationService, IProject project) {

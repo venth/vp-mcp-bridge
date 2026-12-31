@@ -27,6 +27,7 @@ import javax.swing.SwingUtilities;
 public final class VpBridgePlugin implements VPPlugin, VPPluginCommandLineSupport {
 
   public static final String SHUTDOWN_TOKEN_ENV = "VP_MCP_SHUTDOWN_TOKEN";
+  public static final String CLI_ONLY_PROPERTY = "vp.bridge.cliOnly";
 
   private static final String MESSAGE_PANE_TITLE = "VP MCP Bridge";
   private static final String LOG_PREFIX = "[VP MCP Bridge] ";
@@ -35,6 +36,8 @@ public final class VpBridgePlugin implements VPPlugin, VPPluginCommandLineSuppor
   private static final String ARG_TIMEOUT_SECONDS_PREFIX = "--timeout-seconds=";
   private static final String ARG_GENERATE_FIXTURE = "--generate-fixture";
   private static final String ARG_GENERATE_FIXTURE_PREFIX = "--generate-fixture=";
+  private static final String ARG_INIT_SANDBOX = "--init-sandbox";
+  private static final String ARG_INIT_SANDBOX_PREFIX = "--init-sandbox=";
 
   private final Supplier<VpGateway> gatewayFactory;
   private final Supplier<VpWriteGateway> writeGatewayFactory;
@@ -43,6 +46,7 @@ public final class VpBridgePlugin implements VPPlugin, VPPluginCommandLineSuppor
   private final Supplier<ViewManager> viewManagerSupplier;
   private final Supplier<String> shutdownTokenSupplier;
   private final Consumer<Path> fixtureGenerator;
+  private final Consumer<Path> sandboxInitializer;
   private final VpProductMetadata vpProductMetadata;
   private final VpCapabilitiesResolver capabilitiesResolver;
   private final BooleanSupplier headlessSupplier;
@@ -63,6 +67,7 @@ public final class VpBridgePlugin implements VPPlugin, VPPluginCommandLineSuppor
         },
         () -> System.getenv(SHUTDOWN_TOKEN_ENV),
         outputPath -> new SampleFixtureGenerator().generateAndSave(outputPath),
+        outputPath -> new SandboxProjectInitializer().initializeAndSave(outputPath),
         new VpProductMetadata(),
         new VpCapabilitiesResolver(),
         GraphicsEnvironment::isHeadless,
@@ -150,6 +155,34 @@ public final class VpBridgePlugin implements VPPlugin, VPPluginCommandLineSuppor
       VpCapabilitiesResolver capabilitiesResolver,
       BooleanSupplier headlessSupplier,
       Consumer<String> stderrLogger) {
+    this(
+        gatewayFactory,
+        writeGatewayFactory,
+        snapshotGatewayFactory,
+        portSupplier,
+        viewManagerSupplier,
+        shutdownTokenSupplier,
+        fixtureGenerator,
+        outputPath -> new SandboxProjectInitializer().initializeAndSave(outputPath),
+        vpProductMetadata,
+        capabilitiesResolver,
+        headlessSupplier,
+        stderrLogger);
+  }
+
+  VpBridgePlugin(
+      Supplier<VpGateway> gatewayFactory,
+      Supplier<VpWriteGateway> writeGatewayFactory,
+      Supplier<VpSnapshotGateway> snapshotGatewayFactory,
+      IntSupplier portSupplier,
+      Supplier<ViewManager> viewManagerSupplier,
+      Supplier<String> shutdownTokenSupplier,
+      Consumer<Path> fixtureGenerator,
+      Consumer<Path> sandboxInitializer,
+      VpProductMetadata vpProductMetadata,
+      VpCapabilitiesResolver capabilitiesResolver,
+      BooleanSupplier headlessSupplier,
+      Consumer<String> stderrLogger) {
     this.gatewayFactory = Objects.requireNonNull(gatewayFactory, "gatewayFactory must not be null");
     this.writeGatewayFactory =
         Objects.requireNonNull(writeGatewayFactory, "writeGatewayFactory must not be null");
@@ -162,6 +195,8 @@ public final class VpBridgePlugin implements VPPlugin, VPPluginCommandLineSuppor
         Objects.requireNonNull(shutdownTokenSupplier, "shutdownTokenSupplier must not be null");
     this.fixtureGenerator =
         Objects.requireNonNull(fixtureGenerator, "fixtureGenerator must not be null");
+    this.sandboxInitializer =
+        Objects.requireNonNull(sandboxInitializer, "sandboxInitializer must not be null");
     this.vpProductMetadata =
         Objects.requireNonNull(vpProductMetadata, "vpProductMetadata must not be null");
     this.capabilitiesResolver =
@@ -175,6 +210,9 @@ public final class VpBridgePlugin implements VPPlugin, VPPluginCommandLineSuppor
   public synchronized void loaded(VPPluginInfo pluginInfo) {
     stopCurrentServer();
     announcedHeadlessPort = -1;
+    if (Boolean.getBoolean(CLI_ONLY_PROPERTY)) {
+      return;
+    }
     LoopbackHttpServer candidate = null;
     try {
       int port = portSupplier.getAsInt();
@@ -211,6 +249,24 @@ public final class VpBridgePlugin implements VPPlugin, VPPluginCommandLineSuppor
   @Override
   public void invoke(String[] args) {
     CliOptions options = parseCliOptions(args);
+    if (options.initSandbox) {
+      synchronized (this) {
+        stopCurrentServer();
+        announcedHeadlessPort = -1;
+      }
+      try {
+        sandboxInitializer.accept(options.sandboxOutputPath);
+        String target =
+            options.sandboxOutputPath != null
+                ? options.sandboxOutputPath.toString()
+                : "(active project)";
+        System.out.println(LOG_PREFIX + "Sandbox project initialized: " + target);
+      } catch (RuntimeException e) {
+        stderrLogger.accept(LOG_PREFIX + "Sandbox initialization failed: " + e.getMessage());
+        throw e;
+      }
+      return;
+    }
     if (options.generateFixture) {
       synchronized (this) {
         stopCurrentServer();
@@ -354,6 +410,8 @@ public final class VpBridgePlugin implements VPPlugin, VPPluginCommandLineSuppor
     long timeoutSeconds = 0L;
     boolean generateFixture = false;
     Path fixtureOutputPath = null;
+    boolean initSandbox = false;
+    Path sandboxOutputPath = null;
 
     if (args != null) {
       for (String arg : args) {
@@ -385,10 +443,25 @@ public final class VpBridgePlugin implements VPPlugin, VPPluginCommandLineSuppor
           if (!rawPath.isEmpty()) {
             fixtureOutputPath = Path.of(rawPath);
           }
+        } else if (ARG_INIT_SANDBOX.equals(trimmed) || "init-sandbox".equals(trimmed)) {
+          initSandbox = true;
+        } else if (trimmed.startsWith(ARG_INIT_SANDBOX_PREFIX)) {
+          initSandbox = true;
+          String rawPath = trimmed.substring(ARG_INIT_SANDBOX_PREFIX.length()).trim();
+          if (!rawPath.isEmpty()) {
+            sandboxOutputPath = Path.of(rawPath);
+          }
         }
       }
     }
-    return new CliOptions(port, shutdownToken, timeoutSeconds, generateFixture, fixtureOutputPath);
+    return new CliOptions(
+        port,
+        shutdownToken,
+        timeoutSeconds,
+        generateFixture,
+        fixtureOutputPath,
+        initSandbox,
+        sandboxOutputPath);
   }
 
   private void emitDiagnostic(String message) {
@@ -421,18 +494,24 @@ public final class VpBridgePlugin implements VPPlugin, VPPluginCommandLineSuppor
     final long timeoutSeconds;
     final boolean generateFixture;
     final Path fixtureOutputPath;
+    final boolean initSandbox;
+    final Path sandboxOutputPath;
 
     CliOptions(
         Integer port,
         String shutdownToken,
         long timeoutSeconds,
         boolean generateFixture,
-        Path fixtureOutputPath) {
+        Path fixtureOutputPath,
+        boolean initSandbox,
+        Path sandboxOutputPath) {
       this.port = port;
       this.shutdownToken = shutdownToken;
       this.timeoutSeconds = timeoutSeconds;
       this.generateFixture = generateFixture;
       this.fixtureOutputPath = fixtureOutputPath;
+      this.initSandbox = initSandbox;
+      this.sandboxOutputPath = sandboxOutputPath;
     }
   }
 }

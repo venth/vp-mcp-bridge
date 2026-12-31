@@ -6,6 +6,7 @@ type HealthStatus struct {
 	ProjectLoaded   bool          `json:"projectLoaded"`
 	ProjectName     string        `json:"projectName"`
 	ProjectFileName string        `json:"projectFileName,omitempty"`
+	Sandbox         bool          `json:"sandbox"`
 	PluginVersion   string        `json:"pluginVersion,omitempty"`
 	VpVersion       string        `json:"vpVersion,omitempty"`
 	Capabilities    *Capabilities `json:"capabilities,omitempty"`

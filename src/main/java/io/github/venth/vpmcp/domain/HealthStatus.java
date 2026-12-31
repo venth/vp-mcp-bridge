@@ -8,12 +8,21 @@ public final class HealthStatus {
   private final boolean projectLoaded;
   private final String projectName;
   private final String projectFileName;
+  private final boolean sandbox;
   private final String pluginVersion;
   private final String vpVersion;
   private final CapabilitiesDto capabilities;
 
   public HealthStatus(String status, boolean projectLoaded, String projectName) {
-    this(status, projectLoaded, projectName, null, PluginMetadata.getPluginVersion(), null, null);
+    this(
+        status,
+        projectLoaded,
+        projectName,
+        null,
+        false,
+        PluginMetadata.getPluginVersion(),
+        null,
+        null);
   }
 
   public HealthStatus(
@@ -22,7 +31,7 @@ public final class HealthStatus {
       String projectName,
       String pluginVersion,
       String vpVersion) {
-    this(status, projectLoaded, projectName, null, pluginVersion, vpVersion, null);
+    this(status, projectLoaded, projectName, null, false, pluginVersion, vpVersion, null);
   }
 
   public HealthStatus(
@@ -30,6 +39,26 @@ public final class HealthStatus {
       boolean projectLoaded,
       String projectName,
       String projectFileName,
+      String pluginVersion,
+      String vpVersion,
+      CapabilitiesDto capabilities) {
+    this(
+        status,
+        projectLoaded,
+        projectName,
+        projectFileName,
+        false,
+        pluginVersion,
+        vpVersion,
+        capabilities);
+  }
+
+  public HealthStatus(
+      String status,
+      boolean projectLoaded,
+      String projectName,
+      String projectFileName,
+      boolean sandbox,
       String pluginVersion,
       String vpVersion,
       CapabilitiesDto capabilities) {
@@ -41,6 +70,7 @@ public final class HealthStatus {
     this.projectLoaded = projectLoaded;
     this.projectName = Objects.requireNonNull(projectName, "projectName must not be null");
     this.projectFileName = projectLoaded ? sanitizeBasename(projectFileName) : null;
+    this.sandbox = projectLoaded && sandbox;
     this.pluginVersion = normalizeOptional(pluginVersion);
     this.vpVersion = normalizeOptional(vpVersion);
     this.capabilities = capabilities;
@@ -79,6 +109,10 @@ public final class HealthStatus {
     return projectFileName;
   }
 
+  public boolean isSandbox() {
+    return sandbox;
+  }
+
   public String getPluginVersion() {
     return pluginVersion;
   }
@@ -101,6 +135,7 @@ public final class HealthStatus {
     }
     HealthStatus that = (HealthStatus) o;
     return projectLoaded == that.projectLoaded
+        && sandbox == that.sandbox
         && status.equals(that.status)
         && projectName.equals(that.projectName)
         && Objects.equals(projectFileName, that.projectFileName)
@@ -116,6 +151,7 @@ public final class HealthStatus {
         projectLoaded,
         projectName,
         projectFileName,
+        sandbox,
         pluginVersion,
         vpVersion,
         capabilities);
@@ -131,7 +167,9 @@ public final class HealthStatus {
         + projectName
         + "', projectFileName='"
         + projectFileName
-        + "', pluginVersion='"
+        + "', sandbox="
+        + sandbox
+        + ", pluginVersion='"
         + pluginVersion
         + "', vpVersion='"
         + vpVersion

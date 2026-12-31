@@ -5,246 +5,19 @@ package e2e_test
 import (
 	"context"
 	"encoding/json"
-	"encoding/xml"
 	"fmt"
-	"io"
 	"math"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/modelcontextprotocol/go-sdk/mcp"
-
-	"github.com/venth/vp-mcp-bridge/mcp-server/internal/mcpserver"
+	"github.com/venth/vp-mcp-bridge/mcp-server/e2e"
 	"github.com/venth/vp-mcp-bridge/mcp-server/internal/vpclient"
 )
 
 // liveRegressionDiagramPrefix identifies temporary diagrams created by the opt-in
 // live regression suite (1 quirk in docs/vp-18-quirks.md -> 1 self-cleaning test).
 const liveRegressionDiagramPrefix = "[MCP-REG] "
-
-type svgTextNode struct {
-	Text string
-	X    float64
-	Y    float64
-	HasX bool
-	HasY bool
-}
-
-type svgRectNode struct {
-	X      float64
-	Y      float64
-	Width  float64
-	Height float64
-}
-
-type parsedSVG struct {
-	Texts []svgTextNode
-	Rects []svgRectNode
-}
-
-// parseSVG extracts <text> and <rect> elements along with accumulated translate(tx, ty) transforms.
-func parseSVG(svgMarkup string) (parsedSVG, error) {
-	dec := xml.NewDecoder(strings.NewReader(svgMarkup))
-	var result parsedSVG
-
-	type offset struct{ dx, dy float64 }
-	var stack []offset
-	curOffset := func() (float64, float64) {
-		var sx, sy float64
-		for _, o := range stack {
-			sx += o.dx
-			sy += o.dy
-		}
-		return sx, sy
-	}
-
-	var inText bool
-	var curText svgTextNode
-	var textBuf strings.Builder
-
-	for {
-		tok, err := dec.Token()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return result, fmt.Errorf("parse SVG XML: %w", err)
-		}
-
-		switch t := tok.(type) {
-		case xml.StartElement:
-			var dx, dy float64
-			for _, a := range t.Attr {
-				if a.Name.Local == "transform" {
-					tx, ty := parseTranslate(a.Value)
-					dx += tx
-					dy += ty
-				}
-			}
-			stack = append(stack, offset{dx: dx, dy: dy})
-			ox, oy := curOffset()
-
-			switch t.Name.Local {
-			case "text":
-				inText = true
-				textBuf.Reset()
-				curText = svgTextNode{}
-				for _, a := range t.Attr {
-					switch a.Name.Local {
-					case "x":
-						if v, err := parseFirstFloat(a.Value); err == nil {
-							curText.X = v + ox
-							curText.HasX = true
-						}
-					case "y":
-						if v, err := parseFirstFloat(a.Value); err == nil {
-							curText.Y = v + oy
-							curText.HasY = true
-						}
-					}
-				}
-			case "rect":
-				var r svgRectNode
-				var hasW, hasH bool
-				for _, a := range t.Attr {
-					switch a.Name.Local {
-					case "x":
-						if v, err := parseFirstFloat(a.Value); err == nil {
-							r.X = v + ox
-						}
-					case "y":
-						if v, err := parseFirstFloat(a.Value); err == nil {
-							r.Y = v + oy
-						}
-					case "width":
-						if v, err := parseFirstFloat(a.Value); err == nil {
-							r.Width = v
-							hasW = true
-						}
-					case "height":
-						if v, err := parseFirstFloat(a.Value); err == nil {
-							r.Height = v
-							hasH = true
-						}
-					}
-				}
-				if hasW && hasH && r.Width > 0 && r.Height > 0 {
-					result.Rects = append(result.Rects, r)
-				}
-			}
-
-		case xml.CharData:
-			if inText {
-				textBuf.Write(t)
-			}
-
-		case xml.EndElement:
-			if t.Name.Local == "text" && inText {
-				txt := strings.TrimSpace(textBuf.String())
-				if txt != "" {
-					curText.Text = txt
-					result.Texts = append(result.Texts, curText)
-				}
-				inText = false
-			}
-			if len(stack) > 0 {
-				stack = stack[:len(stack)-1]
-			}
-		}
-	}
-
-	return result, nil
-}
-
-func parseTranslate(transform string) (float64, float64) {
-	idx := strings.Index(transform, "translate(")
-	if idx < 0 {
-		return 0, 0
-	}
-	rest := transform[idx+len("translate("):]
-	end := strings.IndexByte(rest, ')')
-	if end < 0 {
-		return 0, 0
-	}
-	parts := strings.FieldsFunc(rest[:end], func(r rune) bool {
-		return r == ',' || r == ' ' || r == '\t'
-	})
-	if len(parts) == 0 {
-		return 0, 0
-	}
-	x, _ := strconv.ParseFloat(parts[0], 64)
-	var y float64
-	if len(parts) > 1 {
-		y, _ = strconv.ParseFloat(parts[1], 64)
-	}
-	return x, y
-}
-
-func parseFirstFloat(s string) (float64, error) {
-	fields := strings.Fields(s)
-	if len(fields) == 0 {
-		return 0, fmt.Errorf("empty numeric value")
-	}
-	return strconv.ParseFloat(strings.TrimSuffix(fields[0], "px"), 64)
-}
-
-func connectLiveMCPSession(t *testing.T) (*mcp.ClientSession, *vpclient.Client, func()) {
-	t.Helper()
-
-	baseURL := vpclient.BaseURLFromEnv()
-	client, err := vpclient.NewClient(baseURL, nil)
-	if err != nil {
-		t.Fatalf("NewClient(%q): %v", baseURL, err)
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	health, err := client.Health(ctx)
-	if err != nil {
-		t.Fatalf("live Visual Paradigm bridge unreachable at %s (start VP 18.1 with vp-mcp-bridge plugin first): %v", baseURL, err)
-	}
-	if !health.ProjectLoaded {
-		t.Fatalf("live Visual Paradigm bridge at %s has no loaded project", baseURL)
-	}
-	t.Logf("connected to live VP %s (plugin %s) at %s", health.VpVersion, health.PluginVersion, baseURL)
-
-	srv := mcpserver.New(client, "live-regression")
-	t1, t2 := mcp.NewInMemoryTransports()
-	if _, err := srv.Connect(context.Background(), t1, nil); err != nil {
-		t.Fatalf("server connect: %v", err)
-	}
-	mcpClient := mcp.NewClient(&mcp.Implementation{Name: "live-regression-test", Version: "1.0.0"}, nil)
-	session, err := mcpClient.Connect(context.Background(), t2, nil)
-	if err != nil {
-		t.Fatalf("client connect: %v", err)
-	}
-	return session, client, func() {
-		_ = session.Close()
-	}
-}
-
-func callLiveToolText(t *testing.T, ctx context.Context, session *mcp.ClientSession, name string, args map[string]any) string {
-	t.Helper()
-	res, err := session.CallTool(ctx, &mcp.CallToolParams{
-		Name:      name,
-		Arguments: args,
-	})
-	if err != nil {
-		t.Fatalf("CallTool %s failed: %v", name, err)
-	}
-	var out strings.Builder
-	for _, c := range res.Content {
-		if tc, ok := c.(*mcp.TextContent); ok {
-			out.WriteString(tc.Text)
-		}
-	}
-	if res.IsError {
-		t.Fatalf("tool %s returned error: %s", name, out.String())
-	}
-	return out.String()
-}
 
 // TestRegression_BpmnCaptions verifies docs/vp-18-quirks.md §4 (uninitialized 0x0
 // ICaptionUIModel on API-created BPMN shapes and connectors):
@@ -253,8 +26,9 @@ func callLiveToolText(t *testing.T, ctx context.Context, session *mcp.ClientSess
 // captions render for StartEvent, Task, Gateway, EndEvents, and Yes/No SequenceFlows
 // with valid non-negative coordinates.
 func TestRegression_BpmnCaptions(t *testing.T) {
-	session, client, cleanup := connectLiveMCPSession(t)
+	session, client, health, cleanup := connectLiveMCPSession(t)
 	t.Cleanup(cleanup)
+	requireDiagramCapability(t, health, "BusinessProcessDiagram")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -517,8 +291,17 @@ func TestRegression_BpmnCaptions(t *testing.T) {
 		t.Fatalf("unmarshal BPMN batch result: %v", err)
 	}
 	t.Cleanup(func() {
-		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 10*time.Second)
+		if isLiveKeepEnabled() {
+			t.Logf("%s=1: keeping BPMN regression diagram %s", e2e.EnvLiveKeep, batch.Aliases["bpmn_diag"])
+			return
+		}
+		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cleanCancel()
+		if diagID := batch.Aliases["bpmn_diag"]; diagID != "" {
+			if _, err := client.DeleteDiagram(cleanCtx, diagID, true); err != nil {
+				t.Logf("cleanup DeleteDiagram(%s) failed: %v", diagID, err)
+			}
+		}
 		for _, alias := range []string{"flow_1", "flow_2", "flow_yes", "flow_no", "pool"} {
 			if id, ok := batch.Aliases[alias]; ok && id != "" {
 				if _, err := client.DeleteElement(cleanCtx, id, true); err != nil {
@@ -548,12 +331,12 @@ func TestRegression_BpmnCaptions(t *testing.T) {
 		"diagram_id": diagID,
 		"format":     "svg",
 	})
-	parsed, err := parseSVG(svgMarkup)
+	parsed, err := e2e.ParseSVG(svgMarkup)
 	if err != nil {
 		t.Fatalf("parse BPMN SVG: %v", err)
 	}
 
-	var nonWatermark []svgTextNode
+	var nonWatermark []e2e.SVGText
 	var allTexts []string
 	for _, tn := range parsed.Texts {
 		if strings.Contains(tn.Text, "[evaluation copy]") {
@@ -602,8 +385,9 @@ func TestRegression_BpmnCaptions(t *testing.T) {
 // Requirement, and a TestCase connected via Verify, exports SVG, and asserts that
 // the bottom attribute (kind) renders inside the parent Requirement shape bounds.
 func TestRegression_RequirementBounds(t *testing.T) {
-	session, client, cleanup := connectLiveMCPSession(t)
+	session, client, health, cleanup := connectLiveMCPSession(t)
 	t.Cleanup(cleanup)
+	requireDiagramCapability(t, health, "RequirementDiagram")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -735,8 +519,17 @@ func TestRegression_RequirementBounds(t *testing.T) {
 		t.Fatalf("unmarshal Requirement batch result: %v", err)
 	}
 	t.Cleanup(func() {
-		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 10*time.Second)
+		if isLiveKeepEnabled() {
+			t.Logf("%s=1: keeping Requirement regression diagram %s", e2e.EnvLiveKeep, batch.Aliases["req_diag"])
+			return
+		}
+		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cleanCancel()
+		if diagID := batch.Aliases["req_diag"]; diagID != "" {
+			if _, err := client.DeleteDiagram(cleanCtx, diagID, true); err != nil {
+				t.Logf("cleanup DeleteDiagram(%s) failed: %v", diagID, err)
+			}
+		}
 		for _, alias := range []string{"verify_rel", "derive_rel", "test_case", "child_req", "parent_req"} {
 			if id, ok := batch.Aliases[alias]; ok && id != "" {
 				if _, err := client.DeleteElement(cleanCtx, id, true); err != nil {
@@ -772,13 +565,13 @@ func TestRegression_RequirementBounds(t *testing.T) {
 		"diagram_id": diagID,
 		"format":     "svg",
 	})
-	parsed, err := parseSVG(svgMarkup)
+	parsed, err := e2e.ParseSVG(svgMarkup)
 	if err != nil {
 		t.Fatalf("parse Requirement SVG: %v", err)
 	}
 
 	var allTexts []string
-	var kindText *svgTextNode
+	var kindText *e2e.SVGText
 	for i := range parsed.Texts {
 		tn := parsed.Texts[i]
 		if strings.Contains(tn.Text, "[evaluation copy]") {
@@ -796,7 +589,7 @@ func TestRegression_RequirementBounds(t *testing.T) {
 	}
 
 	// Find the <rect> matching the parent Requirement shape dimensions and horizontally containing kindText.
-	var shapeRect *svgRectNode
+	var shapeRect *e2e.SVGRect
 	bestScore := math.MaxFloat64
 	for i := range parsed.Rects {
 		r := parsed.Rects[i]
@@ -839,7 +632,7 @@ func TestRegression_RequirementBounds(t *testing.T) {
 // Lifeline/Actor diagram node ID, and asserts vp_validate_diagram produces zero
 // UML-SEQ-001 false positives for lifelines/actors with activation-attached messages.
 func TestRegression_SequenceActivations(t *testing.T) {
-	session, _, cleanup := connectLiveMCPSession(t)
+	session, _, _, cleanup := connectLiveMCPSession(t)
 	t.Cleanup(cleanup)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

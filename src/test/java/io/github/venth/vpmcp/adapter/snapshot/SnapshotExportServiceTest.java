@@ -36,6 +36,7 @@ import com.vp.plugin.model.IModelElement;
 import com.vp.plugin.model.IOperation;
 import com.vp.plugin.model.IPackage;
 import com.vp.plugin.model.IProject;
+import com.vp.plugin.model.IProjectProperties;
 import com.vp.plugin.model.IRelationship;
 import com.vp.plugin.model.IState2;
 import com.vp.plugin.model.IStereotype;
@@ -43,6 +44,7 @@ import com.vp.plugin.model.ITaggedValue;
 import com.vp.plugin.model.ITaggedValueContainer;
 import com.vp.plugin.model.property.IModelProperty;
 import io.github.venth.vpmcp.adapter.EdtExecutor;
+import io.github.venth.vpmcp.adapter.SandboxProjectInitializer;
 import io.github.venth.vpmcp.adapter.TraceabilityService;
 import io.github.venth.vpmcp.domain.snapshot.SnapshotDiagramDto;
 import io.github.venth.vpmcp.domain.snapshot.SnapshotDiagramEdgeDto;
@@ -950,6 +952,14 @@ class SnapshotExportServiceTest {
 
   private static IProject project(
       String name, List<IModelElement> elements, List<IDiagramUIModel> diagrams) {
+    return project(name, elements, diagrams, null);
+  }
+
+  private static IProject project(
+      String name,
+      List<IModelElement> elements,
+      List<IDiagramUIModel> diagrams,
+      IProjectProperties props) {
     Map<String, IDiagramUIModel> diagById = new HashMap<>();
     for (IDiagramUIModel d : diagrams) {
       diagById.put(d.getId(), d);
@@ -962,6 +972,8 @@ class SnapshotExportServiceTest {
               switch (m.getName()) {
                 case "getName":
                   return name;
+                case "getProjectProperties":
+                  return props;
                 case "allLevelModelElementIterator":
                   return elements.iterator();
                 case "toModelElementArray":
@@ -974,6 +986,34 @@ class SnapshotExportServiceTest {
                   return null;
               }
             });
+  }
+
+  @Test
+  void shouldProduceIdenticalSnapshotRegardlessOfSandboxMarkerInProjectProperties() {
+    IPackage pkg = pkg("pkg-1", "domain", null);
+    IClass order = simpleClass("cls-1", "Order", pkg, null, null);
+    IProjectProperties unmarkedProps =
+        proxy(IProjectProperties.class, Map.of("getDescription", "Regular project"));
+    IProjectProperties sandboxProps =
+        proxy(
+            IProjectProperties.class,
+            Map.of("getDescription", SandboxProjectInitializer.SANDBOX_MARKER + "\nSandbox notes"));
+
+    IProject unmarked = project("OrderModel", List.of(pkg, order), List.of(), unmarkedProps);
+    IProject sandboxed = project("OrderModel", List.of(pkg, order), List.of(), sandboxProps);
+
+    assertThat(SandboxProjectInitializer.hasSandboxMarker(unmarked)).isFalse();
+    assertThat(SandboxProjectInitializer.hasSandboxMarker(sandboxed)).isTrue();
+
+    SnapshotExportService svcUnmarked = serviceFor(unmarked, 1000, 1000, 100);
+    SnapshotExportService svcSandboxed = serviceFor(sandboxed, 1000, 1000, 100);
+
+    SnapshotWireDto dtoUnmarked = svcUnmarked.exportProjectSnapshot(true, true);
+    SnapshotWireDto dtoSandboxed = svcSandboxed.exportProjectSnapshot(true, true);
+
+    Gson gson = new Gson();
+    assertThat(gson.toJson(dtoSandboxed)).isEqualTo(gson.toJson(dtoUnmarked));
+    assertThat(dtoSandboxed.getElements()).hasSize(2);
   }
 
   private static IDiagramUIModel diagram(

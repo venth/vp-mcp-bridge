@@ -20,6 +20,7 @@ func TestCapabilitiesDecodeAcrossHealthAndProjectAndHelpers(t *testing.T) {
 				"projectLoaded": true,
 				"projectName": "Sandbox",
 				"projectFileName": "sandbox.vpp",
+				"sandbox": true,
 				"pluginVersion": "0.5.0",
 				"vpVersion": "18.1",
 				"capabilities": {
@@ -64,6 +65,9 @@ func TestCapabilitiesDecodeAcrossHealthAndProjectAndHelpers(t *testing.T) {
 	}
 	if health.ProjectFileName != "sandbox.vpp" {
 		t.Fatalf("health.ProjectFileName = %q, want %q", health.ProjectFileName, "sandbox.vpp")
+	}
+	if !health.Sandbox {
+		t.Fatalf("health.Sandbox = false, want true")
 	}
 	if health.Capabilities == nil {
 		t.Fatal("expected health.Capabilities to be populated")

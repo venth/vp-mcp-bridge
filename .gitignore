@@ -25,3 +25,6 @@ logs/
 
 # Local Visual Paradigm Open API index (generated from proprietary openapi.jar)
 .vp-api-index/
+
+# Local sandbox projects & caches (never track generated .vpp files)
+.cache/

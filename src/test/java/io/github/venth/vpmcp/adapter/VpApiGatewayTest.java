@@ -146,11 +146,13 @@ class VpApiGatewayTest {
   }
 
   @Test
-  void shouldIncludeProjectFileBasenameAndMatchingCapabilitiesAcrossHealthAndProjectInfo() {
+  void
+      shouldIncludeProjectFileBasenameSandboxFlagAndMatchingCapabilitiesAcrossHealthAndProjectInfo() {
     IProject project =
         new ProjectStubBuilder()
             .nameSupplier(() -> "SandboxModel")
             .projectFileSupplier(() -> new File("/tmp/private-dir/sandbox.vpp"))
+            .projectPropertiesSupplier(() -> stubProjectProperties("vp-mcp-bridge:sandbox\nNotes"))
             .build();
     VpApiGateway gateway =
         new VpApiGateway(
@@ -170,6 +172,7 @@ class VpApiGatewayTest {
     io.github.venth.vpmcp.domain.ProjectInfoDto info = gateway.getProjectInfo();
 
     assertThat(health.getProjectFileName()).isEqualTo("sandbox.vpp");
+    assertThat(health.isSandbox()).isTrue();
     assertThat(health.getCapabilities()).isNotNull();
     assertThat(health.getCapabilities().getEditionTier()).isEqualTo("enterprise");
     assertThat(health.getCapabilities().getDiagramTypes())
@@ -198,6 +201,23 @@ class VpApiGatewayTest {
     assertThat(status.getPluginVersion())
         .isEqualTo(io.github.venth.vpmcp.domain.PluginMetadata.getPluginVersion());
     assertThat(status.getVpVersion()).isEqualTo("18.1");
+    assertThat(status.isSandbox()).isFalse();
+  }
+
+  private static com.vp.plugin.model.IProjectProperties stubProjectProperties(String description) {
+    return (com.vp.plugin.model.IProjectProperties)
+        Proxy.newProxyInstance(
+            com.vp.plugin.model.IProjectProperties.class.getClassLoader(),
+            new Class<?>[] {com.vp.plugin.model.IProjectProperties.class},
+            (proxy, method, args) -> {
+              if ("getDescription".equals(method.getName())) {
+                return description;
+              }
+              if ("getProperty".equals(method.getName())) {
+                return description;
+              }
+              return handleObjectMethods(proxy, method.getName(), args);
+            });
   }
 
   @Test
@@ -2335,6 +2355,7 @@ class VpApiGatewayTest {
   private static final class ProjectStubBuilder {
     private Supplier<String> nameSupplier = () -> "";
     private Supplier<File> projectFileSupplier = () -> null;
+    private Supplier<com.vp.plugin.model.IProjectProperties> projectPropertiesSupplier = () -> null;
     private Supplier<IDiagramUIModel[]> diagramsSupplier = () -> null;
     private java.util.function.Function<String, IDiagramUIModel> getDiagramFn = id -> null;
     private java.util.function.Function<String, IModelElement> getElementFn = id -> null;
@@ -2347,6 +2368,12 @@ class VpApiGatewayTest {
 
     ProjectStubBuilder projectFileSupplier(Supplier<File> supplier) {
       this.projectFileSupplier = supplier;
+      return this;
+    }
+
+    ProjectStubBuilder projectPropertiesSupplier(
+        Supplier<com.vp.plugin.model.IProjectProperties> supplier) {
+      this.projectPropertiesSupplier = supplier;
       return this;
     }
 
@@ -2381,6 +2408,8 @@ class VpApiGatewayTest {
                     return nameSupplier.get();
                   case "getProjectFile":
                     return projectFileSupplier.get();
+                  case "getProjectProperties":
+                    return projectPropertiesSupplier.get();
                   case "isModified":
                     return false;
                   case "toDiagramArray":
