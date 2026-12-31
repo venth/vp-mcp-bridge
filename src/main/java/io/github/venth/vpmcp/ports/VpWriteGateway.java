@@ -13,6 +13,7 @@ import io.github.venth.vpmcp.domain.CreatedCombinedFragmentDto;
 import io.github.venth.vpmcp.domain.CreatedRelationshipDto;
 import io.github.venth.vpmcp.domain.DeleteTraceabilityLinkRequest;
 import io.github.venth.vpmcp.domain.DeleteTraceabilityLinkResultDto;
+import io.github.venth.vpmcp.domain.DiagramDeletionDto;
 import io.github.venth.vpmcp.domain.DiagramElementRemovalDto;
 import io.github.venth.vpmcp.domain.DiagramLayoutResultDto;
 import io.github.venth.vpmcp.domain.DiagramSummary;
@@ -39,6 +40,10 @@ public interface VpWriteGateway {
   DiagramElementRemovalDto removeDiagramElement(String diagramId, String diagramElementId);
 
   ElementDeletionDto deleteElement(String elementId, boolean confirm);
+
+  default DiagramDeletionDto deleteDiagram(String diagramId, boolean confirm) {
+    throw new UnsupportedOperationException("Not yet implemented");
+  }
 
   default DiagramSummary createDiagram(CreateDiagramRequest request) {
     throw new UnsupportedOperationException("Not yet implemented");

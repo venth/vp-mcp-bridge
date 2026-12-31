@@ -489,8 +489,7 @@ public final class ElementWriteDelegate {
           return VpWriteSupport.inTransaction(
               project,
               () -> {
-                ActivityStateWriteDelegate.deleteBehavioralSubElements(element);
-                element.delete();
+                ElementDeletionSupport.deleteElementSafely(element);
                 return new ElementDeletionDto(
                     id,
                     name,

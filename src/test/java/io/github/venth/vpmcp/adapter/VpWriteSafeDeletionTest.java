@@ -1,0 +1,737 @@
+package io.github.venth.vpmcp.adapter;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.vp.plugin.DiagramManager;
+import com.vp.plugin.ProjectManager;
+import com.vp.plugin.diagram.IConnectorUIModel;
+import com.vp.plugin.diagram.IDiagramElement;
+import com.vp.plugin.diagram.IDiagramUIModel;
+import com.vp.plugin.diagram.IShapeUIModel;
+import com.vp.plugin.model.IAssociation;
+import com.vp.plugin.model.IClass;
+import com.vp.plugin.model.IDependency;
+import com.vp.plugin.model.IEndRelationship;
+import com.vp.plugin.model.IGeneralization;
+import com.vp.plugin.model.IModelElement;
+import com.vp.plugin.model.IPackage;
+import com.vp.plugin.model.IProject;
+import com.vp.plugin.model.IProjectTransaction;
+import com.vp.plugin.model.IRelationshipEnd;
+import com.vp.plugin.model.ISimpleRelationship;
+import com.vp.plugin.model.IStereotype;
+import io.github.venth.vpmcp.domain.BatchMutateRequest;
+import io.github.venth.vpmcp.domain.BatchOperationRequest;
+import io.github.venth.vpmcp.domain.CreateRelationshipRequest;
+import io.github.venth.vpmcp.domain.CreatedRelationshipDto;
+import io.github.venth.vpmcp.domain.DiagramDeletionDto;
+import io.github.venth.vpmcp.domain.ElementDeletionDto;
+import io.github.venth.vpmcp.ports.VpBatchExecutionException;
+import io.github.venth.vpmcp.ports.VpConflictException;
+import io.github.venth.vpmcp.ports.VpNotFoundException;
+import io.github.venth.vpmcp.ports.VpValidationException;
+import io.github.venth.vpmcp.sanitizer.TextSanitizer;
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.Test;
+
+class VpWriteSafeDeletionTest {
+
+  @Test
+  void shouldRejectGeneralizationSelfLoopWithActionable409() {
+    FakeProject project = new FakeProject();
+    FakeElement clsA = project.addElement("cls-a", "Alpha", "Class", IClass.class);
+    FakeFactory factory = new FakeFactory(project);
+    VpWriteApiGateway gateway = newGateway(project, factory);
+
+    assertThatThrownBy(
+            () ->
+                gateway.createRelationship(
+                    new CreateRelationshipRequest(
+                        "Generalization",
+                        clsA.id,
+                        clsA.id,
+                        null,
+                        null,
+                        List.of(),
+                        null,
+                        null,
+                        null)))
+        .isInstanceOf(VpConflictException.class)
+        .hasMessageContaining("Alpha (cls-a) -> Alpha (cls-a)")
+        .hasMessageContaining("StackOverflowError")
+        .hasMessageContaining("vp_get_element")
+        .hasMessageContaining("Association")
+        .hasMessageContaining("Dependency");
+
+    assertThat(factory.createCalls.get()).isZero();
+    assertThat(project.txStarted.get()).isZero();
+  }
+
+  @Test
+  void shouldRejectGeneralizationTwoCycleAndThreeCycleAndAllowDiamond() {
+    FakeProject project = new FakeProject();
+    FakeElement clsA = project.addElement("cls-a", "Alpha", "Class", IClass.class);
+    FakeElement clsB = project.addElement("cls-b", "Beta", "Class", IClass.class);
+    FakeElement clsC = project.addElement("cls-c", "Gamma", "Class", IClass.class);
+    FakeElement clsD = project.addElement("cls-d", "Delta", "Class", IClass.class);
+    FakeFactory factory = new FakeFactory(project);
+    VpWriteApiGateway gateway = newGateway(project, factory);
+
+    // Valid A -> B
+    CreatedRelationshipDto ab =
+        gateway.createRelationship(
+            new CreateRelationshipRequest(
+                "Generalization", clsA.id, clsB.id, null, null, List.of(), null, null, null));
+    assertThat(ab.getId()).isNotBlank();
+
+    // 2-cycle B -> A rejected with exact cycle path & remediation
+    assertThatThrownBy(
+            () ->
+                gateway.createRelationship(
+                    new CreateRelationshipRequest(
+                        "Generalization",
+                        clsB.id,
+                        clsA.id,
+                        null,
+                        null,
+                        List.of(),
+                        null,
+                        null,
+                        null)))
+        .isInstanceOf(VpConflictException.class)
+        .hasMessageContaining("Beta (cls-b) -> Alpha (cls-a) -> Beta (cls-b)")
+        .hasMessageContaining("StackOverflowError")
+        .hasMessageContaining("vp_get_element")
+        .hasMessageContaining("Association");
+
+    // Valid B -> C
+    gateway.createRelationship(
+        new CreateRelationshipRequest(
+            "Generalization", clsB.id, clsC.id, null, null, List.of(), null, null, null));
+
+    // 3-cycle C -> A rejected with exact cycle path
+    assertThatThrownBy(
+            () ->
+                gateway.createRelationship(
+                    new CreateRelationshipRequest(
+                        "Generalization",
+                        clsC.id,
+                        clsA.id,
+                        null,
+                        null,
+                        List.of(),
+                        null,
+                        null,
+                        null)))
+        .isInstanceOf(VpConflictException.class)
+        .hasMessageContaining("Gamma (cls-c) -> Alpha (cls-a) -> Beta (cls-b) -> Gamma (cls-c)")
+        .hasMessageContaining("StackOverflowError")
+        .hasMessageContaining("vp_get_element");
+
+    // Valid diamond A -> D and D -> C (acyclic) succeeds
+    CreatedRelationshipDto ad =
+        gateway.createRelationship(
+            new CreateRelationshipRequest(
+                "Generalization", clsA.id, clsD.id, null, null, List.of(), null, null, null));
+    CreatedRelationshipDto dc =
+        gateway.createRelationship(
+            new CreateRelationshipRequest(
+                "Generalization", clsD.id, clsC.id, null, null, List.of(), null, null, null));
+    assertThat(ad.getId()).isNotBlank();
+    assertThat(dc.getId()).isNotBlank();
+  }
+
+  @Test
+  void shouldRejectCyclicGeneralizationInBatchMutateWith409AndRollback() {
+    FakeProject project = new FakeProject();
+    FakeFactory factory = new FakeFactory(project);
+    VpWriteApiGateway gateway = newGateway(project, factory);
+
+    BatchMutateRequest req =
+        new BatchMutateRequest(
+            false,
+            List.of(
+                new BatchOperationRequest(
+                    "create_element", "a", Map.of("model_type", "Class", "name", "BatchA")),
+                new BatchOperationRequest(
+                    "create_element", "b", Map.of("model_type", "Class", "name", "BatchB")),
+                new BatchOperationRequest(
+                    "create_relationship",
+                    "g1",
+                    Map.of(
+                        "relationship_type",
+                        "Generalization",
+                        "from_id",
+                        "$ref:a",
+                        "to_id",
+                        "$ref:b")),
+                new BatchOperationRequest(
+                    "create_relationship",
+                    "g2",
+                    Map.of(
+                        "relationship_type",
+                        "Generalization",
+                        "from_id",
+                        "$ref:b",
+                        "to_id",
+                        "$ref:a"))));
+
+    assertThatThrownBy(() -> gateway.batchMutate(req))
+        .isInstanceOf(VpBatchExecutionException.class)
+        .satisfies(
+            ex -> {
+              VpBatchExecutionException batchEx = (VpBatchExecutionException) ex;
+              assertThat(batchEx.getHttpStatus()).isEqualTo(409);
+              assertThat(batchEx.getErrorResponse().getCode()).isEqualTo("conflict");
+              assertThat(batchEx.getErrorResponse().getFailedStepIndex()).isEqualTo(3);
+              assertThat(batchEx.getErrorResponse().getOp()).isEqualTo("create_relationship");
+              assertThat(batchEx.getErrorResponse().isRolledBack()).isTrue();
+              assertThat(batchEx.getErrorResponse().getMessage())
+                  .contains("BatchB")
+                  .contains("BatchA")
+                  .contains("StackOverflowError")
+                  .contains("vp_get_element");
+            });
+
+    // Verify full rollback: all created elements & relationships were deleted
+    assertThat(project.elements).isEmpty();
+    assertThat(factory.createdElements).allSatisfy(el -> assertThat(el.deleted).isTrue());
+  }
+
+  @Test
+  void shouldPreDeleteIncidentSimpleAndEndRelationshipsBeforeTargetDeletion() {
+    FakeProject project = new FakeProject();
+    FakeElement pkg = project.addElement("pkg-1", "OrdersPkg", "Package", IPackage.class);
+    FakeElement childCls = project.addElement("cls-1", "Order", "Class", IClass.class);
+    FakeElement externalCls = project.addElement("cls-2", "Customer", "Class", IClass.class);
+    pkg.addChild(childCls);
+
+    FakeElement dep = project.addElement("rel-dep", "uses", "Dependency", IDependency.class);
+    dep.connectSimple(pkg, externalCls);
+
+    FakeElement gen = project.addElement("rel-gen", "", "Generalization", IGeneralization.class);
+    gen.connectSimple(externalCls, childCls);
+
+    FakeElement assoc = project.addElement("rel-assoc", "owner", "Association", IAssociation.class);
+    assoc.connectEnd(childCls, externalCls);
+
+    FakeDiagram d1 = project.addDiagram("diag-1", "Core", "ClassDiagram");
+    FakeShape v1 = new FakeShape("sh-1", "Package", pkg, d1);
+    pkg.diagramViews.add(v1);
+
+    VpWriteApiGateway gateway = newGateway(project, new FakeFactory(project));
+    ElementDeletionDto deleted = gateway.deleteElement(pkg.id, true);
+
+    assertThat(deleted.isDeleted()).isTrue();
+    assertThat(deleted.getAffectedDiagramCount()).isEqualTo(1);
+    assertThat(deleted.getRemovedDiagramViewCount()).isEqualTo(1);
+    assertThat(deleted.getRemovedChildCount()).isEqualTo(1);
+
+    // All incident relationships must be deleted strictly before the target package
+    assertThat(dep.deleted).isTrue();
+    assertThat(gen.deleted).isTrue();
+    assertThat(assoc.deleted).isTrue();
+    assertThat(pkg.deleted).isTrue();
+    assertThat(project.deleteOrder).containsExactly("rel-dep", "rel-gen", "rel-assoc", "pkg-1");
+  }
+
+  @Test
+  void shouldHandleStackOverflowErrorDefensivelyWhenPreDeletingCyclicGeneralization() {
+    FakeProject project = new FakeProject();
+    FakeElement clsA = project.addElement("cls-a", "LegacyCycleA", "Class", IClass.class);
+    FakeElement clsB = project.addElement("cls-b", "LegacyCycleB", "Class", IClass.class);
+    FakeElement badGen =
+        project.addElement("rel-bad-gen", "", "Generalization", IGeneralization.class);
+    badGen.throwStackOverflowOnDelete = true;
+    badGen.connectSimple(clsA, clsB);
+    FakeElement dep = project.addElement("rel-dep", "uses", "Dependency", IDependency.class);
+    dep.connectSimple(clsA, clsB);
+
+    VpWriteApiGateway gateway = newGateway(project, new FakeFactory(project));
+    ElementDeletionDto deleted = gateway.deleteElement(clsA.id, true);
+
+    assertThat(deleted.isDeleted()).isTrue();
+    assertThat(dep.deleted).isTrue();
+    assertThat(clsA.deleted).isTrue();
+  }
+
+  @Test
+  void shouldDeleteDiagramWithConfirmGuardCountsAndSubDiagramDetachment() {
+    FakeProject project = new FakeProject();
+    FakeDiagram diag = project.addDiagram("diag-1", "Checkout Flow", "InteractionDiagram");
+    FakeElement ownerTop = project.addElement("uc-1", "Checkout", "UseCase", IClass.class);
+    FakeElement ownerNested = project.addElement("cls-nested", "Nested", "Class", IClass.class);
+    ownerTop.addChild(ownerNested);
+    ownerTop.subDiagrams.add(diag.proxy);
+    ownerNested.subDiagrams.add(diag.proxy);
+
+    FakeShape parentShape = new FakeShape("sh-1", "InteractionLifeLine", ownerTop, diag);
+    FakeShape childShape = new FakeShape("sh-2", "Activation", null, diag);
+    parentShape.children.add(childShape);
+    diag.shapes.add(parentShape);
+    FakeConnector conn = new FakeConnector("cn-1", "Message", diag);
+    diag.connectors.add(conn);
+
+    VpWriteApiGateway gateway = newGateway(project, new FakeFactory(project));
+
+    // Missing confirm -> 400 with shape & connector impact summary, zero mutations
+    assertThatThrownBy(() -> gateway.deleteDiagram(diag.id, false))
+        .isInstanceOf(VpValidationException.class)
+        .hasMessageContaining("Deletion requires confirm=true")
+        .hasMessageContaining("Checkout Flow")
+        .hasMessageContaining("2 shape(s)")
+        .hasMessageContaining("1 connector(s)");
+    assertThat(diag.deleted).isFalse();
+    assertThat(ownerTop.subDiagrams).containsExactly(diag.proxy);
+    assertThat(ownerNested.subDiagrams).containsExactly(diag.proxy);
+    assertThat(project.txStarted.get()).isZero();
+
+    // Unknown diagram -> 404
+    assertThatThrownBy(() -> gateway.deleteDiagram("missing-diag", true))
+        .isInstanceOf(VpNotFoundException.class)
+        .hasMessageContaining("missing-diag");
+
+    // Confirmed delete -> detaches sub-diagrams before diagram.delete() and returns counts
+    DiagramDeletionDto result = gateway.deleteDiagram(diag.id, true);
+    assertThat(result.getId()).isEqualTo("diag-1");
+    assertThat(result.getName()).isEqualTo("Checkout Flow");
+    assertThat(result.getDiagramType()).isEqualTo("InteractionDiagram");
+    assertThat(result.isDeleted()).isTrue();
+    assertThat(result.getRemovedShapeCount()).isEqualTo(2);
+    assertThat(result.getRemovedConnectorCount()).isEqualTo(1);
+
+    assertThat(diag.deleted).isTrue();
+    assertThat(ownerTop.subDiagrams).isEmpty();
+    assertThat(ownerNested.subDiagrams).isEmpty();
+    assertThat(project.events)
+        .containsExactly(
+            "removeSubDiagram:uc-1:diag-1",
+            "removeSubDiagram:cls-nested:diag-1",
+            "deleteDiagram:diag-1");
+    assertThat(project.txStarted.get()).isEqualTo(1);
+    assertThat(project.txEnded.get()).isEqualTo(1);
+  }
+
+  private static VpWriteApiGateway newGateway(FakeProject project, FakeFactory factory) {
+    ProjectManager pm =
+        (ProjectManager)
+            Proxy.newProxyInstance(
+                ProjectManager.class.getClassLoader(),
+                new Class<?>[] {ProjectManager.class},
+                (p, m, args) -> "getProject".equals(m.getName()) ? project.proxy : null);
+    DiagramManager dm =
+        (DiagramManager)
+            Proxy.newProxyInstance(
+                DiagramManager.class.getClassLoader(),
+                new Class<?>[] {DiagramManager.class},
+                (p, m, args) -> null);
+    return new VpWriteApiGateway(
+        new EdtExecutor(), () -> pm, () -> dm, () -> factory.proxy, new TextSanitizer());
+  }
+
+  private static final class FakeProject {
+    final Map<String, FakeElement> elements = new LinkedHashMap<>();
+    final Map<String, FakeDiagram> diagrams = new LinkedHashMap<>();
+    final List<String> deleteOrder = new ArrayList<>();
+    final List<String> events = new ArrayList<>();
+    final AtomicInteger txStarted = new AtomicInteger();
+    final AtomicInteger txEnded = new AtomicInteger();
+    final IProject proxy;
+
+    FakeProject() {
+      IProjectTransaction tx =
+          (IProjectTransaction)
+              Proxy.newProxyInstance(
+                  IProjectTransaction.class.getClassLoader(),
+                  new Class<?>[] {IProjectTransaction.class},
+                  (p, m, args) -> {
+                    if ("endTransaction".equals(m.getName())) {
+                      txEnded.incrementAndGet();
+                    }
+                    return null;
+                  });
+      this.proxy =
+          (IProject)
+              Proxy.newProxyInstance(
+                  IProject.class.getClassLoader(),
+                  new Class<?>[] {IProject.class},
+                  (p, m, args) -> {
+                    switch (m.getName()) {
+                      case "getModelElementById":
+                        FakeElement found = elements.get(args[0]);
+                        return found != null ? found.proxy : null;
+                      case "allLevelModelElementIterator":
+                        List<IModelElement> snapshot = new ArrayList<>();
+                        for (FakeElement el : elements.values()) {
+                          snapshot.add(el.proxy);
+                        }
+                        return snapshot.iterator();
+                      case "getDiagramById":
+                        FakeDiagram diag = diagrams.get(args[0]);
+                        return diag != null ? diag.proxy : null;
+                      case "startProjectTransaction":
+                        txStarted.incrementAndGet();
+                        return tx;
+                      default:
+                        return null;
+                    }
+                  });
+    }
+
+    FakeElement addElement(String id, String name, String modelType, Class<?> iface) {
+      FakeElement el = new FakeElement(this, id, name, modelType, iface);
+      elements.put(id, el);
+      return el;
+    }
+
+    FakeDiagram addDiagram(String id, String name, String type) {
+      FakeDiagram diag = new FakeDiagram(this, id, name, type);
+      diagrams.put(id, diag);
+      return diag;
+    }
+  }
+
+  private static final class FakeDiagram {
+    final FakeProject project;
+    final String id;
+    final String name;
+    final String type;
+    final List<FakeShape> shapes = new ArrayList<>();
+    final List<FakeConnector> connectors = new ArrayList<>();
+    boolean deleted;
+    final IDiagramUIModel proxy;
+
+    FakeDiagram(FakeProject project, String id, String name, String type) {
+      this.project = project;
+      this.id = id;
+      this.name = name;
+      this.type = type;
+      this.proxy =
+          (IDiagramUIModel)
+              Proxy.newProxyInstance(
+                  IDiagramUIModel.class.getClassLoader(),
+                  new Class<?>[] {IDiagramUIModel.class},
+                  (p, m, args) -> {
+                    switch (m.getName()) {
+                      case "getId":
+                        return this.id;
+                      case "getName":
+                        return this.name;
+                      case "getType":
+                        return this.type;
+                      case "toShapeUIModelArray":
+                        return shapes.stream().map(s -> s.proxy).toArray(IShapeUIModel[]::new);
+                      case "toConnectorUIModelArray":
+                        return connectors.stream()
+                            .map(c -> c.proxy)
+                            .toArray(IConnectorUIModel[]::new);
+                      case "delete":
+                        this.deleted = true;
+                        project.diagrams.remove(this.id);
+                        project.events.add("deleteDiagram:" + this.id);
+                        return null;
+                      case "equals":
+                        return p == args[0];
+                      case "hashCode":
+                        return System.identityHashCode(p);
+                      default:
+                        return null;
+                    }
+                  });
+    }
+  }
+
+  private static final class FakeShape {
+    final String id;
+    final String shapeType;
+    final FakeElement model;
+    final FakeDiagram diagram;
+    final List<FakeShape> children = new ArrayList<>();
+    final IShapeUIModel proxy;
+
+    FakeShape(String id, String shapeType, FakeElement model, FakeDiagram diagram) {
+      this.id = id;
+      this.shapeType = shapeType;
+      this.model = model;
+      this.diagram = diagram;
+      this.proxy =
+          (IShapeUIModel)
+              Proxy.newProxyInstance(
+                  IShapeUIModel.class.getClassLoader(),
+                  new Class<?>[] {IShapeUIModel.class},
+                  (p, m, args) -> {
+                    switch (m.getName()) {
+                      case "getId":
+                        return this.id;
+                      case "getShapeType":
+                        return this.shapeType;
+                      case "getModelElement":
+                        return this.model != null ? this.model.proxy : null;
+                      case "getDiagramUIModel":
+                        return this.diagram != null ? this.diagram.proxy : null;
+                      case "toChildArray":
+                        return children.stream().map(c -> c.proxy).toArray(IShapeUIModel[]::new);
+                      default:
+                        return null;
+                    }
+                  });
+    }
+  }
+
+  private static final class FakeConnector {
+    final String id;
+    final String shapeType;
+    final FakeDiagram diagram;
+    final IConnectorUIModel proxy;
+
+    FakeConnector(String id, String shapeType, FakeDiagram diagram) {
+      this.id = id;
+      this.shapeType = shapeType;
+      this.diagram = diagram;
+      this.proxy =
+          (IConnectorUIModel)
+              Proxy.newProxyInstance(
+                  IConnectorUIModel.class.getClassLoader(),
+                  new Class<?>[] {IConnectorUIModel.class},
+                  (p, m, args) -> {
+                    switch (m.getName()) {
+                      case "getId":
+                        return this.id;
+                      case "getShapeType":
+                        return this.shapeType;
+                      case "getDiagramUIModel":
+                        return this.diagram != null ? this.diagram.proxy : null;
+                      default:
+                        return null;
+                    }
+                  });
+    }
+  }
+
+  private static final class FakeElement {
+    private static final Map<IModelElement, FakeElement> REGISTRY =
+        new java.util.IdentityHashMap<>();
+
+    final FakeProject project;
+    final String id;
+    String name;
+    final String modelType;
+    String documentation = "";
+    String htmlDocumentation = "";
+    FakeElement parent;
+    final List<FakeElement> children = new ArrayList<>();
+    final List<FakeShape> diagramViews = new ArrayList<>();
+    final List<IDiagramUIModel> subDiagrams = new ArrayList<>();
+    final List<ISimpleRelationship> fromRelationships = new ArrayList<>();
+    final List<ISimpleRelationship> toRelationships = new ArrayList<>();
+    final List<IRelationshipEnd> fromEnds = new ArrayList<>();
+    final List<IRelationshipEnd> toEnds = new ArrayList<>();
+    IModelElement from;
+    IModelElement to;
+    boolean deleted;
+    boolean throwStackOverflowOnDelete;
+    final IModelElement proxy;
+
+    FakeElement(FakeProject project, String id, String name, String modelType, Class<?> iface) {
+      this.project = project;
+      this.id = id;
+      this.name = name;
+      this.modelType = modelType;
+      this.proxy =
+          (IModelElement)
+              Proxy.newProxyInstance(
+                  iface.getClassLoader(),
+                  new Class<?>[] {iface},
+                  (p, m, args) -> {
+                    switch (m.getName()) {
+                      case "getId":
+                        return this.id;
+                      case "getName":
+                        return this.name;
+                      case "setName":
+                        this.name = (String) args[0];
+                        return null;
+                      case "getModelType":
+                        return this.modelType;
+                      case "getDocumentation":
+                        return this.documentation;
+                      case "setDocumentation":
+                        this.documentation = (String) args[0];
+                        return null;
+                      case "getHTMLDocumentation":
+                        return this.htmlDocumentation;
+                      case "setHTMLDocumentation":
+                        this.htmlDocumentation = (String) args[0];
+                        return null;
+                      case "toStereotypeModelArray":
+                        return new IStereotype[0];
+                      case "getParent":
+                        return this.parent != null ? this.parent.proxy : null;
+                      case "toChildArray":
+                        return this.children.stream()
+                            .map(c -> c.proxy)
+                            .toArray(IModelElement[]::new);
+                      case "getDiagramElements":
+                        return this.diagramViews.stream()
+                            .map(v -> v.proxy)
+                            .toArray(IDiagramElement[]::new);
+                      case "toSubDiagramArray":
+                        return this.subDiagrams.toArray(new IDiagramUIModel[0]);
+                      case "removeSubDiagram":
+                        IDiagramUIModel removed = (IDiagramUIModel) args[0];
+                        this.subDiagrams.remove(removed);
+                        project.events.add("removeSubDiagram:" + this.id + ":" + removed.getId());
+                        return null;
+                      case "toFromRelationshipArray":
+                        return this.fromRelationships.toArray(new ISimpleRelationship[0]);
+                      case "toToRelationshipArray":
+                        return this.toRelationships.toArray(new ISimpleRelationship[0]);
+                      case "toFromRelationshipEndArray":
+                        return this.fromEnds.toArray(new IRelationshipEnd[0]);
+                      case "toToRelationshipEndArray":
+                        return this.toEnds.toArray(new IRelationshipEnd[0]);
+                      case "setFrom":
+                        this.from = (IModelElement) args[0];
+                        if (p instanceof ISimpleRelationship) {
+                          FakeElement fromEl = REGISTRY.get(this.from);
+                          if (fromEl != null
+                              && !fromEl.fromRelationships.contains((ISimpleRelationship) p)) {
+                            fromEl.fromRelationships.add((ISimpleRelationship) p);
+                          }
+                        }
+                        return null;
+                      case "getFrom":
+                        return this.from;
+                      case "setTo":
+                        this.to = (IModelElement) args[0];
+                        if (p instanceof ISimpleRelationship) {
+                          FakeElement toEl = REGISTRY.get(this.to);
+                          if (toEl != null
+                              && !toEl.toRelationships.contains((ISimpleRelationship) p)) {
+                            toEl.toRelationships.add((ISimpleRelationship) p);
+                          }
+                        }
+                        return null;
+                      case "getTo":
+                        return this.to;
+                      case "delete":
+                        if (this.throwStackOverflowOnDelete) {
+                          throw new StackOverflowError(
+                              "simulated VP 18.1 cyclic generalization SOE");
+                        }
+                        this.deleted = true;
+                        project.elements.remove(this.id);
+                        project.deleteOrder.add(this.id);
+                        if (p instanceof ISimpleRelationship) {
+                          FakeElement fromEl = REGISTRY.get(this.from);
+                          if (fromEl != null) {
+                            fromEl.fromRelationships.remove(p);
+                          }
+                          FakeElement toEl = REGISTRY.get(this.to);
+                          if (toEl != null) {
+                            toEl.toRelationships.remove(p);
+                          }
+                        }
+                        return null;
+                      case "equals":
+                        return p == args[0];
+                      case "hashCode":
+                        return System.identityHashCode(p);
+                      default:
+                        if (m.getReturnType() == boolean.class) {
+                          return false;
+                        }
+                        if (m.getReturnType() == int.class) {
+                          return 0;
+                        }
+                        return null;
+                    }
+                  });
+      REGISTRY.put(this.proxy, this);
+    }
+
+    void addChild(FakeElement child) {
+      child.parent = this;
+      this.children.add(child);
+    }
+
+    void connectSimple(FakeElement fromEl, FakeElement toEl) {
+      this.from = fromEl.proxy;
+      this.to = toEl.proxy;
+      fromEl.fromRelationships.add((ISimpleRelationship) this.proxy);
+      toEl.toRelationships.add((ISimpleRelationship) this.proxy);
+    }
+
+    void connectEnd(FakeElement fromEl, FakeElement toEl) {
+      this.from = fromEl.proxy;
+      this.to = toEl.proxy;
+      IEndRelationship endRel = (IEndRelationship) this.proxy;
+      IRelationshipEnd fromEnd = relationshipEndProxy(fromEl.proxy, endRel);
+      IRelationshipEnd toEnd = relationshipEndProxy(toEl.proxy, endRel);
+      fromEl.fromEnds.add(fromEnd);
+      toEl.toEnds.add(toEnd);
+    }
+
+    private static IRelationshipEnd relationshipEndProxy(
+        IModelElement endpoint, IEndRelationship rel) {
+      return (IRelationshipEnd)
+          Proxy.newProxyInstance(
+              IRelationshipEnd.class.getClassLoader(),
+              new Class<?>[] {IRelationshipEnd.class},
+              (p, m, args) -> {
+                if ("getModelElement".equals(m.getName())) {
+                  return endpoint;
+                }
+                if ("getEndRelationship".equals(m.getName())) {
+                  return rel;
+                }
+                return null;
+              });
+    }
+  }
+
+  private static final class FakeFactory {
+    final AtomicInteger seq = new AtomicInteger(1);
+    final AtomicInteger createCalls = new AtomicInteger(0);
+    final List<FakeElement> createdElements = new ArrayList<>();
+    final VpWriteApiGateway.ModelElementFactory proxy;
+
+    FakeFactory(FakeProject project) {
+      this.proxy =
+          (VpWriteApiGateway.ModelElementFactory)
+              Proxy.newProxyInstance(
+                  VpWriteApiGateway.ModelElementFactory.class.getClassLoader(),
+                  new Class<?>[] {VpWriteApiGateway.ModelElementFactory.class},
+                  (p, m, args) -> {
+                    switch (m.getName()) {
+                      case "createClass":
+                        return make(project, "Class", IClass.class);
+                      case "createPackage":
+                        return make(project, "Package", IPackage.class);
+                      case "createGeneralization":
+                        return make(project, "Generalization", IGeneralization.class);
+                      case "createDependency":
+                        return make(project, "Dependency", IDependency.class);
+                      case "createAssociation":
+                        return make(project, "Association", IAssociation.class);
+                      default:
+                        throw new UnsupportedOperationException("Unexpected factory call: " + m);
+                    }
+                  });
+    }
+
+    private <T extends IModelElement> T make(
+        FakeProject project, String modelType, Class<T> iface) {
+      createCalls.incrementAndGet();
+      FakeElement el = project.addElement("new-" + seq.getAndIncrement(), "", modelType, iface);
+      createdElements.add(el);
+      return iface.cast(el.proxy);
+    }
+  }
+}

@@ -10,6 +10,7 @@ import io.github.venth.vpmcp.domain.CreateDiagramRequest;
 import io.github.venth.vpmcp.domain.CreateElementRequest;
 import io.github.venth.vpmcp.domain.CreateRelationshipRequest;
 import io.github.venth.vpmcp.domain.CreatedRelationshipDto;
+import io.github.venth.vpmcp.domain.DiagramDeletionDto;
 import io.github.venth.vpmcp.domain.DiagramElementRemovalDto;
 import io.github.venth.vpmcp.domain.DiagramGraph;
 import io.github.venth.vpmcp.domain.DiagramLayoutResultDto;
@@ -309,6 +310,99 @@ class WriteRequestHandlerTest {
     JsonObject delJson = JsonParser.parseString(confirmed.body()).getAsJsonObject();
     assertThat(delJson.get("deleted").getAsBoolean()).isTrue();
     assertThat(delJson.get("removedChildCount").getAsInt()).isEqualTo(1);
+    assertThat(delJson.get("affectedDiagramCount").getAsInt()).isEqualTo(1);
+    assertThat(delJson.get("removedDiagramViewCount").getAsInt()).isEqualTo(1);
+    assertThat(delJson.has("removedDiagramCount")).isFalse();
+  }
+
+  @Test
+  void shouldHandleDeleteDiagramConfirmGuardNotFoundMethodNotAllowedAndSuccess() throws Exception {
+    VpWriteGateway writeGateway =
+        new StubWriteGateway() {
+          @Override
+          public DiagramDeletionDto deleteDiagram(String diagramId, boolean confirm) {
+            if ("missing-diag".equals(diagramId)) {
+              throw new VpNotFoundException("Diagram not found: " + diagramId);
+            }
+            if (!confirm) {
+              throw new VpValidationException(
+                  "Deletion requires confirm=true. Impact: diagram 'Orders' (ClassDiagram) has 3"
+                      + " shape(s) and 2 connector(s).");
+            }
+            return new DiagramDeletionDto(diagramId, "Orders", "ClassDiagram", true, 3, 2);
+          }
+        };
+
+    startServer(writeGateway);
+
+    // Missing confirm -> 400
+    HttpResponse<String> unconfirmed =
+        httpClient.send(
+            HttpRequest.newBuilder(uri("/diagrams/diag-1")).DELETE().build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertThat(unconfirmed.statusCode()).isEqualTo(400);
+    assertThat(
+            JsonParser.parseString(unconfirmed.body())
+                .getAsJsonObject()
+                .get("message")
+                .getAsString())
+        .contains("Deletion requires confirm=true");
+
+    // Explicit confirm=false -> 400
+    HttpResponse<String> confirmFalse =
+        httpClient.send(
+            HttpRequest.newBuilder(uri("/diagrams/diag-1?confirm=false")).DELETE().build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertThat(confirmFalse.statusCode()).isEqualTo(400);
+
+    // Unknown diagram -> 404
+    HttpResponse<String> notFound =
+        httpClient.send(
+            HttpRequest.newBuilder(uri("/diagrams/missing-diag?confirm=true")).DELETE().build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertThat(notFound.statusCode()).isEqualTo(404);
+
+    // Invalid diagram ID -> 400
+    HttpResponse<String> invalidId =
+        httpClient.send(
+            HttpRequest.newBuilder(uri("/diagrams/bad$id?confirm=true")).DELETE().build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertThat(invalidId.statusCode()).isEqualTo(400);
+
+    // Confirmed delete -> 200 with exact camelCase payload
+    HttpResponse<String> confirmed =
+        httpClient.send(
+            HttpRequest.newBuilder(uri("/diagrams/diag-1?confirm=true")).DELETE().build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertThat(confirmed.statusCode()).isEqualTo(200);
+    JsonObject json = JsonParser.parseString(confirmed.body()).getAsJsonObject();
+    assertThat(json.get("id").getAsString()).isEqualTo("diag-1");
+    assertThat(json.get("name").getAsString()).isEqualTo("Orders");
+    assertThat(json.get("diagramType").getAsString()).isEqualTo("ClassDiagram");
+    assertThat(json.get("deleted").getAsBoolean()).isTrue();
+    assertThat(json.get("removedShapeCount").getAsInt()).isEqualTo(3);
+    assertThat(json.get("removedConnectorCount").getAsInt()).isEqualTo(2);
+
+    // Unsupported method on /diagrams/{id} -> 405 with Allow: GET, DELETE
+    HttpResponse<String> methodNotAllowed =
+        httpClient.send(
+            HttpRequest.newBuilder(uri("/diagrams/diag-1"))
+                .POST(HttpRequest.BodyPublishers.ofString("{}"))
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertThat(methodNotAllowed.statusCode()).isEqualTo(405);
+    assertThat(methodNotAllowed.headers().firstValue("Allow")).hasValue("GET, DELETE");
+
+    // Read-only server rejects DELETE /diagrams/{id} with 405 Allow: GET
+    server.stop();
+    server = new LoopbackHttpServer(stubReadGateway(), null, 0);
+    server.start();
+    HttpResponse<String> readOnlyDelete =
+        httpClient.send(
+            HttpRequest.newBuilder(uri("/diagrams/diag-1?confirm=true")).DELETE().build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertThat(readOnlyDelete.statusCode()).isEqualTo(405);
+    assertThat(readOnlyDelete.headers().firstValue("Allow")).hasValue("GET");
   }
 
   @Test

@@ -13,6 +13,7 @@ import com.vp.plugin.model.IModelElement;
 import com.vp.plugin.model.IProject;
 import io.github.venth.vpmcp.adapter.EdtExecutor;
 import io.github.venth.vpmcp.domain.CreateDiagramRequest;
+import io.github.venth.vpmcp.domain.DiagramDeletionDto;
 import io.github.venth.vpmcp.domain.DiagramElementRemovalDto;
 import io.github.venth.vpmcp.domain.DiagramLayoutResultDto;
 import io.github.venth.vpmcp.domain.DiagramSummary;
@@ -27,7 +28,9 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Deque;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -264,6 +267,141 @@ public final class DiagramWriteDelegate {
                     resolvedDiagramId, resolvedElementId, shapeType, modelElementId, true, true);
               });
         });
+  }
+
+  public DiagramDeletionDto deleteDiagram(String diagramId, boolean confirm) {
+    VpWriteSupport.requireValidId(diagramId, "diagramId");
+
+    return edtExecutor.supply(
+        () -> {
+          IProject project = projectSupplier.get();
+          IDiagramUIModel diagram = project.getDiagramById(diagramId);
+          if (diagram == null) {
+            throw new VpNotFoundException("Diagram not found: " + diagramId);
+          }
+
+          String id = support.sanitizePlain(diagram.getId());
+          String name = support.sanitizePlain(diagram.getName());
+          String diagramType = support.sanitizePlain(diagram.getType());
+
+          int shapeCount = countDiagramShapes(diagram);
+          int connectorCount = countDiagramConnectors(diagram);
+
+          if (!confirm) {
+            throw new VpValidationException(
+                "Deletion requires confirm=true. Impact: diagram '"
+                    + name
+                    + "' ("
+                    + diagramType
+                    + ") has "
+                    + shapeCount
+                    + " shape(s) and "
+                    + connectorCount
+                    + " connector(s).");
+          }
+
+          return VpWriteSupport.inTransaction(
+              project,
+              () -> {
+                detachSubDiagramReferences(project, diagram, id);
+                diagram.delete();
+                return new DiagramDeletionDto(
+                    id, name, diagramType, true, shapeCount, connectorCount);
+              });
+        });
+  }
+
+  private int countDiagramShapes(IDiagramUIModel diagram) {
+    IShapeUIModel[] topShapes = diagram.toShapeUIModelArray();
+    if (topShapes == null || topShapes.length == 0) {
+      return 0;
+    }
+    Set<IShapeUIModel> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+    Set<String> seenIds = new HashSet<>();
+    int count = 0;
+    for (IShapeUIModel shape : topShapes) {
+      count += countShapesRecursively(shape, visited, seenIds);
+    }
+    return count;
+  }
+
+  private int countShapesRecursively(
+      IShapeUIModel shape, Set<IShapeUIModel> visited, Set<String> seenIds) {
+    if (shape == null || !visited.add(shape)) {
+      return 0;
+    }
+    String shapeId = support.sanitizePlain(shape.getId());
+    int count = (shapeId.isEmpty() || seenIds.add(shapeId)) ? 1 : 0;
+    IShapeUIModel[] children = shape.toChildArray();
+    if (children != null) {
+      for (IShapeUIModel child : children) {
+        count += countShapesRecursively(child, visited, seenIds);
+      }
+    }
+    return count;
+  }
+
+  private int countDiagramConnectors(IDiagramUIModel diagram) {
+    IConnectorUIModel[] connectors = diagram.toConnectorUIModelArray();
+    if (connectors == null || connectors.length == 0) {
+      return 0;
+    }
+    Set<IConnectorUIModel> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+    Set<String> seenIds = new HashSet<>();
+    int count = 0;
+    for (IConnectorUIModel connector : connectors) {
+      if (connector == null || !visited.add(connector)) {
+        continue;
+      }
+      String connectorId = support.sanitizePlain(connector.getId());
+      if (connectorId.isEmpty() || seenIds.add(connectorId)) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  private void detachSubDiagramReferences(
+      IProject project, IDiagramUIModel diagram, String diagramId) {
+    Iterator<?> iterator = project.allLevelModelElementIterator();
+    if (iterator == null) {
+      return;
+    }
+    Set<IModelElement> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+    while (iterator.hasNext()) {
+      Object candidate = iterator.next();
+      if (candidate instanceof IModelElement) {
+        detachSubDiagramReferencesInSubtree((IModelElement) candidate, diagram, diagramId, visited);
+      }
+    }
+  }
+
+  private void detachSubDiagramReferencesInSubtree(
+      IModelElement current,
+      IDiagramUIModel diagram,
+      String diagramId,
+      Set<IModelElement> visited) {
+    if (current == null || !visited.add(current)) {
+      return;
+    }
+    IDiagramUIModel[] subDiagrams = current.toSubDiagramArray();
+    if (subDiagrams != null) {
+      for (IDiagramUIModel sub : subDiagrams) {
+        if (sub == null) {
+          continue;
+        }
+        if (sub == diagram
+            || (!diagramId.isEmpty() && diagramId.equals(support.sanitizePlain(sub.getId())))) {
+          current.removeSubDiagram(sub);
+        }
+      }
+    }
+    IModelElement[] children = current.toChildArray();
+    if (children != null) {
+      for (IModelElement child : children) {
+        detachSubDiagramReferencesInSubtree(child, diagram, diagramId, visited);
+      }
+    }
   }
 
   public static void removeDiagramElementView(IDiagramUIModel diagram, IDiagramElement target) {

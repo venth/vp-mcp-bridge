@@ -27,7 +27,12 @@ public final class BatchMutateRequest {
           "layout_diagram");
 
   public static final Set<String> EXPLICITLY_DISALLOWED_OPS =
-      Set.of("delete_element", "remove_from_diagram", "delete_traceability_link", "save_project");
+      Set.of(
+          "delete_element",
+          "delete_diagram",
+          "remove_from_diagram",
+          "delete_traceability_link",
+          "save_project");
 
   private final boolean dryRun;
   private final List<BatchOperationRequest> operations;

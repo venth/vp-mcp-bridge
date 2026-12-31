@@ -5,12 +5,14 @@ import com.vp.plugin.diagram.IDiagramElement;
 import com.vp.plugin.diagram.IDiagramUIModel;
 import com.vp.plugin.model.IBPMessageFlow;
 import com.vp.plugin.model.IBPSequenceFlow;
+import com.vp.plugin.model.IGeneralization;
 import com.vp.plugin.model.IMessage;
 import com.vp.plugin.model.IModelElement;
 import com.vp.plugin.model.INoChildrenNoRelationshipBaseModelElement;
 import com.vp.plugin.model.IOperation;
 import com.vp.plugin.model.IProject;
 import com.vp.plugin.model.IRelationship;
+import com.vp.plugin.model.ISimpleRelationship;
 import com.vp.plugin.model.ITransition2;
 import io.github.venth.vpmcp.adapter.DeploymentDetailExtractor;
 import io.github.venth.vpmcp.adapter.EdtExecutor;
@@ -22,7 +24,16 @@ import io.github.venth.vpmcp.domain.StateMachineElementSpec;
 import io.github.venth.vpmcp.ports.VpConflictException;
 import io.github.venth.vpmcp.ports.VpNotFoundException;
 import io.github.venth.vpmcp.ports.VpValidationException;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Deque;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /** Create write operations for Visual Paradigm relationships and diagram connectors. */
@@ -167,6 +178,10 @@ public final class RelationshipWriteDelegate {
                 "Target element cannot participate in relationships: "
                     + support.sanitizePlain(toElement.getModelType()));
           }
+          if ("Generalization".equals(relType)) {
+            guardAgainstGeneralizationCycle(
+                fromElement, toElement, request.getFromId(), request.getToId());
+          }
 
           IOperation resolvedOperation = null;
           if (operationId != null) {
@@ -271,5 +286,127 @@ public final class RelationshipWriteDelegate {
                     project, rel, relType, fromElement, toElement, diagramId, connectorId);
               });
         });
+  }
+
+  private void guardAgainstGeneralizationCycle(
+      IModelElement fromElement, IModelElement toElement, String fromId, String toId) {
+    String canonicalFromId = resolveElementId(fromElement, fromId);
+    String canonicalToId = resolveElementId(toElement, toId);
+    String fromLabel = formatElementLabel(fromElement, canonicalFromId);
+    String toLabel = formatElementLabel(toElement, canonicalToId);
+
+    if (isSameElement(fromElement, canonicalFromId, toElement, canonicalToId)) {
+      String cyclePath = fromLabel + " -> " + fromLabel;
+      throw buildGeneralizationCycleConflict(fromLabel, toLabel, cyclePath);
+    }
+
+    Deque<IModelElement> queue = new ArrayDeque<>();
+    Set<IModelElement> visitedInstances = Collections.newSetFromMap(new IdentityHashMap<>());
+    Set<String> visitedIds = new HashSet<>();
+    Map<IModelElement, IModelElement> parentByNode = new IdentityHashMap<>();
+
+    visitedInstances.add(toElement);
+    if (!canonicalToId.isEmpty()) {
+      visitedIds.add(canonicalToId);
+    }
+    queue.add(toElement);
+
+    while (!queue.isEmpty()) {
+      IModelElement current = queue.poll();
+      ISimpleRelationship[] outgoing = current.toFromRelationshipArray();
+      if (outgoing == null) {
+        continue;
+      }
+      for (ISimpleRelationship rel : outgoing) {
+        if (!(rel instanceof IGeneralization)) {
+          continue;
+        }
+        IModelElement next = rel.getTo();
+        if (next == null) {
+          continue;
+        }
+        String nextId = resolveElementId(next, "");
+        if (isSameElement(next, nextId, fromElement, canonicalFromId)) {
+          String cyclePath =
+              reconstructGeneralizationCyclePath(
+                  fromElement, canonicalFromId, toElement, current, parentByNode);
+          throw buildGeneralizationCycleConflict(fromLabel, toLabel, cyclePath);
+        }
+        boolean alreadyVisited =
+            !visitedInstances.add(next) || (!nextId.isEmpty() && !visitedIds.add(nextId));
+        if (!alreadyVisited) {
+          parentByNode.put(next, current);
+          queue.add(next);
+        }
+      }
+    }
+  }
+
+  private String reconstructGeneralizationCyclePath(
+      IModelElement fromElement,
+      String canonicalFromId,
+      IModelElement toElement,
+      IModelElement lastBeforeFrom,
+      Map<IModelElement, IModelElement> parentByNode) {
+    List<String> chainFromTo = new ArrayList<>();
+    IModelElement cursor = lastBeforeFrom;
+    Set<IModelElement> guard = Collections.newSetFromMap(new IdentityHashMap<>());
+    while (cursor != null && guard.add(cursor)) {
+      chainFromTo.add(formatElementLabel(cursor, resolveElementId(cursor, "")));
+      if (cursor == toElement) {
+        break;
+      }
+      cursor = parentByNode.get(cursor);
+    }
+    Collections.reverse(chainFromTo);
+    String fromLabel = formatElementLabel(fromElement, canonicalFromId);
+    List<String> fullPath = new ArrayList<>(chainFromTo.size() + 2);
+    fullPath.add(fromLabel);
+    fullPath.addAll(chainFromTo);
+    fullPath.add(fromLabel);
+    return String.join(" -> ", fullPath);
+  }
+
+  private VpConflictException buildGeneralizationCycleConflict(
+      String fromLabel, String toLabel, String cyclePath) {
+    return new VpConflictException(
+        "Cyclic Generalization rejected: adding "
+            + fromLabel
+            + " -> "
+            + toLabel
+            + " would create inheritance cycle "
+            + cyclePath
+            + ". Cyclic inheritance violates UML acyclic generalization semantics and triggers an"
+            + " unrecoverable StackOverflowError and zombie Generalization relationships in Visual"
+            + " Paradigm 18.1. Suggested action: inspect existing Generalization links via"
+            + " vp_get_element, remove or reverse the conflicting Generalization, or model the"
+            + " relationship via Association or Dependency (composition/delegation) instead.");
+  }
+
+  private boolean isSameElement(
+      IModelElement first, String firstId, IModelElement second, String secondId) {
+    if (first == second) {
+      return true;
+    }
+    return !firstId.isEmpty() && firstId.equals(secondId);
+  }
+
+  private String resolveElementId(IModelElement element, String fallbackId) {
+    String id = element != null ? support.sanitizePlain(element.getId()) : "";
+    if (!id.isEmpty()) {
+      return id;
+    }
+    return fallbackId != null ? support.sanitizePlain(fallbackId) : "";
+  }
+
+  private String formatElementLabel(IModelElement element, String canonicalId) {
+    String name = element != null ? support.sanitizePlain(element.getName()) : "";
+    if (!name.isEmpty() && !canonicalId.isEmpty()) {
+      return name + " (" + canonicalId + ")";
+    }
+    if (!name.isEmpty()) {
+      return name;
+    }
+    return !canonicalId.isEmpty() ? canonicalId : "<unnamed>";
   }
 }

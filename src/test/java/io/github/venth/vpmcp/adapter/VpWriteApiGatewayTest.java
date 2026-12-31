@@ -755,7 +755,7 @@ class VpWriteApiGatewayTest {
     assertThat(deleted.getModelType()).isEqualTo("Package");
     assertThat(deleted.isDeleted()).isTrue();
     assertThat(deleted.getRemovedChildCount()).isEqualTo(2);
-    assertThat(deleted.getRemovedDiagramCount()).isEqualTo(2);
+    assertThat(deleted.getAffectedDiagramCount()).isEqualTo(2);
     assertThat(deleted.getRemovedDiagramViewCount()).isEqualTo(3);
     assertThat(root.deleted).isTrue();
     assertThat(project.txStarted.get()).isEqualTo(1);

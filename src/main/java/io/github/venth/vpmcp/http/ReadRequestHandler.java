@@ -92,11 +92,6 @@ final class ReadRequestHandler {
     }
     if (rawPath.startsWith("/diagrams/")) {
       String rawSegment = rawPath.substring("/diagrams/".length());
-      if (rawSegment.indexOf('/') < 0) {
-        return "GET".equals(method)
-            ? handleGetDiagram(rawSegment, rawQuery)
-            : methodNotAllowed("/diagrams/{id}");
-      }
       String[] parts = rawSegment.split("/", -1);
       if (parts.length == 2 && "export".equals(parts[1])) {
         return "GET".equals(method)
