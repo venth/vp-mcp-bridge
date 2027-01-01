@@ -1,11 +1,8 @@
 package e2e
 
 import (
-	"encoding/xml"
 	"fmt"
-	"io"
 	"math"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -36,47 +33,6 @@ type SVGViolation struct {
 	Message string
 }
 
-// SVGRect represents an axis-aligned rectangle in SVG canvas coordinates.
-type SVGRect struct {
-	X      float64
-	Y      float64
-	Width  float64
-	Height float64
-}
-
-// SVGText represents a rendered <text> or <tspan> node in SVG canvas coordinates.
-type SVGText struct {
-	Text     string
-	X        float64
-	Y        float64
-	HasX     bool
-	HasY     bool
-	ClipRect *SVGRect
-}
-
-// SVGPoint represents a 2D point in SVG canvas coordinates.
-type SVGPoint struct {
-	X float64
-	Y float64
-}
-
-// SVGPolygon represents a rendered <polygon> element in SVG canvas coordinates.
-type SVGPolygon struct {
-	Points  []SVGPoint
-	CenterX float64
-	CenterY float64
-}
-
-// ParsedSVG holds extracted geometry and text from a Visual Paradigm SVG export.
-type ParsedSVG struct {
-	ViewBox  *SVGRect
-	Width    float64
-	Height   float64
-	Texts    []SVGText
-	Rects    []SVGRect
-	Polygons []SVGPolygon
-}
-
 // SVGOracleOptions configures the geometric invariant checks performed by
 // CheckSVGInvariants and AssertSVGInvariants.
 type SVGOracleOptions struct {
@@ -96,286 +52,6 @@ type SVGOracleOptions struct {
 	ContainerStrokeTolerancePx float64
 	// SkipTextClipping disables SVG clip-path and Requirement-box clipping heuristics.
 	SkipTextClipping bool
-}
-
-type svgTransform struct {
-	tx, ty float64
-}
-
-// ParseSVG parses Visual Paradigm 18.1 SVG markup (Batik SVGGraphics2D output),
-// resolving accumulated translate(...) and matrix(..., e, f) transforms, <clipPath>
-// rectangles/paths, rendered <rect> shapes, and <text>/<tspan> captions.
-func ParseSVG(svgMarkup string) (ParsedSVG, error) {
-	dec := xml.NewDecoder(strings.NewReader(svgMarkup))
-	var result ParsedSVG
-
-	type frame struct {
-		elem       string
-		tx, ty     float64
-		clipID     string
-		clipOX     float64
-		clipOY     float64
-		inClipPath bool
-		inDefs     bool
-	}
-	var stack []frame
-	clipRects := make(map[string]SVGRect)
-
-	curOffset := func() (float64, float64) {
-		var sx, sy float64
-		for _, f := range stack {
-			sx += f.tx
-			sy += f.ty
-		}
-		return sx, sy
-	}
-	inDefsOrClip := func() (inDefs bool, clipPathID string) {
-		for _, f := range stack {
-			if f.inDefs {
-				inDefs = true
-			}
-			if f.inClipPath && f.clipID != "" {
-				clipPathID = f.clipID
-			}
-		}
-		return inDefs, clipPathID
-	}
-	activeClipRef := func() (string, float64, float64) {
-		for i := len(stack) - 1; i >= 0; i-- {
-			if !stack[i].inClipPath && stack[i].clipID != "" {
-				return stack[i].clipID, stack[i].clipOX, stack[i].clipOY
-			}
-		}
-		return "", 0, 0
-	}
-
-	var inText bool
-	var curText SVGText
-	var textBuf strings.Builder
-	var activeTspan bool
-	var curTspan SVGText
-	var tspanBuf strings.Builder
-	var textHadTspans bool
-
-	for {
-		tok, err := dec.Token()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return result, fmt.Errorf("parse SVG XML: %w", err)
-		}
-
-		switch t := tok.(type) {
-		case xml.StartElement:
-			var tx, ty float64
-			var idAttr, clipPathAttr string
-			for _, a := range t.Attr {
-				switch a.Name.Local {
-				case "transform":
-					dx, dy := parseSVGTransform(a.Value)
-					tx += dx
-					ty += dy
-				case "id":
-					idAttr = strings.TrimSpace(a.Value)
-				case "clip-path":
-					clipPathAttr = parseClipURL(a.Value)
-				}
-			}
-
-			fr := frame{
-				elem:       t.Name.Local,
-				tx:         tx,
-				ty:         ty,
-				inDefs:     t.Name.Local == "defs",
-				inClipPath: t.Name.Local == "clipPath",
-			}
-			if fr.inClipPath {
-				fr.clipID = idAttr
-			} else if clipPathAttr != "" {
-				fr.clipID = clipPathAttr
-			}
-			stack = append(stack, fr)
-			ox, oy := curOffset()
-			if !fr.inClipPath && fr.clipID != "" {
-				stack[len(stack)-1].clipOX = ox
-				stack[len(stack)-1].clipOY = oy
-			}
-			inDefs, clipPathID := inDefsOrClip()
-
-			switch t.Name.Local {
-			case "svg":
-				for _, a := range t.Attr {
-					switch a.Name.Local {
-					case "width":
-						if v, err := parseSVGFloat(a.Value); err == nil {
-							result.Width = v
-						}
-					case "height":
-						if v, err := parseSVGFloat(a.Value); err == nil {
-							result.Height = v
-						}
-					case "viewBox":
-						if vb, ok := parseViewBox(a.Value); ok {
-							result.ViewBox = &vb
-						}
-					}
-				}
-
-			case "rect":
-				r := SVGRect{X: ox, Y: oy}
-				var hasW, hasH bool
-				for _, a := range t.Attr {
-					switch a.Name.Local {
-					case "x":
-						if v, err := parseSVGFloat(a.Value); err == nil {
-							r.X = ox + v
-						}
-					case "y":
-						if v, err := parseSVGFloat(a.Value); err == nil {
-							r.Y = oy + v
-						}
-					case "width":
-						if v, err := parseSVGFloat(a.Value); err == nil {
-							r.Width = v
-							hasW = true
-						}
-					case "height":
-						if v, err := parseSVGFloat(a.Value); err == nil {
-							r.Height = v
-							hasH = true
-						}
-					}
-				}
-				if hasW && hasH {
-					if clipPathID != "" {
-						clipRects[clipPathID] = r
-					} else if !inDefs && r.Width > 0 && r.Height > 0 {
-						result.Rects = append(result.Rects, r)
-					}
-				}
-
-			case "polygon":
-				if !inDefs && clipPathID == "" {
-					for _, a := range t.Attr {
-						if a.Name.Local == "points" {
-							if poly, ok := parseSVGPolygon(a.Value, ox, oy); ok {
-								result.Polygons = append(result.Polygons, poly)
-							}
-						}
-					}
-				}
-
-			case "path":
-				if clipPathID != "" {
-					for _, a := range t.Attr {
-						if a.Name.Local == "d" {
-							if r, ok := parseSimplePathBounds(a.Value, ox, oy); ok {
-								clipRects[clipPathID] = r
-							}
-						}
-					}
-				}
-
-			case "text":
-				if !inDefs && clipPathID == "" {
-					inText = true
-					textHadTspans = false
-					textBuf.Reset()
-					curText = SVGText{}
-					for _, a := range t.Attr {
-						switch a.Name.Local {
-						case "x":
-							if v, err := parseSVGFloat(a.Value); err == nil {
-								curText.X = v + ox
-								curText.HasX = true
-							}
-						case "y":
-							if v, err := parseSVGFloat(a.Value); err == nil {
-								curText.Y = v + oy
-								curText.HasY = true
-							}
-						}
-					}
-					if ref, clipOX, clipOY := activeClipRef(); ref != "" {
-						if cr, ok := clipRects[ref]; ok {
-							crCopy := cr
-							// SVG userSpaceOnUse clipPath coordinates belong to the element declaring clip-path.
-							crCopy.X += clipOX
-							crCopy.Y += clipOY
-							curText.ClipRect = &crCopy
-						}
-					}
-				}
-
-			case "tspan":
-				if inText {
-					textHadTspans = true
-					activeTspan = true
-					tspanBuf.Reset()
-					curTspan = SVGText{
-						X:        curText.X,
-						Y:        curText.Y,
-						HasX:     curText.HasX,
-						HasY:     curText.HasY,
-						ClipRect: curText.ClipRect,
-					}
-					for _, a := range t.Attr {
-						switch a.Name.Local {
-						case "x":
-							if v, err := parseSVGFloat(a.Value); err == nil {
-								curTspan.X = v + ox
-								curTspan.HasX = true
-							}
-						case "y":
-							if v, err := parseSVGFloat(a.Value); err == nil {
-								curTspan.Y = v + oy
-								curTspan.HasY = true
-							}
-						}
-					}
-				}
-			}
-
-		case xml.CharData:
-			if activeTspan {
-				tspanBuf.Write(t)
-			} else if inText {
-				textBuf.Write(t)
-			}
-
-		case xml.EndElement:
-			switch t.Name.Local {
-			case "tspan":
-				if activeTspan {
-					txt := strings.TrimSpace(tspanBuf.String())
-					if txt != "" {
-						curTspan.Text = txt
-						result.Texts = append(result.Texts, curTspan)
-					}
-					activeTspan = false
-				}
-			case "text":
-				if inText {
-					txt := strings.TrimSpace(textBuf.String())
-					if txt != "" && !textHadTspans {
-						curText.Text = txt
-						result.Texts = append(result.Texts, curText)
-					} else if txt != "" {
-						// Mixed text directly inside <text> alongside <tspan>.
-						curText.Text = txt
-						result.Texts = append(result.Texts, curText)
-					}
-					inText = false
-				}
-			}
-			if len(stack) > 0 {
-				stack = stack[:len(stack)-1]
-			}
-		}
-	}
-
-	return result, nil
 }
 
 // CheckSVGInvariants evaluates all deterministic geometric invariants on svgMarkup
@@ -500,36 +176,43 @@ func CheckSVGInvariants(svgMarkup string, opts SVGOracleOptions) ([]SVGViolation
 		}
 
 		// 3a. SVG clip-path box bounds vs text anchor coordinates.
+		// When clipCTM is invertible, evaluate containment in the clip-path's
+		// unrotated local frame so oblique rotations do not inflate the AABB.
 		for _, tn := range nonWatermarkTexts {
 			if tn.ClipRect == nil {
 				continue
 			}
-			cr := tn.ClipRect
-			if cr.Width <= 1 || cr.Height <= 1 {
+			if tn.ClipRect.Width <= 1 || tn.ClipRect.Height <= 1 {
 				violations = append(violations, SVGViolation{
 					Rule: "TEXT_CLIPPED",
 					Message: fmt.Sprintf(
 						"SVG text %q is clipped by a collapsed clipPath rect (w=%.1f h=%.1f)",
-						tn.Text, cr.Width, cr.Height,
+						tn.Text, tn.ClipRect.Width, tn.ClipRect.Height,
 					),
 				})
 				continue
 			}
-			if tn.HasY && (tn.Y < cr.Y-DefaultClipBoxTolerancePx || tn.Y > cr.Y+cr.Height+DefaultClipBoxTolerancePx) {
+			cr := tn.ClipRect
+			checkX, checkY := tn.X, tn.Y
+			if tn.hasLocalClip && tn.localClipRect != nil {
+				cr = tn.localClipRect
+				checkX, checkY = tn.localClipX, tn.localClipY
+			}
+			if tn.HasY && (checkY < cr.Y-DefaultClipBoxTolerancePx || checkY > cr.Y+cr.Height+DefaultClipBoxTolerancePx) {
 				violations = append(violations, SVGViolation{
 					Rule: "TEXT_CLIPPED",
 					Message: fmt.Sprintf(
 						"SVG text %q baseline y=%.1f falls outside clipPath vertical bounds [%.1f, %.1f]",
-						tn.Text, tn.Y, cr.Y, cr.Y+cr.Height,
+						tn.Text, checkY, cr.Y, cr.Y+cr.Height,
 					),
 				})
 			}
-			if tn.HasX && (tn.X < cr.X-DefaultClipBoxTolerancePx || tn.X > cr.X+cr.Width+DefaultClipBoxTolerancePx) {
+			if tn.HasX && (checkX < cr.X-DefaultClipBoxTolerancePx || checkX > cr.X+cr.Width+DefaultClipBoxTolerancePx) {
 				violations = append(violations, SVGViolation{
 					Rule: "TEXT_CLIPPED",
 					Message: fmt.Sprintf(
 						"SVG text %q x=%.1f falls outside clipPath horizontal bounds [%.1f, %.1f]",
-						tn.Text, tn.X, cr.X, cr.X+cr.Width,
+						tn.Text, checkX, cr.X, cr.X+cr.Width,
 					),
 				})
 			}
@@ -847,204 +530,4 @@ func checkContainerContainment(graph *vpclient.DiagramGraph, tol float64) []SVGV
 
 func normalizeWhitespace(s string) string {
 	return strings.Join(strings.Fields(s), " ")
-}
-
-func parseSVGTransform(transform string) (float64, float64) {
-	var tx, ty float64
-	rest := transform
-	for len(rest) > 0 {
-		tIdx := strings.Index(rest, "translate(")
-		mIdx := strings.Index(rest, "matrix(")
-		switch {
-		case tIdx >= 0 && (mIdx < 0 || tIdx < mIdx):
-			sub := rest[tIdx+len("translate("):]
-			end := strings.IndexByte(sub, ')')
-			if end < 0 {
-				return tx, ty
-			}
-			nums := splitNumericArgs(sub[:end])
-			if len(nums) >= 1 {
-				tx += nums[0]
-			}
-			if len(nums) >= 2 {
-				ty += nums[1]
-			}
-			rest = sub[end+1:]
-		case mIdx >= 0:
-			sub := rest[mIdx+len("matrix("):]
-			end := strings.IndexByte(sub, ')')
-			if end < 0 {
-				return tx, ty
-			}
-			nums := splitNumericArgs(sub[:end])
-			// matrix(a, b, c, d, e, f): translation components are e and f.
-			if len(nums) == 6 {
-				tx += nums[4]
-				ty += nums[5]
-			}
-			rest = sub[end+1:]
-		default:
-			return tx, ty
-		}
-	}
-	return tx, ty
-}
-
-func parseClipURL(val string) string {
-	idx := strings.Index(val, "url(#")
-	if idx < 0 {
-		return ""
-	}
-	rest := val[idx+len("url(#"):]
-	end := strings.IndexByte(rest, ')')
-	if end < 0 {
-		return ""
-	}
-	return strings.TrimSpace(rest[:end])
-}
-
-func parseViewBox(val string) (SVGRect, bool) {
-	nums := splitNumericArgs(val)
-	if len(nums) != 4 {
-		return SVGRect{}, false
-	}
-	return SVGRect{X: nums[0], Y: nums[1], Width: nums[2], Height: nums[3]}, true
-}
-
-// parseSimplePathBounds extracts the bounding box of simple polygonal SVG clipPath
-// commands (e.g. Batik's "M0 0 L260 0 L260 280 L0 280 L0 0 Z").
-func parseSimplePathBounds(d string, ox, oy float64) (SVGRect, bool) {
-	// Tokenize command letters and numeric pairs.
-	spaced := strings.NewReplacer(
-		"M", " M ", "L", " L ", "H", " H ", "V", " V ", "Z", " Z ",
-		"m", " m ", "l", " l ", "z", " z ", ",", " ",
-	).Replace(d)
-	tokens := strings.Fields(spaced)
-	minX, minY := math.Inf(1), math.Inf(1)
-	maxX, maxY := math.Inf(-1), math.Inf(-1)
-	var curX, curY float64
-	cmd := ""
-	hasPoint := false
-
-	record := func(x, y float64) {
-		hasPoint = true
-		if x < minX {
-			minX = x
-		}
-		if y < minY {
-			minY = y
-		}
-		if x > maxX {
-			maxX = x
-		}
-		if y > maxY {
-			maxY = y
-		}
-	}
-
-	for i := 0; i < len(tokens); {
-		tok := tokens[i]
-		if len(tok) == 1 && strings.ContainsAny(tok, "MLHVZmlz") {
-			cmd = tok
-			i++
-			continue
-		}
-		switch cmd {
-		case "M", "L":
-			if i+1 >= len(tokens) {
-				return SVGRect{}, false
-			}
-			x, err1 := strconv.ParseFloat(tokens[i], 64)
-			y, err2 := strconv.ParseFloat(tokens[i+1], 64)
-			if err1 != nil || err2 != nil {
-				return SVGRect{}, false
-			}
-			curX, curY = x, y
-			record(curX+ox, curY+oy)
-			i += 2
-		case "m", "l":
-			if i+1 >= len(tokens) {
-				return SVGRect{}, false
-			}
-			dx, err1 := strconv.ParseFloat(tokens[i], 64)
-			dy, err2 := strconv.ParseFloat(tokens[i+1], 64)
-			if err1 != nil || err2 != nil {
-				return SVGRect{}, false
-			}
-			curX += dx
-			curY += dy
-			record(curX+ox, curY+oy)
-			i += 2
-		case "H":
-			x, err := strconv.ParseFloat(tokens[i], 64)
-			if err != nil {
-				return SVGRect{}, false
-			}
-			curX = x
-			record(curX+ox, curY+oy)
-			i++
-		case "V":
-			y, err := strconv.ParseFloat(tokens[i], 64)
-			if err != nil {
-				return SVGRect{}, false
-			}
-			curY = y
-			record(curX+ox, curY+oy)
-			i++
-		default:
-			i++
-		}
-	}
-	if !hasPoint {
-		return SVGRect{}, false
-	}
-	return SVGRect{
-		X:      minX,
-		Y:      minY,
-		Width:  maxX - minX,
-		Height: maxY - minY,
-	}, true
-}
-
-func splitNumericArgs(s string) []float64 {
-	parts := strings.FieldsFunc(s, func(r rune) bool {
-		return r == ',' || r == ' ' || r == '\t' || r == '\n' || r == '\r'
-	})
-	out := make([]float64, 0, len(parts))
-	for _, p := range parts {
-		if v, err := parseSVGFloat(p); err == nil {
-			out = append(out, v)
-		}
-	}
-	return out
-}
-
-func parseSVGPolygon(raw string, ox, oy float64) (SVGPolygon, bool) {
-	nums := splitNumericArgs(raw)
-	if len(nums) < 6 || len(nums)%2 != 0 {
-		return SVGPolygon{}, false
-	}
-	pts := make([]SVGPoint, 0, len(nums)/2)
-	var sumX, sumY float64
-	for i := 0; i < len(nums); i += 2 {
-		x := nums[i] + ox
-		y := nums[i+1] + oy
-		pts = append(pts, SVGPoint{X: x, Y: y})
-		sumX += x
-		sumY += y
-	}
-	n := float64(len(pts))
-	return SVGPolygon{
-		Points:  pts,
-		CenterX: sumX / n,
-		CenterY: sumY / n,
-	}, true
-}
-
-func parseSVGFloat(s string) (float64, error) {
-	fields := strings.Fields(s)
-	if len(fields) == 0 {
-		return 0, fmt.Errorf("empty numeric value")
-	}
-	return strconv.ParseFloat(strings.TrimSuffix(fields[0], "px"), 64)
 }

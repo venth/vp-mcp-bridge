@@ -229,6 +229,7 @@ public final class DiagramWriteDelegate {
                 }
 
                 CaptionResetHelper.resetCaptionsOnDiagram(diagram);
+                BpmnConnectorGeometrySupport.ensureConnectorWaypoints(diagram);
                 IDiagramElement[] elements = diagram.toDiagramElementArray();
                 int elementCount = elements != null ? elements.length : 0;
                 return new DiagramLayoutResultDto(

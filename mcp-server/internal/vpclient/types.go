@@ -859,6 +859,16 @@ type DiagramImageExport struct {
 	SVG        string `json:"svg,omitempty"`
 }
 
+// BpmnXmlExport mirrors io.github.venth.vpmcp.domain.BpmnXmlExportDto returned
+// by GET /diagrams/{id}/bpmn-xml.
+type BpmnXmlExport struct {
+	DiagramID           string `json:"diagramId"`
+	Format              string `json:"format"`
+	MimeType            string `json:"mimeType"`
+	IncludeVpExtensions bool   `json:"includeVpExtensions"`
+	XML                 string `json:"xml"`
+}
+
 // DiagramViolation mirrors io.github.venth.vpmcp.domain.DiagramViolationDto.
 type DiagramViolation struct {
 	RuleID           string `json:"ruleId"`

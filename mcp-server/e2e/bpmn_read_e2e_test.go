@@ -7,6 +7,9 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -293,4 +296,108 @@ func TestUmlDiagramsHaveNoBpmnNoise(t *testing.T) {
 		return
 	}
 	t.Skip("Core Domain diagram not found")
+}
+
+func TestBpmnXmlExportEndpointE2E(t *testing.T) {
+	requireBridgeOnline(t)
+
+	client, err := vpclient.NewClient(testEnv.baseURL, nil)
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), mcpCallTimeout)
+	defer cancel()
+
+	health, err := client.Health(ctx)
+	if err != nil {
+		t.Fatalf("Health: %v", err)
+	}
+	diagrams, err := client.ListDiagrams(ctx)
+	if err != nil {
+		t.Fatalf("ListDiagrams: %v", err)
+	}
+	byName := make(map[string]vpclient.DiagramSummary, len(diagrams))
+	for _, d := range diagrams {
+		byName[d.Name] = d
+	}
+
+	// 1. 404 Not Found on unknown diagram ID.
+	t.Run("404_unknown_diagram", func(t *testing.T) {
+		_, err := client.ExportBpmnXML(ctx, "nonexistent-bpmn-xml-id", false)
+		var apiErr *vpclient.APIError
+		if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusNotFound {
+			t.Fatalf("expected 404 APIError, got %v", err)
+		}
+	})
+
+	// 2. 422 Unprocessable Entity on non-BPMN diagram (ClassDiagram).
+	t.Run("422_non_bpmn_diagram", func(t *testing.T) {
+		classDiag, ok := byName["Core Domain"]
+		if !ok {
+			t.Skip("Core Domain ClassDiagram not found in active project")
+		}
+		_, err := client.ExportBpmnXML(ctx, classDiag.ID, false)
+		var apiErr *vpclient.APIError
+		if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusUnprocessableEntity {
+			t.Fatalf("expected 422 APIError for ClassDiagram, got %v", err)
+		}
+		if !strings.Contains(apiErr.Message, "ClassDiagram") || !strings.Contains(apiErr.Message, "BusinessProcessDiagram") {
+			t.Fatalf("expected actionable 422 message mentioning ClassDiagram and BusinessProcessDiagram, got %q", apiErr.Message)
+		}
+	})
+
+	// 3. 400 Bad Request on invalid includeVpExtensions parameter.
+	t.Run("400_invalid_includeVpExtensions", func(t *testing.T) {
+		targetID := "any-valid-id"
+		if classDiag, ok := byName["Core Domain"]; ok {
+			targetID = classDiag.ID
+		}
+		req, err := http.NewRequestWithContext(
+			ctx,
+			http.MethodGet,
+			testEnv.baseURL+"/diagrams/"+targetID+"/bpmn-xml?includeVpExtensions=invalid",
+			nil,
+		)
+		if err != nil {
+			t.Fatalf("NewRequest: %v", err)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatalf("GET invalid includeVpExtensions: %v", err)
+		}
+		defer resp.Body.Close()
+		body, _ := io.ReadAll(resp.Body)
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Fatalf("expected 400 Bad Request, got %d: %s", resp.StatusCode, string(body))
+		}
+		if !strings.Contains(string(body), "true") || !strings.Contains(string(body), "false") {
+			t.Fatalf("expected 400 body to state valid values true/false, got: %s", string(body))
+		}
+	})
+
+	// 4. 200 OK on BusinessProcessDiagram when edition supports BPMN XML export.
+	t.Run("200_bpmn_diagram", func(t *testing.T) {
+		if health.Capabilities != nil &&
+			(!health.Capabilities.SupportsDiagramType("BusinessProcessDiagram") ||
+				!health.Capabilities.SupportsExportFormat("bpmn_xml")) {
+			t.Skipf("active VP edition (tier=%s) does not advertise BusinessProcessDiagram + bpmn_xml", health.Capabilities.EditionTier)
+		}
+		bpmnDiag, ok := byName["Order Fulfillment (BPMN)"]
+		if !ok {
+			t.Skip(`"Order Fulfillment (BPMN)" not present in active project`)
+		}
+		exported, err := client.ExportBpmnXML(ctx, bpmnDiag.ID, false)
+		if err != nil {
+			t.Fatalf("ExportBpmnXML(%s): %v", bpmnDiag.ID, err)
+		}
+		if exported.DiagramID != bpmnDiag.ID ||
+			exported.Format != "bpmn_xml" ||
+			exported.MimeType != "application/xml" ||
+			exported.IncludeVpExtensions {
+			t.Fatalf("unexpected BpmnXmlExport metadata: %+v", exported)
+		}
+		if !strings.Contains(exported.XML, "<definitions") || !strings.Contains(exported.XML, "<participant") {
+			t.Fatalf("expected BPMN 2.0 XML with <definitions and <participant, got len=%d", len(exported.XML))
+		}
+	})
 }

@@ -321,6 +321,13 @@ public final class RelationshipWriteDelegate {
                           : List.of();
                   IDiagramElement connector;
                   try {
+                    java.awt.Point[] connectorPoints =
+                        routingPlan != null
+                            ? routingPlan.points
+                            : (BpmnConnectorGeometrySupport.isBpmnDiagram(resolvedDiagram)
+                                ? BpmnConnectorGeometrySupport.planDirectWaypoints(
+                                    resolvedFromShape, resolvedToShape)
+                                : null);
                     connector =
                         VpRelationshipDirection.createConnector(
                             resolvedDiagramManager,
@@ -328,7 +335,7 @@ public final class RelationshipWriteDelegate {
                             rel,
                             resolvedFromShape,
                             resolvedToShape,
-                            routingPlan != null ? routingPlan.points : null);
+                            connectorPoints);
                   } catch (RuntimeException ex) {
                     SequenceGeometrySupport.restoreShapeBounds(extendedLifelines);
                     VpWriteSupport.deleteOrphanRelationship(rel, ex);

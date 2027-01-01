@@ -681,6 +681,228 @@ func TestSVGOracle_ParsesPolygons(t *testing.T) {
 	}
 }
 
+func TestSVGOracle_2DAffineTransforms(t *testing.T) {
+	t.Run("vertical -90 deg swimlane header via translate+rotate and matrix", func(t *testing.T) {
+		// Standard Batik/VP vertical swimlane headers: rotated -90 deg with a clipPath
+		// and negative local x coordinate that maps to positive canvas coordinates.
+		svg := `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="400" viewBox="0 0 800 400">
+			<defs>
+				<clipPath id="poolHeaderClip"><path d="M0 0 L180 0 L180 30 L0 30 L0 0 Z"/></clipPath>
+				<clipPath id="laneHeaderClip"><rect x="0" y="0" width="90" height="24"/></clipPath>
+			</defs>
+			<g transform="translate(40, 220) rotate(-90)" clip-path="url(#poolHeaderClip)">
+				<rect x="0" y="0" width="180" height="30"/>
+				<text x="70" y="20">Customer</text>
+			</g>
+			<g transform="matrix(0, -1, 1, 0, 70, 130)" clip-path="url(#laneHeaderClip)">
+				<rect x="0" y="0" width="90" height="24"/>
+				<text x="30" y="16">Clerk</text>
+			</g>
+			<g transform="translate(30, 200) rotate(-90)">
+				<text x="-50" y="20">Kitchen</text>
+			</g>
+		</svg>`
+
+		parsed, err := e2e.ParseSVG(svg)
+		if err != nil {
+			t.Fatalf("ParseSVG error: %v", err)
+		}
+		if len(parsed.Rects) != 2 {
+			t.Fatalf("expected 2 rects, got %d: %+v", len(parsed.Rects), parsed.Rects)
+		}
+		// Pool header rect (0,0,180,30) under translate(40,220)*rotate(-90) -> AABB (40,40,30,180).
+		r0 := parsed.Rects[0]
+		if !approxEq(r0.X, 40) || !approxEq(r0.Y, 40) || !approxEq(r0.Width, 30) || !approxEq(r0.Height, 180) {
+			t.Fatalf("unexpected rotated pool header AABB: got %+v, want (40, 40, 30, 180)", r0)
+		}
+		// Lane header rect (0,0,90,24) under matrix(0,-1,1,0,70,130) -> AABB (70,40,24,90).
+		r1 := parsed.Rects[1]
+		if !approxEq(r1.X, 70) || !approxEq(r1.Y, 40) || !approxEq(r1.Width, 24) || !approxEq(r1.Height, 90) {
+			t.Fatalf("unexpected matrix-rotated lane header AABB: got %+v, want (70, 40, 24, 90)", r1)
+		}
+
+		// Verify transformed text coordinates:
+		// "Customer" at (70,20) -> (60, 150); "Clerk" at (30,16) -> (86, 100); "Kitchen" at (-50,20) -> (50, 250).
+		wantTextCoords := map[string][2]float64{
+			"Customer": {60, 150},
+			"Clerk":    {86, 100},
+			"Kitchen":  {50, 250},
+		}
+		for _, tn := range parsed.Texts {
+			want, ok := wantTextCoords[tn.Text]
+			if !ok {
+				continue
+			}
+			if !approxEq(tn.X, want[0]) || !approxEq(tn.Y, want[1]) {
+				t.Fatalf("text %q got (%.2f, %.2f), want (%.2f, %.2f)", tn.Text, tn.X, tn.Y, want[0], want[1])
+			}
+		}
+
+		violations, err := e2e.CheckSVGInvariants(svg, e2e.SVGOracleOptions{
+			ExpectedLabels: []string{"Customer", "Clerk", "Kitchen"},
+		})
+		if err != nil {
+			t.Fatalf("CheckSVGInvariants error: %v", err)
+		}
+		if len(violations) != 0 {
+			t.Fatalf("expected 0 violations for vertical -90 deg swimlane headers, got: %+v", violations)
+		}
+	})
+
+	t.Run("rotate(angle, cx, cy) around pivot", func(t *testing.T) {
+		svg := `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400">
+			<g transform="rotate(-90, 55, 130)">
+				<text x="20" y="130">Delivery</text>
+			</g>
+		</svg>`
+
+		parsed, err := e2e.ParseSVG(svg)
+		if err != nil {
+			t.Fatalf("ParseSVG error: %v", err)
+		}
+		if len(parsed.Texts) != 1 {
+			t.Fatalf("expected 1 text, got %d", len(parsed.Texts))
+		}
+		// (20, 130) rotated -90 deg about (55, 130) -> (55, 165).
+		if !approxEq(parsed.Texts[0].X, 55) || !approxEq(parsed.Texts[0].Y, 165) {
+			t.Fatalf("rotate(-90, 55, 130) on (20,130): got (%.2f, %.2f), want (55, 165)", parsed.Texts[0].X, parsed.Texts[0].Y)
+		}
+		violations, err := e2e.CheckSVGInvariants(svg, e2e.SVGOracleOptions{
+			ExpectedLabels: []string{"Delivery"},
+		})
+		if err != nil {
+			t.Fatalf("CheckSVGInvariants error: %v", err)
+		}
+		if len(violations) != 0 {
+			t.Fatalf("expected 0 violations for rotate(angle, cx, cy), got: %+v", violations)
+		}
+	})
+
+	t.Run("diagonal -45 deg watermark and rotated elements without false positives", func(t *testing.T) {
+		svg := `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400">
+			<defs>
+				<clipPath id="diagClip"><rect x="0" y="0" width="120" height="40"/></clipPath>
+			</defs>
+			<g transform="translate(300, 220) rotate(-45)">
+				<text x="-140" y="0">Visual Paradigm [evaluation copy]</text>
+			</g>
+			<g transform="translate(180, 200) rotate(-45)" clip-path="url(#diagClip)">
+				<rect x="0" y="0" width="120" height="40"/>
+				<text x="15" y="22">Diagonal Note</text>
+			</g>
+			<g transform="translate(100, 100) scale(2, 1.5)">
+				<polygon points="10,20 30,20 20,40"/>
+			</g>
+		</svg>`
+
+		parsed, err := e2e.ParseSVG(svg)
+		if err != nil {
+			t.Fatalf("ParseSVG error: %v", err)
+		}
+		if len(parsed.Polygons) != 1 {
+			t.Fatalf("expected 1 polygon, got %d", len(parsed.Polygons))
+		}
+		// Polygon vertex (10,20) under translate(100,100)*scale(2,1.5) -> (120, 130).
+		if !approxEq(parsed.Polygons[0].Points[0].X, 120) || !approxEq(parsed.Polygons[0].Points[0].Y, 130) {
+			t.Fatalf("scaled polygon vertex[0]: got (%.2f, %.2f), want (120, 130)",
+				parsed.Polygons[0].Points[0].X, parsed.Polygons[0].Points[0].Y)
+		}
+
+		violations, err := e2e.CheckSVGInvariants(svg, e2e.SVGOracleOptions{
+			ExpectedLabels: []string{"Diagonal Note"},
+		})
+		if err != nil {
+			t.Fatalf("CheckSVGInvariants error: %v", err)
+		}
+		if len(violations) != 0 {
+			t.Fatalf("expected 0 violations for diagonal -45 deg elements and watermark, got: %+v", violations)
+		}
+	})
+
+	t.Run("rotated shape extending into negative coordinates still triggers NEGATIVE_COORD", func(t *testing.T) {
+		// Rect (0,0,100,30) translated to (20, 50) then rotated -90 deg extends to y = 50 - 100 = -50.
+		svg := `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+			<g transform="translate(20, 50) rotate(-90)">
+				<rect x="0" y="0" width="100" height="30"/>
+				<text x="80" y="15">OverflowTop</text>
+			</g>
+		</svg>`
+
+		violations, err := e2e.CheckSVGInvariants(svg, e2e.SVGOracleOptions{
+			ExpectedLabels: []string{"OverflowTop"},
+		})
+		if err != nil {
+			t.Fatalf("CheckSVGInvariants error: %v", err)
+		}
+		assertHasViolationRule(t, violations, "NEGATIVE_COORD")
+	})
+
+	t.Run("rotated text outside rotated clipPath still triggers TEXT_CLIPPED", func(t *testing.T) {
+		svg := `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+			<defs>
+				<clipPath id="rotClip"><rect x="0" y="0" width="100" height="30"/></clipPath>
+			</defs>
+			<g transform="translate(40, 220) rotate(-90)" clip-path="url(#rotClip)">
+				<text x="140" y="15">ClippedVertical</text>
+			</g>
+		</svg>`
+
+		violations, err := e2e.CheckSVGInvariants(svg, e2e.SVGOracleOptions{
+			ExpectedLabels: []string{"ClippedVertical"},
+		})
+		if err != nil {
+			t.Fatalf("CheckSVGInvariants error: %v", err)
+		}
+		assertHasViolationRule(t, violations, "TEXT_CLIPPED")
+	})
+
+	t.Run("oblique -45 deg rotated clipPath detects out-of-bounds text in local frame", func(t *testing.T) {
+		outsideSVG := `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400">
+			<defs>
+				<clipPath id="c"><rect x="0" y="0" width="120" height="40"/></clipPath>
+			</defs>
+			<g transform="translate(180,200) rotate(-45)" clip-path="url(#c)">
+				<text x="50" y="70">Outside</text>
+			</g>
+		</svg>`
+
+		outsideViolations, err := e2e.CheckSVGInvariants(outsideSVG, e2e.SVGOracleOptions{
+			ExpectedLabels: []string{"Outside"},
+		})
+		if err != nil {
+			t.Fatalf("CheckSVGInvariants(outside) error: %v", err)
+		}
+		assertHasViolationRule(t, outsideViolations, "TEXT_CLIPPED")
+
+		insideSVG := `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400">
+			<defs>
+				<clipPath id="c"><rect x="0" y="0" width="120" height="40"/></clipPath>
+			</defs>
+			<g transform="translate(180,200) rotate(-45)" clip-path="url(#c)">
+				<text x="50" y="25">Inside</text>
+			</g>
+		</svg>`
+
+		insideViolations, err := e2e.CheckSVGInvariants(insideSVG, e2e.SVGOracleOptions{
+			ExpectedLabels: []string{"Inside"},
+		})
+		if err != nil {
+			t.Fatalf("CheckSVGInvariants(inside) error: %v", err)
+		}
+		if len(insideViolations) != 0 {
+			t.Fatalf("expected 0 violations for text inside oblique clipPath, got: %+v", insideViolations)
+		}
+	})
+}
+
+func approxEq(a, b float64) bool {
+	diff := a - b
+	if diff < 0 {
+		diff = -diff
+	}
+	return diff < 1e-3
+}
+
 func assertHasViolationRule(t *testing.T, violations []e2e.SVGViolation, wantRule string) {
 	t.Helper()
 	for _, v := range violations {

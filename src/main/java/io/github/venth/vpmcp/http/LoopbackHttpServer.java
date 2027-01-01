@@ -1,6 +1,7 @@
 package io.github.venth.vpmcp.http;
 
 import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
 import io.github.venth.vpmcp.domain.ErrorResponse;
 import io.github.venth.vpmcp.domain.VpUnsupportedFeatureException;
 import io.github.venth.vpmcp.http.HttpWireParser.BadRequestException;
@@ -128,7 +129,7 @@ public final class LoopbackHttpServer implements AutoCloseable {
       this.shutdownToken = null;
       this.shutdownCallback = null;
     }
-    this.gson = new Gson();
+    this.gson = new GsonBuilder().disableHtmlEscaping().create();
   }
 
   public static int resolvePort() {

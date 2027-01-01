@@ -1,0 +1,917 @@
+{
+  "contentHash": "sha256:edfe58e3145bd770e66c638d849c63ce7888c190911c152c14d14374a9218b8a",
+  "diagrams": [
+    {
+      "diagramType": "BusinessProcessDiagram",
+      "documentation": "OMG BPMN 2.0 by Example (Section 3.3 / Figure 10) — Pizza Collaboration.",
+      "edges": [
+        {
+          "modelType": "BPMessageFlow",
+          "name": "Pizza Order",
+          "relationshipKey": "BPMessageFlow|BPPool:Customer/BPTask:Order Pizza|BPPool:Pizza Vendor/BPLane:Clerk/BPStartEvent:Order Received|Pizza Order|msg=Pizza Order|",
+          "sourceNodeKey": "BPPool:Customer/BPTask:Order Pizza",
+          "targetNodeKey": "BPPool:Pizza Vendor/BPLane:Clerk/BPStartEvent:Order Received"
+        },
+        {
+          "modelType": "BPMessageFlow",
+          "name": "Payment",
+          "relationshipKey": "BPMessageFlow|BPPool:Customer/BPTask:Pay for Pizza|BPPool:Pizza Vendor/BPLane:Delivery/BPTask:Receive Payment|Payment|msg=Payment|",
+          "sourceNodeKey": "BPPool:Customer/BPTask:Pay for Pizza",
+          "targetNodeKey": "BPPool:Pizza Vendor/BPLane:Delivery/BPTask:Receive Payment"
+        },
+        {
+          "modelType": "BPMessageFlow",
+          "name": "Pizza Delivery",
+          "relationshipKey": "BPMessageFlow|BPPool:Pizza Vendor/BPLane:Delivery/BPTask:Deliver Pizza|BPPool:Customer/BPIntermediateEvent:Pizza Received|Pizza Delivery|msg=Pizza Delivery|",
+          "sourceNodeKey": "BPPool:Pizza Vendor/BPLane:Delivery/BPTask:Deliver Pizza",
+          "targetNodeKey": "BPPool:Customer/BPIntermediateEvent:Pizza Received"
+        },
+        {
+          "modelType": "BPSequenceFlow",
+          "relationshipKey": "BPSequenceFlow|BPPool:Customer/BPGateway:Wait for Pizza|BPPool:Customer/BPIntermediateEvent:60 Minutes||condType=none|",
+          "sourceNodeKey": "BPPool:Customer/BPGateway:Wait for Pizza",
+          "targetNodeKey": "BPPool:Customer/BPIntermediateEvent:60 Minutes"
+        },
+        {
+          "modelType": "BPSequenceFlow",
+          "relationshipKey": "BPSequenceFlow|BPPool:Customer/BPGateway:Wait for Pizza|BPPool:Customer/BPIntermediateEvent:Pizza Received||condType=none|",
+          "sourceNodeKey": "BPPool:Customer/BPGateway:Wait for Pizza",
+          "targetNodeKey": "BPPool:Customer/BPIntermediateEvent:Pizza Received"
+        },
+        {
+          "modelType": "BPSequenceFlow",
+          "relationshipKey": "BPSequenceFlow|BPPool:Customer/BPIntermediateEvent:60 Minutes|BPPool:Customer/BPTask:Ask for Pizza||condType=none|",
+          "sourceNodeKey": "BPPool:Customer/BPIntermediateEvent:60 Minutes",
+          "targetNodeKey": "BPPool:Customer/BPTask:Ask for Pizza"
+        },
+        {
+          "modelType": "BPSequenceFlow",
+          "relationshipKey": "BPSequenceFlow|BPPool:Customer/BPIntermediateEvent:Pizza Received|BPPool:Customer/BPTask:Pay for Pizza||condType=none|",
+          "sourceNodeKey": "BPPool:Customer/BPIntermediateEvent:Pizza Received",
+          "targetNodeKey": "BPPool:Customer/BPTask:Pay for Pizza"
+        },
+        {
+          "modelType": "BPSequenceFlow",
+          "relationshipKey": "BPSequenceFlow|BPPool:Customer/BPStartEvent:Hungry for Pizza|BPPool:Customer/BPTask:Select Pizza||condType=none|",
+          "sourceNodeKey": "BPPool:Customer/BPStartEvent:Hungry for Pizza",
+          "targetNodeKey": "BPPool:Customer/BPTask:Select Pizza"
+        },
+        {
+          "modelType": "BPSequenceFlow",
+          "relationshipKey": "BPSequenceFlow|BPPool:Customer/BPTask:Ask for Pizza|BPPool:Customer/BPGateway:Wait for Pizza||condType=none|",
+          "sourceNodeKey": "BPPool:Customer/BPTask:Ask for Pizza",
+          "targetNodeKey": "BPPool:Customer/BPGateway:Wait for Pizza"
+        },
+        {
+          "modelType": "BPSequenceFlow",
+          "relationshipKey": "BPSequenceFlow|BPPool:Customer/BPTask:Eat Pizza|BPPool:Customer/BPEndEvent:Hunger Satisfied||condType=none|",
+          "sourceNodeKey": "BPPool:Customer/BPTask:Eat Pizza",
+          "targetNodeKey": "BPPool:Customer/BPEndEvent:Hunger Satisfied"
+        },
+        {
+          "modelType": "BPSequenceFlow",
+          "relationshipKey": "BPSequenceFlow|BPPool:Customer/BPTask:Order Pizza|BPPool:Customer/BPGateway:Wait for Pizza||condType=none|",
+          "sourceNodeKey": "BPPool:Customer/BPTask:Order Pizza",
+          "targetNodeKey": "BPPool:Customer/BPGateway:Wait for Pizza"
+        },
+        {
+          "modelType": "BPSequenceFlow",
+          "relationshipKey": "BPSequenceFlow|BPPool:Customer/BPTask:Pay for Pizza|BPPool:Customer/BPTask:Eat Pizza||condType=none|",
+          "sourceNodeKey": "BPPool:Customer/BPTask:Pay for Pizza",
+          "targetNodeKey": "BPPool:Customer/BPTask:Eat Pizza"
+        },
+        {
+          "modelType": "BPSequenceFlow",
+          "relationshipKey": "BPSequenceFlow|BPPool:Customer/BPTask:Select Pizza|BPPool:Customer/BPTask:Order Pizza||condType=none|",
+          "sourceNodeKey": "BPPool:Customer/BPTask:Select Pizza",
+          "targetNodeKey": "BPPool:Customer/BPTask:Order Pizza"
+        },
+        {
+          "modelType": "BPSequenceFlow",
+          "name": "No",
+          "relationshipKey": "BPSequenceFlow|BPPool:Pizza Vendor/BPLane:Clerk/BPGateway:Order Valid?|BPPool:Pizza Vendor/BPLane:Clerk/BPEndEvent:Order Cancelled|No|condType=default;default=true|",
+          "sourceNodeKey": "BPPool:Pizza Vendor/BPLane:Clerk/BPGateway:Order Valid?",
+          "targetNodeKey": "BPPool:Pizza Vendor/BPLane:Clerk/BPEndEvent:Order Cancelled"
+        },
+        {
+          "modelType": "BPSequenceFlow",
+          "name": "Yes",
+          "relationshipKey": "BPSequenceFlow|BPPool:Pizza Vendor/BPLane:Clerk/BPGateway:Order Valid?|BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza|Yes|condType=expression;condExpr=valid == true|",
+          "sourceNodeKey": "BPPool:Pizza Vendor/BPLane:Clerk/BPGateway:Order Valid?",
+          "targetNodeKey": "BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza"
+        },
+        {
+          "modelType": "BPSequenceFlow",
+          "relationshipKey": "BPSequenceFlow|BPPool:Pizza Vendor/BPLane:Clerk/BPStartEvent:Order Received|BPPool:Pizza Vendor/BPLane:Clerk/BPTask:Validate Order||condType=none|",
+          "sourceNodeKey": "BPPool:Pizza Vendor/BPLane:Clerk/BPStartEvent:Order Received",
+          "targetNodeKey": "BPPool:Pizza Vendor/BPLane:Clerk/BPTask:Validate Order"
+        },
+        {
+          "modelType": "BPSequenceFlow",
+          "relationshipKey": "BPSequenceFlow|BPPool:Pizza Vendor/BPLane:Clerk/BPTask:Validate Order|BPPool:Pizza Vendor/BPLane:Clerk/BPGateway:Order Valid?||condType=none|",
+          "sourceNodeKey": "BPPool:Pizza Vendor/BPLane:Clerk/BPTask:Validate Order",
+          "targetNodeKey": "BPPool:Pizza Vendor/BPLane:Clerk/BPGateway:Order Valid?"
+        },
+        {
+          "modelType": "BPSequenceFlow",
+          "relationshipKey": "BPSequenceFlow|BPPool:Pizza Vendor/BPLane:Delivery/BPTask:Deliver Pizza|BPPool:Pizza Vendor/BPLane:Delivery/BPTask:Receive Payment||condType=none|",
+          "sourceNodeKey": "BPPool:Pizza Vendor/BPLane:Delivery/BPTask:Deliver Pizza",
+          "targetNodeKey": "BPPool:Pizza Vendor/BPLane:Delivery/BPTask:Receive Payment"
+        },
+        {
+          "modelType": "BPSequenceFlow",
+          "relationshipKey": "BPSequenceFlow|BPPool:Pizza Vendor/BPLane:Delivery/BPTask:Receive Payment|BPPool:Pizza Vendor/BPLane:Delivery/BPEndEvent:Order Delivered||condType=none|",
+          "sourceNodeKey": "BPPool:Pizza Vendor/BPLane:Delivery/BPTask:Receive Payment",
+          "targetNodeKey": "BPPool:Pizza Vendor/BPLane:Delivery/BPEndEvent:Order Delivered"
+        },
+        {
+          "modelType": "BPSequenceFlow",
+          "relationshipKey": "BPSequenceFlow|BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza|BPPool:Pizza Vendor/BPLane:Delivery/BPTask:Deliver Pizza||condType=none|",
+          "sourceNodeKey": "BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza",
+          "targetNodeKey": "BPPool:Pizza Vendor/BPLane:Delivery/BPTask:Deliver Pizza"
+        },
+        {
+          "modelType": "BPSequenceFlow",
+          "relationshipKey": "BPSequenceFlow|BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza/BPIntermediateEvent:Oven Delay|BPPool:Pizza Vendor/BPLane:Kitchen/BPTask:Notify Delay||condType=none|",
+          "sourceNodeKey": "BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza/BPIntermediateEvent:Oven Delay",
+          "targetNodeKey": "BPPool:Pizza Vendor/BPLane:Kitchen/BPTask:Notify Delay"
+        },
+        {
+          "modelType": "BPSequenceFlow",
+          "relationshipKey": "BPSequenceFlow|BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza/BPStartEvent:Start Baking|BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza/BPTask:Bake Pizza||condType=none|",
+          "sourceNodeKey": "BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza/BPStartEvent:Start Baking",
+          "targetNodeKey": "BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza/BPTask:Bake Pizza"
+        },
+        {
+          "modelType": "BPSequenceFlow",
+          "relationshipKey": "BPSequenceFlow|BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza/BPTask:Bake Pizza|BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza/BPEndEvent:Pizza Ready||condType=none|",
+          "sourceNodeKey": "BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza/BPTask:Bake Pizza",
+          "targetNodeKey": "BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza/BPEndEvent:Pizza Ready"
+        },
+        {
+          "modelType": "BPSequenceFlow",
+          "relationshipKey": "BPSequenceFlow|BPPool:Pizza Vendor/BPLane:Kitchen/BPTask:Notify Delay|BPPool:Pizza Vendor/BPLane:Kitchen/BPEndEvent:Delay Notified||condType=none|",
+          "sourceNodeKey": "BPPool:Pizza Vendor/BPLane:Kitchen/BPTask:Notify Delay",
+          "targetNodeKey": "BPPool:Pizza Vendor/BPLane:Kitchen/BPEndEvent:Delay Notified"
+        }
+      ],
+      "key": "BusinessProcessDiagram:Golden OMG BPMN 2.0 — Pizza Collaboration",
+      "name": "Golden OMG BPMN 2.0 — Pizza Collaboration",
+      "nodes": [
+        {
+          "elementKey": "BPPool:Customer",
+          "nodeKey": "BPPool:Customer",
+          "shapeType": "BPPool"
+        },
+        {
+          "elementKey": "BPPool:Pizza Vendor",
+          "nodeKey": "BPPool:Pizza Vendor",
+          "shapeType": "BPPool"
+        },
+        {
+          "elementKey": "BPPool:Customer/BPEndEvent:Hunger Satisfied",
+          "nodeKey": "BPPool:Customer/BPEndEvent:Hunger Satisfied",
+          "parentNodeKey": "BPPool:Customer",
+          "shapeType": "BPEndEvent"
+        },
+        {
+          "elementKey": "BPPool:Customer/BPGateway:Wait for Pizza",
+          "nodeKey": "BPPool:Customer/BPGateway:Wait for Pizza",
+          "parentNodeKey": "BPPool:Customer",
+          "shapeType": "BPGateway"
+        },
+        {
+          "elementKey": "BPPool:Customer/BPIntermediateEvent:60 Minutes",
+          "nodeKey": "BPPool:Customer/BPIntermediateEvent:60 Minutes",
+          "parentNodeKey": "BPPool:Customer",
+          "shapeType": "BPIntermediateEvent"
+        },
+        {
+          "elementKey": "BPPool:Customer/BPIntermediateEvent:Pizza Received",
+          "nodeKey": "BPPool:Customer/BPIntermediateEvent:Pizza Received",
+          "parentNodeKey": "BPPool:Customer",
+          "shapeType": "BPIntermediateEvent"
+        },
+        {
+          "elementKey": "BPPool:Customer/BPStartEvent:Hungry for Pizza",
+          "nodeKey": "BPPool:Customer/BPStartEvent:Hungry for Pizza",
+          "parentNodeKey": "BPPool:Customer",
+          "shapeType": "BPStartEvent"
+        },
+        {
+          "elementKey": "BPPool:Customer/BPTask:Ask for Pizza",
+          "nodeKey": "BPPool:Customer/BPTask:Ask for Pizza",
+          "parentNodeKey": "BPPool:Customer",
+          "shapeType": "BPTask"
+        },
+        {
+          "elementKey": "BPPool:Customer/BPTask:Eat Pizza",
+          "nodeKey": "BPPool:Customer/BPTask:Eat Pizza",
+          "parentNodeKey": "BPPool:Customer",
+          "shapeType": "BPTask"
+        },
+        {
+          "elementKey": "BPPool:Customer/BPTask:Order Pizza",
+          "nodeKey": "BPPool:Customer/BPTask:Order Pizza",
+          "parentNodeKey": "BPPool:Customer",
+          "shapeType": "BPTask"
+        },
+        {
+          "elementKey": "BPPool:Customer/BPTask:Pay for Pizza",
+          "nodeKey": "BPPool:Customer/BPTask:Pay for Pizza",
+          "parentNodeKey": "BPPool:Customer",
+          "shapeType": "BPTask"
+        },
+        {
+          "elementKey": "BPPool:Customer/BPTask:Select Pizza",
+          "nodeKey": "BPPool:Customer/BPTask:Select Pizza",
+          "parentNodeKey": "BPPool:Customer",
+          "shapeType": "BPTask"
+        },
+        {
+          "elementKey": "BPPool:Pizza Vendor/BPLane:Clerk",
+          "nodeKey": "BPPool:Pizza Vendor/BPLane:Clerk",
+          "parentNodeKey": "BPPool:Pizza Vendor",
+          "shapeType": "BPLane"
+        },
+        {
+          "elementKey": "BPPool:Pizza Vendor/BPLane:Delivery",
+          "nodeKey": "BPPool:Pizza Vendor/BPLane:Delivery",
+          "parentNodeKey": "BPPool:Pizza Vendor",
+          "shapeType": "BPLane"
+        },
+        {
+          "elementKey": "BPPool:Pizza Vendor/BPLane:Kitchen",
+          "nodeKey": "BPPool:Pizza Vendor/BPLane:Kitchen",
+          "parentNodeKey": "BPPool:Pizza Vendor",
+          "shapeType": "BPLane"
+        },
+        {
+          "elementKey": "BPPool:Pizza Vendor/BPLane:Clerk/BPEndEvent:Order Cancelled",
+          "nodeKey": "BPPool:Pizza Vendor/BPLane:Clerk/BPEndEvent:Order Cancelled",
+          "parentNodeKey": "BPPool:Pizza Vendor/BPLane:Clerk",
+          "shapeType": "BPEndEvent"
+        },
+        {
+          "elementKey": "BPPool:Pizza Vendor/BPLane:Clerk/BPGateway:Order Valid?",
+          "nodeKey": "BPPool:Pizza Vendor/BPLane:Clerk/BPGateway:Order Valid?",
+          "parentNodeKey": "BPPool:Pizza Vendor/BPLane:Clerk",
+          "shapeType": "BPGateway"
+        },
+        {
+          "elementKey": "BPPool:Pizza Vendor/BPLane:Clerk/BPStartEvent:Order Received",
+          "nodeKey": "BPPool:Pizza Vendor/BPLane:Clerk/BPStartEvent:Order Received",
+          "parentNodeKey": "BPPool:Pizza Vendor/BPLane:Clerk",
+          "shapeType": "BPStartEvent"
+        },
+        {
+          "elementKey": "BPPool:Pizza Vendor/BPLane:Clerk/BPTask:Validate Order",
+          "nodeKey": "BPPool:Pizza Vendor/BPLane:Clerk/BPTask:Validate Order",
+          "parentNodeKey": "BPPool:Pizza Vendor/BPLane:Clerk",
+          "shapeType": "BPTask"
+        },
+        {
+          "elementKey": "BPPool:Pizza Vendor/BPLane:Delivery/BPEndEvent:Order Delivered",
+          "nodeKey": "BPPool:Pizza Vendor/BPLane:Delivery/BPEndEvent:Order Delivered",
+          "parentNodeKey": "BPPool:Pizza Vendor/BPLane:Delivery",
+          "shapeType": "BPEndEvent"
+        },
+        {
+          "elementKey": "BPPool:Pizza Vendor/BPLane:Delivery/BPTask:Deliver Pizza",
+          "nodeKey": "BPPool:Pizza Vendor/BPLane:Delivery/BPTask:Deliver Pizza",
+          "parentNodeKey": "BPPool:Pizza Vendor/BPLane:Delivery",
+          "shapeType": "BPTask"
+        },
+        {
+          "elementKey": "BPPool:Pizza Vendor/BPLane:Delivery/BPTask:Receive Payment",
+          "nodeKey": "BPPool:Pizza Vendor/BPLane:Delivery/BPTask:Receive Payment",
+          "parentNodeKey": "BPPool:Pizza Vendor/BPLane:Delivery",
+          "shapeType": "BPTask"
+        },
+        {
+          "elementKey": "BPPool:Pizza Vendor/BPLane:Kitchen/BPEndEvent:Delay Notified",
+          "nodeKey": "BPPool:Pizza Vendor/BPLane:Kitchen/BPEndEvent:Delay Notified",
+          "parentNodeKey": "BPPool:Pizza Vendor/BPLane:Kitchen",
+          "shapeType": "BPEndEvent"
+        },
+        {
+          "elementKey": "BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza",
+          "nodeKey": "BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza",
+          "parentNodeKey": "BPPool:Pizza Vendor/BPLane:Kitchen",
+          "shapeType": "BPSubProcess"
+        },
+        {
+          "elementKey": "BPPool:Pizza Vendor/BPLane:Kitchen/BPTask:Notify Delay",
+          "nodeKey": "BPPool:Pizza Vendor/BPLane:Kitchen/BPTask:Notify Delay",
+          "parentNodeKey": "BPPool:Pizza Vendor/BPLane:Kitchen",
+          "shapeType": "BPTask"
+        },
+        {
+          "elementKey": "BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza/BPEndEvent:Pizza Ready",
+          "nodeKey": "BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza/BPEndEvent:Pizza Ready",
+          "parentNodeKey": "BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza",
+          "shapeType": "BPEndEvent"
+        },
+        {
+          "elementKey": "BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza/BPIntermediateEvent:Oven Delay",
+          "nodeKey": "BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza/BPIntermediateEvent:Oven Delay",
+          "parentNodeKey": "BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza",
+          "shapeType": "BPIntermediateEvent"
+        },
+        {
+          "elementKey": "BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza/BPStartEvent:Start Baking",
+          "nodeKey": "BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza/BPStartEvent:Start Baking",
+          "parentNodeKey": "BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza",
+          "shapeType": "BPStartEvent"
+        },
+        {
+          "elementKey": "BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza/BPTask:Bake Pizza",
+          "nodeKey": "BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza/BPTask:Bake Pizza",
+          "parentNodeKey": "BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza",
+          "shapeType": "BPTask"
+        }
+      ]
+    }
+  ],
+  "elements": [
+    {
+      "bpmn": {
+        "elementKind": "pool"
+      },
+      "key": "BPPool:Customer",
+      "modelType": "BPPool",
+      "name": "Customer"
+    },
+    {
+      "bpmn": {
+        "elementKind": "pool"
+      },
+      "key": "BPPool:Pizza Vendor",
+      "modelType": "BPPool",
+      "name": "Pizza Vendor"
+    },
+    {
+      "bpmn": {
+        "elementKind": "event",
+        "eventPosition": "end",
+        "eventTrigger": "none"
+      },
+      "key": "BPPool:Customer/BPEndEvent:Hunger Satisfied",
+      "modelType": "BPEndEvent",
+      "name": "Hunger Satisfied",
+      "parentKey": "BPPool:Customer"
+    },
+    {
+      "bpmn": {
+        "elementKind": "gateway",
+        "gatewayType": "event_based"
+      },
+      "key": "BPPool:Customer/BPGateway:Wait for Pizza",
+      "modelType": "BPGateway",
+      "name": "Wait for Pizza",
+      "parentKey": "BPPool:Customer"
+    },
+    {
+      "bpmn": {
+        "elementKind": "event",
+        "eventPosition": "intermediate",
+        "eventTrigger": "timer",
+        "interrupting": true,
+        "throwing": false
+      },
+      "key": "BPPool:Customer/BPIntermediateEvent:60 Minutes",
+      "modelType": "BPIntermediateEvent",
+      "name": "60 Minutes",
+      "parentKey": "BPPool:Customer"
+    },
+    {
+      "bpmn": {
+        "elementKind": "event",
+        "eventPosition": "intermediate",
+        "eventTrigger": "message",
+        "interrupting": true,
+        "throwing": false
+      },
+      "key": "BPPool:Customer/BPIntermediateEvent:Pizza Received",
+      "modelType": "BPIntermediateEvent",
+      "name": "Pizza Received",
+      "parentKey": "BPPool:Customer"
+    },
+    {
+      "bpmn": {
+        "elementKind": "event",
+        "eventPosition": "start",
+        "eventTrigger": "none",
+        "throwing": false
+      },
+      "key": "BPPool:Customer/BPStartEvent:Hungry for Pizza",
+      "modelType": "BPStartEvent",
+      "name": "Hungry for Pizza",
+      "parentKey": "BPPool:Customer"
+    },
+    {
+      "bpmn": {
+        "elementKind": "task",
+        "loopType": "none",
+        "taskType": "send"
+      },
+      "key": "BPPool:Customer/BPTask:Ask for Pizza",
+      "modelType": "BPTask",
+      "name": "Ask for Pizza",
+      "parentKey": "BPPool:Customer"
+    },
+    {
+      "bpmn": {
+        "elementKind": "task",
+        "loopType": "none",
+        "taskType": "manual"
+      },
+      "key": "BPPool:Customer/BPTask:Eat Pizza",
+      "modelType": "BPTask",
+      "name": "Eat Pizza",
+      "parentKey": "BPPool:Customer"
+    },
+    {
+      "bpmn": {
+        "elementKind": "task",
+        "loopType": "none",
+        "taskType": "send"
+      },
+      "key": "BPPool:Customer/BPTask:Order Pizza",
+      "modelType": "BPTask",
+      "name": "Order Pizza",
+      "parentKey": "BPPool:Customer"
+    },
+    {
+      "bpmn": {
+        "elementKind": "task",
+        "loopType": "none",
+        "taskType": "manual"
+      },
+      "key": "BPPool:Customer/BPTask:Pay for Pizza",
+      "modelType": "BPTask",
+      "name": "Pay for Pizza",
+      "parentKey": "BPPool:Customer"
+    },
+    {
+      "bpmn": {
+        "elementKind": "task",
+        "loopType": "none",
+        "taskType": "user"
+      },
+      "key": "BPPool:Customer/BPTask:Select Pizza",
+      "modelType": "BPTask",
+      "name": "Select Pizza",
+      "parentKey": "BPPool:Customer"
+    },
+    {
+      "bpmn": {
+        "elementKind": "lane",
+        "poolKey": "BPPool:Pizza Vendor"
+      },
+      "key": "BPPool:Pizza Vendor/BPLane:Clerk",
+      "modelType": "BPLane",
+      "name": "Clerk",
+      "parentKey": "BPPool:Pizza Vendor"
+    },
+    {
+      "bpmn": {
+        "elementKind": "lane",
+        "poolKey": "BPPool:Pizza Vendor"
+      },
+      "key": "BPPool:Pizza Vendor/BPLane:Delivery",
+      "modelType": "BPLane",
+      "name": "Delivery",
+      "parentKey": "BPPool:Pizza Vendor"
+    },
+    {
+      "bpmn": {
+        "elementKind": "lane",
+        "poolKey": "BPPool:Pizza Vendor"
+      },
+      "key": "BPPool:Pizza Vendor/BPLane:Kitchen",
+      "modelType": "BPLane",
+      "name": "Kitchen",
+      "parentKey": "BPPool:Pizza Vendor"
+    },
+    {
+      "bpmn": {
+        "elementKind": "event",
+        "eventPosition": "end",
+        "eventTrigger": "message",
+        "throwing": true
+      },
+      "key": "BPPool:Pizza Vendor/BPLane:Clerk/BPEndEvent:Order Cancelled",
+      "modelType": "BPEndEvent",
+      "name": "Order Cancelled",
+      "parentKey": "BPPool:Pizza Vendor/BPLane:Clerk"
+    },
+    {
+      "bpmn": {
+        "elementKind": "gateway",
+        "gatewayType": "exclusive"
+      },
+      "key": "BPPool:Pizza Vendor/BPLane:Clerk/BPGateway:Order Valid?",
+      "modelType": "BPGateway",
+      "name": "Order Valid?",
+      "parentKey": "BPPool:Pizza Vendor/BPLane:Clerk"
+    },
+    {
+      "bpmn": {
+        "elementKind": "event",
+        "eventPosition": "start",
+        "eventTrigger": "message",
+        "interrupting": true,
+        "throwing": false
+      },
+      "key": "BPPool:Pizza Vendor/BPLane:Clerk/BPStartEvent:Order Received",
+      "modelType": "BPStartEvent",
+      "name": "Order Received",
+      "parentKey": "BPPool:Pizza Vendor/BPLane:Clerk"
+    },
+    {
+      "bpmn": {
+        "elementKind": "task",
+        "loopType": "none",
+        "taskType": "service"
+      },
+      "key": "BPPool:Pizza Vendor/BPLane:Clerk/BPTask:Validate Order",
+      "modelType": "BPTask",
+      "name": "Validate Order",
+      "parentKey": "BPPool:Pizza Vendor/BPLane:Clerk"
+    },
+    {
+      "bpmn": {
+        "elementKind": "event",
+        "eventPosition": "end",
+        "eventTrigger": "none"
+      },
+      "key": "BPPool:Pizza Vendor/BPLane:Delivery/BPEndEvent:Order Delivered",
+      "modelType": "BPEndEvent",
+      "name": "Order Delivered",
+      "parentKey": "BPPool:Pizza Vendor/BPLane:Delivery"
+    },
+    {
+      "bpmn": {
+        "elementKind": "task",
+        "loopType": "none",
+        "taskType": "manual"
+      },
+      "key": "BPPool:Pizza Vendor/BPLane:Delivery/BPTask:Deliver Pizza",
+      "modelType": "BPTask",
+      "name": "Deliver Pizza",
+      "parentKey": "BPPool:Pizza Vendor/BPLane:Delivery"
+    },
+    {
+      "bpmn": {
+        "elementKind": "task",
+        "loopType": "none",
+        "taskType": "user"
+      },
+      "key": "BPPool:Pizza Vendor/BPLane:Delivery/BPTask:Receive Payment",
+      "modelType": "BPTask",
+      "name": "Receive Payment",
+      "parentKey": "BPPool:Pizza Vendor/BPLane:Delivery"
+    },
+    {
+      "bpmn": {
+        "elementKind": "event",
+        "eventPosition": "end",
+        "eventTrigger": "none"
+      },
+      "key": "BPPool:Pizza Vendor/BPLane:Kitchen/BPEndEvent:Delay Notified",
+      "modelType": "BPEndEvent",
+      "name": "Delay Notified",
+      "parentKey": "BPPool:Pizza Vendor/BPLane:Kitchen"
+    },
+    {
+      "bpmn": {
+        "elementKind": "sub_process",
+        "loopType": "none",
+        "subProcessType": "embedded"
+      },
+      "key": "BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza",
+      "modelType": "BPSubProcess",
+      "name": "Prepare Pizza",
+      "parentKey": "BPPool:Pizza Vendor/BPLane:Kitchen"
+    },
+    {
+      "bpmn": {
+        "elementKind": "task",
+        "loopType": "none",
+        "taskType": "send"
+      },
+      "key": "BPPool:Pizza Vendor/BPLane:Kitchen/BPTask:Notify Delay",
+      "modelType": "BPTask",
+      "name": "Notify Delay",
+      "parentKey": "BPPool:Pizza Vendor/BPLane:Kitchen"
+    },
+    {
+      "bpmn": {
+        "elementKind": "event",
+        "eventPosition": "end",
+        "eventTrigger": "none"
+      },
+      "key": "BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza/BPEndEvent:Pizza Ready",
+      "modelType": "BPEndEvent",
+      "name": "Pizza Ready",
+      "parentKey": "BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza"
+    },
+    {
+      "bpmn": {
+        "attachedToKey": "BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza",
+        "elementKind": "event",
+        "eventPosition": "intermediate",
+        "eventTrigger": "timer",
+        "interrupting": false,
+        "throwing": false
+      },
+      "key": "BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza/BPIntermediateEvent:Oven Delay",
+      "modelType": "BPIntermediateEvent",
+      "name": "Oven Delay",
+      "parentKey": "BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza"
+    },
+    {
+      "bpmn": {
+        "elementKind": "event",
+        "eventPosition": "start",
+        "eventTrigger": "none",
+        "throwing": false
+      },
+      "key": "BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza/BPStartEvent:Start Baking",
+      "modelType": "BPStartEvent",
+      "name": "Start Baking",
+      "parentKey": "BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza"
+    },
+    {
+      "bpmn": {
+        "elementKind": "task",
+        "loopType": "none",
+        "taskType": "manual"
+      },
+      "key": "BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza/BPTask:Bake Pizza",
+      "modelType": "BPTask",
+      "name": "Bake Pizza",
+      "parentKey": "BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza"
+    }
+  ],
+  "metadata": {
+    "pluginVersion": "0.4.2",
+    "projectName": "sandbox",
+    "vpVersion": "18.1"
+  },
+  "relationships": [
+    {
+      "bpmn": {
+        "elementKind": "message_flow",
+        "messageName": "Pizza Order"
+      },
+      "key": "BPMessageFlow|BPPool:Customer/BPTask:Order Pizza|BPPool:Pizza Vendor/BPLane:Clerk/BPStartEvent:Order Received|Pizza Order|msg=Pizza Order|",
+      "modelType": "BPMessageFlow",
+      "name": "Pizza Order",
+      "sourceKey": "BPPool:Customer/BPTask:Order Pizza",
+      "targetKey": "BPPool:Pizza Vendor/BPLane:Clerk/BPStartEvent:Order Received"
+    },
+    {
+      "bpmn": {
+        "elementKind": "message_flow",
+        "messageName": "Payment"
+      },
+      "key": "BPMessageFlow|BPPool:Customer/BPTask:Pay for Pizza|BPPool:Pizza Vendor/BPLane:Delivery/BPTask:Receive Payment|Payment|msg=Payment|",
+      "modelType": "BPMessageFlow",
+      "name": "Payment",
+      "sourceKey": "BPPool:Customer/BPTask:Pay for Pizza",
+      "targetKey": "BPPool:Pizza Vendor/BPLane:Delivery/BPTask:Receive Payment"
+    },
+    {
+      "bpmn": {
+        "elementKind": "message_flow",
+        "messageName": "Pizza Delivery"
+      },
+      "key": "BPMessageFlow|BPPool:Pizza Vendor/BPLane:Delivery/BPTask:Deliver Pizza|BPPool:Customer/BPIntermediateEvent:Pizza Received|Pizza Delivery|msg=Pizza Delivery|",
+      "modelType": "BPMessageFlow",
+      "name": "Pizza Delivery",
+      "sourceKey": "BPPool:Pizza Vendor/BPLane:Delivery/BPTask:Deliver Pizza",
+      "targetKey": "BPPool:Customer/BPIntermediateEvent:Pizza Received"
+    },
+    {
+      "bpmn": {
+        "conditionType": "none",
+        "elementKind": "sequence_flow"
+      },
+      "key": "BPSequenceFlow|BPPool:Customer/BPGateway:Wait for Pizza|BPPool:Customer/BPIntermediateEvent:60 Minutes||condType=none|",
+      "modelType": "BPSequenceFlow",
+      "sourceKey": "BPPool:Customer/BPGateway:Wait for Pizza",
+      "targetKey": "BPPool:Customer/BPIntermediateEvent:60 Minutes"
+    },
+    {
+      "bpmn": {
+        "conditionType": "none",
+        "elementKind": "sequence_flow"
+      },
+      "key": "BPSequenceFlow|BPPool:Customer/BPGateway:Wait for Pizza|BPPool:Customer/BPIntermediateEvent:Pizza Received||condType=none|",
+      "modelType": "BPSequenceFlow",
+      "sourceKey": "BPPool:Customer/BPGateway:Wait for Pizza",
+      "targetKey": "BPPool:Customer/BPIntermediateEvent:Pizza Received"
+    },
+    {
+      "bpmn": {
+        "conditionType": "none",
+        "elementKind": "sequence_flow"
+      },
+      "key": "BPSequenceFlow|BPPool:Customer/BPIntermediateEvent:60 Minutes|BPPool:Customer/BPTask:Ask for Pizza||condType=none|",
+      "modelType": "BPSequenceFlow",
+      "sourceKey": "BPPool:Customer/BPIntermediateEvent:60 Minutes",
+      "targetKey": "BPPool:Customer/BPTask:Ask for Pizza"
+    },
+    {
+      "bpmn": {
+        "conditionType": "none",
+        "elementKind": "sequence_flow"
+      },
+      "key": "BPSequenceFlow|BPPool:Customer/BPIntermediateEvent:Pizza Received|BPPool:Customer/BPTask:Pay for Pizza||condType=none|",
+      "modelType": "BPSequenceFlow",
+      "sourceKey": "BPPool:Customer/BPIntermediateEvent:Pizza Received",
+      "targetKey": "BPPool:Customer/BPTask:Pay for Pizza"
+    },
+    {
+      "bpmn": {
+        "conditionType": "none",
+        "elementKind": "sequence_flow"
+      },
+      "key": "BPSequenceFlow|BPPool:Customer/BPStartEvent:Hungry for Pizza|BPPool:Customer/BPTask:Select Pizza||condType=none|",
+      "modelType": "BPSequenceFlow",
+      "sourceKey": "BPPool:Customer/BPStartEvent:Hungry for Pizza",
+      "targetKey": "BPPool:Customer/BPTask:Select Pizza"
+    },
+    {
+      "bpmn": {
+        "conditionType": "none",
+        "elementKind": "sequence_flow"
+      },
+      "key": "BPSequenceFlow|BPPool:Customer/BPTask:Ask for Pizza|BPPool:Customer/BPGateway:Wait for Pizza||condType=none|",
+      "modelType": "BPSequenceFlow",
+      "sourceKey": "BPPool:Customer/BPTask:Ask for Pizza",
+      "targetKey": "BPPool:Customer/BPGateway:Wait for Pizza"
+    },
+    {
+      "bpmn": {
+        "conditionType": "none",
+        "elementKind": "sequence_flow"
+      },
+      "key": "BPSequenceFlow|BPPool:Customer/BPTask:Eat Pizza|BPPool:Customer/BPEndEvent:Hunger Satisfied||condType=none|",
+      "modelType": "BPSequenceFlow",
+      "sourceKey": "BPPool:Customer/BPTask:Eat Pizza",
+      "targetKey": "BPPool:Customer/BPEndEvent:Hunger Satisfied"
+    },
+    {
+      "bpmn": {
+        "conditionType": "none",
+        "elementKind": "sequence_flow"
+      },
+      "key": "BPSequenceFlow|BPPool:Customer/BPTask:Order Pizza|BPPool:Customer/BPGateway:Wait for Pizza||condType=none|",
+      "modelType": "BPSequenceFlow",
+      "sourceKey": "BPPool:Customer/BPTask:Order Pizza",
+      "targetKey": "BPPool:Customer/BPGateway:Wait for Pizza"
+    },
+    {
+      "bpmn": {
+        "conditionType": "none",
+        "elementKind": "sequence_flow"
+      },
+      "key": "BPSequenceFlow|BPPool:Customer/BPTask:Pay for Pizza|BPPool:Customer/BPTask:Eat Pizza||condType=none|",
+      "modelType": "BPSequenceFlow",
+      "sourceKey": "BPPool:Customer/BPTask:Pay for Pizza",
+      "targetKey": "BPPool:Customer/BPTask:Eat Pizza"
+    },
+    {
+      "bpmn": {
+        "conditionType": "none",
+        "elementKind": "sequence_flow"
+      },
+      "key": "BPSequenceFlow|BPPool:Customer/BPTask:Select Pizza|BPPool:Customer/BPTask:Order Pizza||condType=none|",
+      "modelType": "BPSequenceFlow",
+      "sourceKey": "BPPool:Customer/BPTask:Select Pizza",
+      "targetKey": "BPPool:Customer/BPTask:Order Pizza"
+    },
+    {
+      "bpmn": {
+        "conditionType": "default",
+        "elementKind": "sequence_flow",
+        "isDefault": true
+      },
+      "key": "BPSequenceFlow|BPPool:Pizza Vendor/BPLane:Clerk/BPGateway:Order Valid?|BPPool:Pizza Vendor/BPLane:Clerk/BPEndEvent:Order Cancelled|No|condType=default;default=true|",
+      "modelType": "BPSequenceFlow",
+      "name": "No",
+      "sourceKey": "BPPool:Pizza Vendor/BPLane:Clerk/BPGateway:Order Valid?",
+      "targetKey": "BPPool:Pizza Vendor/BPLane:Clerk/BPEndEvent:Order Cancelled"
+    },
+    {
+      "bpmn": {
+        "conditionExpression": "valid == true",
+        "conditionType": "expression",
+        "elementKind": "sequence_flow"
+      },
+      "key": "BPSequenceFlow|BPPool:Pizza Vendor/BPLane:Clerk/BPGateway:Order Valid?|BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza|Yes|condType=expression;condExpr=valid == true|",
+      "modelType": "BPSequenceFlow",
+      "name": "Yes",
+      "sourceKey": "BPPool:Pizza Vendor/BPLane:Clerk/BPGateway:Order Valid?",
+      "targetKey": "BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza"
+    },
+    {
+      "bpmn": {
+        "conditionType": "none",
+        "elementKind": "sequence_flow"
+      },
+      "key": "BPSequenceFlow|BPPool:Pizza Vendor/BPLane:Clerk/BPStartEvent:Order Received|BPPool:Pizza Vendor/BPLane:Clerk/BPTask:Validate Order||condType=none|",
+      "modelType": "BPSequenceFlow",
+      "sourceKey": "BPPool:Pizza Vendor/BPLane:Clerk/BPStartEvent:Order Received",
+      "targetKey": "BPPool:Pizza Vendor/BPLane:Clerk/BPTask:Validate Order"
+    },
+    {
+      "bpmn": {
+        "conditionType": "none",
+        "elementKind": "sequence_flow"
+      },
+      "key": "BPSequenceFlow|BPPool:Pizza Vendor/BPLane:Clerk/BPTask:Validate Order|BPPool:Pizza Vendor/BPLane:Clerk/BPGateway:Order Valid?||condType=none|",
+      "modelType": "BPSequenceFlow",
+      "sourceKey": "BPPool:Pizza Vendor/BPLane:Clerk/BPTask:Validate Order",
+      "targetKey": "BPPool:Pizza Vendor/BPLane:Clerk/BPGateway:Order Valid?"
+    },
+    {
+      "bpmn": {
+        "conditionType": "none",
+        "elementKind": "sequence_flow"
+      },
+      "key": "BPSequenceFlow|BPPool:Pizza Vendor/BPLane:Delivery/BPTask:Deliver Pizza|BPPool:Pizza Vendor/BPLane:Delivery/BPTask:Receive Payment||condType=none|",
+      "modelType": "BPSequenceFlow",
+      "sourceKey": "BPPool:Pizza Vendor/BPLane:Delivery/BPTask:Deliver Pizza",
+      "targetKey": "BPPool:Pizza Vendor/BPLane:Delivery/BPTask:Receive Payment"
+    },
+    {
+      "bpmn": {
+        "conditionType": "none",
+        "elementKind": "sequence_flow"
+      },
+      "key": "BPSequenceFlow|BPPool:Pizza Vendor/BPLane:Delivery/BPTask:Receive Payment|BPPool:Pizza Vendor/BPLane:Delivery/BPEndEvent:Order Delivered||condType=none|",
+      "modelType": "BPSequenceFlow",
+      "sourceKey": "BPPool:Pizza Vendor/BPLane:Delivery/BPTask:Receive Payment",
+      "targetKey": "BPPool:Pizza Vendor/BPLane:Delivery/BPEndEvent:Order Delivered"
+    },
+    {
+      "bpmn": {
+        "conditionType": "none",
+        "elementKind": "sequence_flow"
+      },
+      "key": "BPSequenceFlow|BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza|BPPool:Pizza Vendor/BPLane:Delivery/BPTask:Deliver Pizza||condType=none|",
+      "modelType": "BPSequenceFlow",
+      "sourceKey": "BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza",
+      "targetKey": "BPPool:Pizza Vendor/BPLane:Delivery/BPTask:Deliver Pizza"
+    },
+    {
+      "bpmn": {
+        "conditionType": "none",
+        "elementKind": "sequence_flow"
+      },
+      "key": "BPSequenceFlow|BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza/BPIntermediateEvent:Oven Delay|BPPool:Pizza Vendor/BPLane:Kitchen/BPTask:Notify Delay||condType=none|",
+      "modelType": "BPSequenceFlow",
+      "sourceKey": "BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza/BPIntermediateEvent:Oven Delay",
+      "targetKey": "BPPool:Pizza Vendor/BPLane:Kitchen/BPTask:Notify Delay"
+    },
+    {
+      "bpmn": {
+        "conditionType": "none",
+        "elementKind": "sequence_flow"
+      },
+      "key": "BPSequenceFlow|BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza/BPStartEvent:Start Baking|BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza/BPTask:Bake Pizza||condType=none|",
+      "modelType": "BPSequenceFlow",
+      "sourceKey": "BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza/BPStartEvent:Start Baking",
+      "targetKey": "BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza/BPTask:Bake Pizza"
+    },
+    {
+      "bpmn": {
+        "conditionType": "none",
+        "elementKind": "sequence_flow"
+      },
+      "key": "BPSequenceFlow|BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza/BPTask:Bake Pizza|BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza/BPEndEvent:Pizza Ready||condType=none|",
+      "modelType": "BPSequenceFlow",
+      "sourceKey": "BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza/BPTask:Bake Pizza",
+      "targetKey": "BPPool:Pizza Vendor/BPLane:Kitchen/BPSubProcess:Prepare Pizza/BPEndEvent:Pizza Ready"
+    },
+    {
+      "bpmn": {
+        "conditionType": "none",
+        "elementKind": "sequence_flow"
+      },
+      "key": "BPSequenceFlow|BPPool:Pizza Vendor/BPLane:Kitchen/BPTask:Notify Delay|BPPool:Pizza Vendor/BPLane:Kitchen/BPEndEvent:Delay Notified||condType=none|",
+      "modelType": "BPSequenceFlow",
+      "sourceKey": "BPPool:Pizza Vendor/BPLane:Kitchen/BPTask:Notify Delay",
+      "targetKey": "BPPool:Pizza Vendor/BPLane:Kitchen/BPEndEvent:Delay Notified"
+    }
+  ],
+  "schemaVersion": 1,
+  "scope": {
+    "kind": "diagram",
+    "rootDiagramKey": "BusinessProcessDiagram:Golden OMG BPMN 2.0 — Pizza Collaboration"
+  }
+}
