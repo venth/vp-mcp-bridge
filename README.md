@@ -394,6 +394,24 @@ To inspect Visual Paradigm Open API signatures locally without repeatedly runnin
 
 Verified Visual Paradigm 18.1 Open API quirks, headless CLI workarounds, and adapter notes are documented in [docs/vp-18-quirks.md](docs/vp-18-quirks.md).
 
+### Helper Scripts Reference
+
+All scripts under `scripts/` load optional local path overrides from `.env.local` (see `.env.local.example`).
+
+| Category | Script | Purpose |
+| --- | --- | --- |
+| **Environment** | `scripts/_vp-env.sh` | Shared VP installation/path resolver (**`source`-only**; not invoked directly). |
+| **Build & Deploy** | `scripts/deploy-plugin.sh` | Build and atomically deploy `vp-mcp-bridge.jar` + `plugin.xml` to Visual Paradigm Desktop. |
+| **Build & Deploy** | `scripts/link-mcp.sh` | Build `bin/vp-mcp-bridge` and atomically register it in `~/.gemini/config/mcp_config.json`. |
+| **API & Docs** | `scripts/build-vp-api-index.sh` | Extract searchable `.vp-api-index/` signatures from local `openapi.jar` (gitignored). |
+| **API & Docs** | `scripts/vp-api.sh` | Quick single-type `javap` / JavaDoc lookup against local `openapi.jar`. |
+| **Fixtures & Testing** | `scripts/run-e2e.sh` | Run Go E2E suite in `--live` or isolated `--headless` mode against Visual Paradigm. |
+| **Fixtures & Testing** | `scripts/generate-sample-fixture.sh` | Clean-room regenerate the public Apache 2.0 `test-fixtures/sample.vpp` fixture headlessly. |
+| **Fixtures & Testing** | `scripts/init-sandbox-vpp.sh` | Create a gitignored `.cache/sandbox.vpp` marked `vp-mcp-bridge:sandbox` for live tests. |
+| **Fixtures & Testing** | `scripts/fetch-omg-bpmn-xsd.sh` | Download the 5 official OMG BPMN 2.0 XSD files into `.cache/omg-bpmn-xsd/` for offline validation. |
+| **Release** | `scripts/package-release.sh` | Build release archives (`plugin.tar.gz`, cross-compiled Go binaries), `checksums.txt`, and Homebrew formula. |
+| **Release** | `scripts/publish-release.sh` | Run pre-flight checks, quality gates, tagging, GitHub Release creation, and Homebrew tap update. |
+
 ## End-to-End (E2E) Tests
 
 The E2E suite exercises the real `bin/vp-mcp-bridge` stdio server against Visual Paradigm Desktop via `./scripts/run-e2e.sh`.
@@ -441,6 +459,25 @@ To regenerate `test-fixtures/sample.vpp` cleanly from scratch (after deploying t
 ```bash
 ./scripts/generate-sample-fixture.sh
 ```
+
+### Live Visual & Golden Tests (`-tags=live`)
+
+The opt-in `//go:build live` suite (`TestGolden*` and `TestRegression*`) verifies canonical UML 2.5, SysML Requirements, and OMG *BPMN 2.0 by Example* (*Pizza Collaboration*) diagrams against four oracles (built-in linter, `modeldiff` golden snapshots, pure-Go SVG geometric invariants, and offline OMG `BPMN20.xsd` validation) with a fail-closed sandbox guard:
+
+1. **Prepare local sandbox & OMG BPMN 2.0 schemas (one-time, gitignored under `.cache/`):**
+   ```bash
+   ./scripts/init-sandbox-vpp.sh
+   ./scripts/fetch-omg-bpmn-xsd.sh
+   ```
+2. **Run the golden suite** (open `.cache/sandbox.vpp` in Visual Paradigm Desktop or point `VP_MCP_URL` at an isolated headless instance running a temporary copy of `.cache/sandbox.vpp`):
+   ```bash
+   go test -C mcp-server -tags=live -v ./e2e -run TestGolden
+   ```
+   Set `VP_REQUIRE_BPMN_XSD=1` to fail instead of skip if `xmllint` or `.cache/omg-bpmn-xsd/` is missing.
+3. **Keep generated diagrams for visual inspection** in Visual Paradigm Desktop (self-cleaning is enabled by default):
+   ```bash
+   VP_LIVE_KEEP=1 go test -C mcp-server -tags=live -v ./e2e -run TestGolden
+   ```
 
 ## Continuous Integration (GitHub Actions)
 

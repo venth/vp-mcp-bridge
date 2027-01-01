@@ -236,9 +236,12 @@ This document outlines the planned evolution of `vp-mcp-bridge` after the initia
 - [x] Hard rename `removedDiagramCount` -> `affectedDiagramCount`.
 - [x] Emit `referencedDiagrams` in diagram-scoped snapshot exports with strict `0`-diff parity across all `31/31` fixture diagrams, plus isolated temp `user.home` headless E2E plugin loading.
 
-### Package 3: Golden Specification Live Verification Suite (`//go:build live`)
-- Fully automated live tests recreating canonical reference diagrams from official specifications (OMG *BPMN 2.0 by Example*, UML 2.5, SysML Requirements) verified against three oracles: canonical semantic equality (reusing the Model Diffing engine), SVG geometric invariants (no text clipping, sibling overlap checks, positive canvas coordinates), and optional OMG BPMN 2.0 XSD validation (if confirmed in the `v0.4.2` spike).
-- Add a `sandbox.vpp` safety guard via `/health` (refusing to pollute real working `.vpp` projects unless explicitly overridden), capability-driven auto-skipping on Community Edition, and a `VP_LIVE_KEEP=1` toggle for human visual inspection.
+### Package 3: Golden Specification Live Verification Suite (`//go:build live`) *(Completed)*
+- [x] Fail-closed `sandbox.vpp` guard (`scripts/init-sandbox-vpp.sh`, `GET /health` `sandbox` flag), capability-driven edition skipping, and `VP_LIVE_KEEP=1` visual inspection toggle.
+- [x] Pure-Go SVG Geometric Invariants Oracle (`svg_parse.go` + `svg_invariants.go`) with full 2D affine transform composition (`translate`, `rotate`, `scale`, `matrix`, `skewX`/`skewY`), ellipsis truncation detection, sibling-overlap, container-containment, and Requirement clipping checks.
+- [x] Read-only pass-through `GET /diagrams/{id}/bpmn-xml` endpoint (`BpmnXmlExportService`, Go `vpclient.ExportBpmnXML`, zero MCP tool surface growth) + `BpmnConnectorGeometrySupport` for OMG `DI.xsd`-compliant BPMN edge waypoints.
+- [x] Offline OMG BPMN 2.0 XSD fetcher (`scripts/fetch-omg-bpmn-xsd.sh`) and `xmllint --nonet` validator (`bpmn_xsd_oracle.go`).
+- [x] Canonical `//go:build live` Golden Specification tests verified against linter, `modeldiff` (`ModeGolden`), SVG geometric invariants, and OMG `BPMN20.xsd`: UML 2.5 Order Processing (`ClassDiagram` + `InteractionDiagram`), SysML Braking Safety Requirements (`RequirementDiagram` + multi-hop traceability), and OMG *BPMN 2.0 by Example* *Pizza Collaboration* (`golden_bpmn_live_test.go`).
 
 ### Package 4: Geometric Layout Lint Rules (`LAYOUT-*`)
 - Pure-domain bounds checks in the built-in linter (overlapping sibling shapes, shapes overflowing `Pool`/`Lane` containers, undersized `Requirement` boxes) giving AI agents millisecond layout feedback without multi-pass PNG export loops.
