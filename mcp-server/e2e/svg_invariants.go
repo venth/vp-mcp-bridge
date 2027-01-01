@@ -176,36 +176,43 @@ func CheckSVGInvariants(svgMarkup string, opts SVGOracleOptions) ([]SVGViolation
 		}
 
 		// 3a. SVG clip-path box bounds vs text anchor coordinates.
+		// When clipCTM is invertible, evaluate containment in the clip-path's
+		// unrotated local frame so oblique rotations do not inflate the AABB.
 		for _, tn := range nonWatermarkTexts {
 			if tn.ClipRect == nil {
 				continue
 			}
-			cr := tn.ClipRect
-			if cr.Width <= 1 || cr.Height <= 1 {
+			if tn.ClipRect.Width <= 1 || tn.ClipRect.Height <= 1 {
 				violations = append(violations, SVGViolation{
 					Rule: "TEXT_CLIPPED",
 					Message: fmt.Sprintf(
 						"SVG text %q is clipped by a collapsed clipPath rect (w=%.1f h=%.1f)",
-						tn.Text, cr.Width, cr.Height,
+						tn.Text, tn.ClipRect.Width, tn.ClipRect.Height,
 					),
 				})
 				continue
 			}
-			if tn.HasY && (tn.Y < cr.Y-DefaultClipBoxTolerancePx || tn.Y > cr.Y+cr.Height+DefaultClipBoxTolerancePx) {
+			cr := tn.ClipRect
+			checkX, checkY := tn.X, tn.Y
+			if tn.hasLocalClip && tn.localClipRect != nil {
+				cr = tn.localClipRect
+				checkX, checkY = tn.localClipX, tn.localClipY
+			}
+			if tn.HasY && (checkY < cr.Y-DefaultClipBoxTolerancePx || checkY > cr.Y+cr.Height+DefaultClipBoxTolerancePx) {
 				violations = append(violations, SVGViolation{
 					Rule: "TEXT_CLIPPED",
 					Message: fmt.Sprintf(
 						"SVG text %q baseline y=%.1f falls outside clipPath vertical bounds [%.1f, %.1f]",
-						tn.Text, tn.Y, cr.Y, cr.Y+cr.Height,
+						tn.Text, checkY, cr.Y, cr.Y+cr.Height,
 					),
 				})
 			}
-			if tn.HasX && (tn.X < cr.X-DefaultClipBoxTolerancePx || tn.X > cr.X+cr.Width+DefaultClipBoxTolerancePx) {
+			if tn.HasX && (checkX < cr.X-DefaultClipBoxTolerancePx || checkX > cr.X+cr.Width+DefaultClipBoxTolerancePx) {
 				violations = append(violations, SVGViolation{
 					Rule: "TEXT_CLIPPED",
 					Message: fmt.Sprintf(
 						"SVG text %q x=%.1f falls outside clipPath horizontal bounds [%.1f, %.1f]",
-						tn.Text, tn.X, cr.X, cr.X+cr.Width,
+						tn.Text, checkX, cr.X, cr.X+cr.Width,
 					),
 				})
 			}

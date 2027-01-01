@@ -6,6 +6,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"encoding/xml"
+	"math"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -594,4 +597,237 @@ func TestWrite_BpmnFlowsAndFullLifecycle(t *testing.T) {
 			t.Fatalf("write tool %q must not be registered in --read-only mode", tool.Name)
 		}
 	}
+}
+
+func TestWrite_BpmnAutoLayoutRefreshesStaleWaypoints(t *testing.T) {
+	requireWriteAllowed(t)
+
+	session, cleanup := connectStdioSession(t)
+	t.Cleanup(cleanup)
+
+	ctx, cancel := context.WithTimeout(context.Background(), mcpCallTimeout)
+	defer cancel()
+
+	requireDiagramTypeSupportedE2E(t, ctx, "BusinessProcessDiagram")
+
+	suffix := mustUniqueSuffix(t)
+	createDiagRes, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name: "vp_create_diagram",
+		Arguments: map[string]any{
+			"diagram_type": "BusinessProcessDiagram",
+			"name":         "E2E_BPMN_AutoLayout_Waypoints_" + suffix,
+		},
+	})
+	if err != nil {
+		t.Fatalf("CallTool vp_create_diagram failed: %v", err)
+	}
+	if createDiagRes.IsError {
+		errText := extractToolText(t, createDiagRes)
+		if isEditionUnsupportedErrorE2E(errText) {
+			t.Skipf("skipping BPMN autoLayout waypoint E2E on unsupported edition: %s", errText)
+		}
+		t.Fatalf("vp_create_diagram BusinessProcessDiagram failed: %s", errText)
+	}
+	var diagram vpclient.DiagramSummary
+	if err := json.Unmarshal([]byte(extractToolText(t, createDiagRes)), &diagram); err != nil {
+		t.Fatalf("unmarshal create diagram response: %v", err)
+	}
+
+	taskA := callCreateElement(t, ctx, session, map[string]any{
+		"model_type": "Task",
+		"name":       "Stacked A " + suffix,
+	})
+	t.Cleanup(func() { bestEffortDeleteElement(t, session, taskA.ID) })
+	taskB := callCreateElement(t, ctx, session, map[string]any{
+		"model_type": "Task",
+		"name":       "Stacked B " + suffix,
+	})
+	t.Cleanup(func() { bestEffortDeleteElement(t, session, taskB.ID) })
+
+	// Place both tasks stacked at identical (40, 40) pre-layout coordinates.
+	shapeA := callAddNodeToDiagram(t, ctx, session, map[string]any{
+		"diagram_id":       diagram.ID,
+		"model_element_id": taskA.ID,
+		"x":                40,
+		"y":                40,
+		"width":            120,
+		"height":           60,
+	})
+	shapeB := callAddNodeToDiagram(t, ctx, session, map[string]any{
+		"diagram_id":       diagram.ID,
+		"model_element_id": taskB.ID,
+		"x":                40,
+		"y":                40,
+		"width":            120,
+		"height":           60,
+	})
+
+	callCreateRelationship(t, ctx, session, map[string]any{
+		"relationship_type": "SequenceFlow",
+		"from_id":           taskA.ID,
+		"to_id":             taskB.ID,
+		"diagram_id":        diagram.ID,
+		"from_shape_id":     shapeA.ID,
+		"to_shape_id":       shapeB.ID,
+		"name":              "Flow A to B",
+	})
+
+	client, err := vpclient.NewClient(testEnv.baseURL, nil)
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+
+	beforeXml, err := client.ExportBpmnXML(ctx, diagram.ID, false)
+	if err != nil {
+		t.Fatalf("ExportBpmnXML before layout: %v", err)
+	}
+	beforeWaypoints := extractBpmnEdgeWaypoints(t, beforeXml.XML)
+	t.Logf("Pre-layout BPMN edge waypoints: %+v", beforeWaypoints)
+
+	// 1. Move Task B away from stacked (40, 40) via vp_update_diagram_element (which leaves
+	// pre-existing waypoints stale at the old coordinates), then run vp_layout_diagram(auto).
+	// BpmnConnectorGeometrySupport.ensureConnectorWaypoints must detect the detached endpoint
+	// and recompute clean border-to-border waypoints matching the current bounds.
+	updRes, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name: "vp_update_diagram_element",
+		Arguments: map[string]any{
+			"diagram_id":         diagram.ID,
+			"diagram_element_id": shapeB.ID,
+			"x":                  340,
+			"y":                  180,
+		},
+	})
+	if err != nil || updRes.IsError {
+		t.Fatalf("vp_update_diagram_element failed: err=%v res=%s", err, extractToolText(t, updRes))
+	}
+
+	autoRes, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name: "vp_layout_diagram",
+		Arguments: map[string]any{
+			"diagram_id":  diagram.ID,
+			"layout_type": "auto",
+		},
+	})
+	if err != nil || autoRes.IsError {
+		t.Fatalf("vp_layout_diagram(auto) failed: err=%v res=%s", err, extractToolText(t, autoRes))
+	}
+
+	assertWaypointsAligned := func(stage string) {
+		t.Helper()
+		graph, err := client.GetDiagram(ctx, diagram.ID, vpclient.GetDiagramOptions{IncludeBounds: true})
+		if err != nil {
+			t.Fatalf("%s: GetDiagram(includeBounds=true): %v", stage, err)
+		}
+		var boundsA, boundsB *vpclient.Bounds
+		for i := range graph.Nodes {
+			n := &graph.Nodes[i]
+			if n.ID == shapeA.ID {
+				boundsA = n.Bounds
+			} else if n.ID == shapeB.ID {
+				boundsB = n.Bounds
+			}
+		}
+		if boundsA == nil || boundsB == nil {
+			t.Fatalf("%s: missing bounds: A=%+v B=%+v", stage, boundsA, boundsB)
+		}
+		if boundsA.X == boundsB.X && boundsA.Y == boundsB.Y {
+			t.Fatalf("%s: expected separated tasks, both still at (%d,%d)", stage, boundsA.X, boundsA.Y)
+		}
+
+		afterXml, err := client.ExportBpmnXML(ctx, diagram.ID, false)
+		if err != nil {
+			t.Fatalf("%s: ExportBpmnXML: %v", stage, err)
+		}
+		afterEdges := extractBpmnEdgeWaypoints(t, afterXml.XML)
+		t.Logf("%s: A=%+v B=%+v waypoints=%+v", stage, *boundsA, *boundsB, afterEdges)
+		if len(afterEdges) != 1 || len(afterEdges[0]) < 2 {
+			t.Fatalf("%s: expected 1 BPMNEdge with >= 2 waypoints, got %+v", stage, afterEdges)
+		}
+		wps := afterEdges[0]
+		const tol = 3.0
+		first, last := wps[0], wps[len(wps)-1]
+		if !pointNearShapeBorder(first[0], first[1], boundsA, tol) {
+			t.Fatalf("%s: first waypoint (%.1f, %.1f) detached from Task A %+v (waypoints=%+v)",
+				stage, first[0], first[1], *boundsA, wps)
+		}
+		if !pointNearShapeBorder(last[0], last[1], boundsB, tol) {
+			t.Fatalf("%s: last waypoint (%.1f, %.1f) detached from Task B %+v (waypoints=%+v)",
+				stage, last[0], last[1], *boundsB, wps)
+		}
+	}
+
+	assertWaypointsAligned("after_move_and_auto_layout")
+
+	// 2. Run openAndLayoutDiagram (hierarchical left_to_right) followed by auto layout so VP
+	// relocates both shapes and re-routes the connector; confirm post-layout waypoints stay
+	// aligned with the relocated shape bounds (not stale at (40, 40)).
+	for _, tc := range []struct {
+		stage string
+		args  map[string]any
+	}{
+		{"after_hierarchical_ltr", map[string]any{"diagram_id": diagram.ID, "layout_type": "hierarchical", "orientation": "left_to_right"}},
+		{"after_post_open_auto", map[string]any{"diagram_id": diagram.ID, "layout_type": "auto"}},
+	} {
+		res, err := session.CallTool(ctx, &mcp.CallToolParams{
+			Name:      "vp_layout_diagram",
+			Arguments: tc.args,
+		})
+		if err != nil || res.IsError {
+			t.Fatalf("%s: vp_layout_diagram failed: err=%v res=%s", tc.stage, err, extractToolText(t, res))
+		}
+		assertWaypointsAligned(tc.stage)
+	}
+}
+
+func extractBpmnEdgeWaypoints(t *testing.T, xmlMarkup string) [][][2]float64 {
+	t.Helper()
+	dec := xml.NewDecoder(strings.NewReader(xmlMarkup))
+	var edges [][][2]float64
+	inEdge := false
+	var current [][2]float64
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			break
+		}
+		switch el := tok.(type) {
+		case xml.StartElement:
+			switch el.Name.Local {
+			case "BPMNEdge":
+				inEdge = true
+				current = nil
+			case "waypoint":
+				if inEdge {
+					var x, y float64
+					for _, a := range el.Attr {
+						if a.Name.Local == "x" {
+							x, _ = strconv.ParseFloat(a.Value, 64)
+						} else if a.Name.Local == "y" {
+							y, _ = strconv.ParseFloat(a.Value, 64)
+						}
+					}
+					current = append(current, [2]float64{x, y})
+				}
+			}
+		case xml.EndElement:
+			if el.Name.Local == "BPMNEdge" && inEdge {
+				edges = append(edges, current)
+				inEdge = false
+			}
+		}
+	}
+	return edges
+}
+
+func pointNearShapeBorder(x, y float64, b *vpclient.Bounds, tol float64) bool {
+	left := float64(b.X)
+	top := float64(b.Y)
+	right := float64(b.X + b.Width)
+	bottom := float64(b.Y + b.Height)
+	if x < left-tol || x > right+tol || y < top-tol || y > bottom+tol {
+		return false
+	}
+	nearVertical := math.Abs(x-left) <= tol || math.Abs(x-right) <= tol
+	nearHorizontal := math.Abs(y-top) <= tol || math.Abs(y-bottom) <= tol
+	return nearVertical || nearHorizontal
 }

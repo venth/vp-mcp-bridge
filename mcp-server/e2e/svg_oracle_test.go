@@ -855,6 +855,44 @@ func TestSVGOracle_2DAffineTransforms(t *testing.T) {
 		}
 		assertHasViolationRule(t, violations, "TEXT_CLIPPED")
 	})
+
+	t.Run("oblique -45 deg rotated clipPath detects out-of-bounds text in local frame", func(t *testing.T) {
+		outsideSVG := `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400">
+			<defs>
+				<clipPath id="c"><rect x="0" y="0" width="120" height="40"/></clipPath>
+			</defs>
+			<g transform="translate(180,200) rotate(-45)" clip-path="url(#c)">
+				<text x="50" y="70">Outside</text>
+			</g>
+		</svg>`
+
+		outsideViolations, err := e2e.CheckSVGInvariants(outsideSVG, e2e.SVGOracleOptions{
+			ExpectedLabels: []string{"Outside"},
+		})
+		if err != nil {
+			t.Fatalf("CheckSVGInvariants(outside) error: %v", err)
+		}
+		assertHasViolationRule(t, outsideViolations, "TEXT_CLIPPED")
+
+		insideSVG := `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400">
+			<defs>
+				<clipPath id="c"><rect x="0" y="0" width="120" height="40"/></clipPath>
+			</defs>
+			<g transform="translate(180,200) rotate(-45)" clip-path="url(#c)">
+				<text x="50" y="25">Inside</text>
+			</g>
+		</svg>`
+
+		insideViolations, err := e2e.CheckSVGInvariants(insideSVG, e2e.SVGOracleOptions{
+			ExpectedLabels: []string{"Inside"},
+		})
+		if err != nil {
+			t.Fatalf("CheckSVGInvariants(inside) error: %v", err)
+		}
+		if len(insideViolations) != 0 {
+			t.Fatalf("expected 0 violations for text inside oblique clipPath, got: %+v", insideViolations)
+		}
+	})
 }
 
 func approxEq(a, b float64) bool {

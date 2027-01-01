@@ -62,6 +62,8 @@ cleanup() {
   done
 }
 trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 downloaded=0
 skipped=0
@@ -78,7 +80,7 @@ for file in "${XSD_FILES[@]}"; do
 
   url="${BASE_URL}/${file}"
   echo "Downloading ${url} -> ${dest}"
-  curl -fsSL "${url}" -o "${tmp}"
+  curl -fsSL --connect-timeout 15 --max-time 60 "${url}" -o "${tmp}"
 
   if [[ ! -s "${tmp}" ]]; then
     echo "ERROR: Downloaded file is empty: ${url}" >&2

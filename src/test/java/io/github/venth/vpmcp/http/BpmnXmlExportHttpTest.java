@@ -16,6 +16,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -144,6 +145,56 @@ class BpmnXmlExportHttpTest {
                   .build(),
               HttpResponse.BodyHandlers.ofString());
       assertThat(postRes.statusCode()).isEqualTo(405);
+    }
+  }
+
+  @Test
+  void bpmnXmlJsonSerializationDisablesHtmlEscapingToPreventWireBloat() throws Exception {
+    String tagChunk =
+        "<task id=\"t\" name=\"A &amp; B\"><incoming>f1</incoming><outgoing>f2</outgoing></task>";
+    StringBuilder xmlBuilder =
+        new StringBuilder(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><definitions xmlns=\"http://www.omg.org/spec/BPMN/20100524/MODEL\">");
+    // Build a ~9.5 MiB raw XML payload to confirm it stays well below the 16 MiB Go client cap.
+    while (xmlBuilder.length() < 9_500_000) {
+      xmlBuilder.append(tagChunk);
+    }
+    xmlBuilder.append("</definitions>");
+    String largeXml = xmlBuilder.toString();
+
+    VpGateway gateway =
+        new StubReadGateway() {
+          @Override
+          public Optional<BpmnXmlExportDto> exportBpmnXml(
+              String diagramId, boolean includeVpExtensions) {
+            return Optional.of(BpmnXmlExportDto.of(diagramId, includeVpExtensions, largeXml));
+          }
+        };
+
+    try (LoopbackHttpServer server = new LoopbackHttpServer(gateway, 0)) {
+      server.start();
+      int port = server.getPort();
+
+      HttpResponse<byte[]> res =
+          http.send(
+              HttpRequest.newBuilder(
+                      URI.create("http://127.0.0.1:" + port + "/diagrams/diag-large/bpmn-xml"))
+                  .GET()
+                  .build(),
+              HttpResponse.BodyHandlers.ofByteArray());
+      assertThat(res.statusCode()).isEqualTo(200);
+
+      byte[] wireBytes = res.body();
+      String wireBody = new String(wireBytes, StandardCharsets.UTF_8);
+      assertThat(wireBody)
+          .doesNotContain("\\u003c")
+          .doesNotContain("\\u003e")
+          .doesNotContain("\\u003d")
+          .doesNotContain("\\u0026");
+      assertThat(wireBytes.length).isLessThan(12 * 1024 * 1024);
+
+      JsonObject parsed = JsonParser.parseString(wireBody).getAsJsonObject();
+      assertThat(parsed.get("xml").getAsString()).isEqualTo(largeXml);
     }
   }
 

@@ -19,12 +19,16 @@ type SVGRect struct {
 
 // SVGText represents a rendered <text> or <tspan> node in SVG canvas coordinates.
 type SVGText struct {
-	Text     string
-	X        float64
-	Y        float64
-	HasX     bool
-	HasY     bool
-	ClipRect *SVGRect
+	Text          string
+	X             float64
+	Y             float64
+	HasX          bool
+	HasY          bool
+	ClipRect      *SVGRect
+	localClipRect *SVGRect
+	localClipX    float64
+	localClipY    float64
+	hasLocalClip  bool
 }
 
 // SVGPoint represents a 2D point in SVG canvas coordinates.
@@ -77,6 +81,26 @@ func (m svgMatrix) multiply(o svgMatrix) svgMatrix {
 
 func (m svgMatrix) applyPoint(x, y float64) (float64, float64) {
 	return m.a*x + m.c*y + m.e, m.b*x + m.d*y + m.f
+}
+
+func (m svgMatrix) invert() (svgMatrix, bool) {
+	det := m.a*m.d - m.b*m.c
+	if math.Abs(det) <= 1e-9 {
+		return svgMatrix{}, false
+	}
+	invDet := 1.0 / det
+	invA := m.d * invDet
+	invB := -m.b * invDet
+	invC := -m.c * invDet
+	invD := m.a * invDet
+	return svgMatrix{
+		a: invA,
+		b: invB,
+		c: invC,
+		d: invD,
+		e: -(invA*m.e + invC*m.f),
+		f: -(invB*m.e + invD*m.f),
+	}, true
 }
 
 // applyRect transforms all four corners of the local rectangle (x, y, w, h)
@@ -148,7 +172,27 @@ func ParseSVG(svgMarkup string) (ParsedSVG, error) {
 	var inText, activeTspan bool
 	var curText, curTspan SVGText
 	var curTextLocalX, curTextLocalY float64
+	var curTextClipRef string
+	var curTextClipCTM svgMatrix
 	var textBuf, tspanBuf strings.Builder
+
+	attachClip := func(dst *SVGText, ref string, clipCTM svgMatrix) {
+		if ref == "" {
+			return
+		}
+		cr, ok := clipRects[ref]
+		if !ok {
+			return
+		}
+		tc := clipCTM.applyRect(cr.X, cr.Y, cr.Width, cr.Height)
+		dst.ClipRect = &tc
+		if inv, invertible := clipCTM.invert(); invertible {
+			crCopy := cr
+			dst.localClipRect = &crCopy
+			dst.localClipX, dst.localClipY = inv.applyPoint(dst.X, dst.Y)
+			dst.hasLocalClip = true
+		}
+	}
 
 	for {
 		tok, err := dec.Token()
@@ -250,12 +294,8 @@ func ParseSVG(svgMarkup string) (ParsedSVG, error) {
 					var hasX, hasY bool
 					curTextLocalX, curTextLocalY, hasX, hasY = parseXYAttrs(t.Attr, 0, 0)
 					curText = makeSVGText(elemCTM, curTextLocalX, curTextLocalY, hasX, hasY)
-					if ref, clipCTM := activeClipRef(); ref != "" {
-						if cr, ok := clipRects[ref]; ok {
-							tc := clipCTM.applyRect(cr.X, cr.Y, cr.Width, cr.Height)
-							curText.ClipRect = &tc
-						}
-					}
+					curTextClipRef, curTextClipCTM = activeClipRef()
+					attachClip(&curText, curTextClipRef, curTextClipCTM)
 				}
 
 			case "tspan":
@@ -270,6 +310,7 @@ func ParseSVG(svgMarkup string) (ParsedSVG, error) {
 						curTspan.X, curTspan.Y = updated.X, updated.Y
 						curTspan.HasX = curTspan.HasX || updated.HasX
 						curTspan.HasY = curTspan.HasY || updated.HasY
+						attachClip(&curTspan, curTextClipRef, curTextClipCTM)
 					}
 				}
 			}
