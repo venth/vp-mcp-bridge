@@ -210,8 +210,8 @@ func TestDispatchSubcommand(t *testing.T) {
 }
 
 func TestServerVersion(t *testing.T) {
-	if version != "0.4.2" {
-		t.Fatalf("got version %q, want %q", version, "0.4.2")
+	if version != "0.5.0" {
+		t.Fatalf("got version %q, want %q", version, "0.5.0")
 	}
 
 	client, err := vpclient.NewClient("http://127.0.0.1:19876", nil)
@@ -239,7 +239,7 @@ func TestServerVersion(t *testing.T) {
 	if initRes == nil || initRes.ServerInfo == nil {
 		t.Fatalf("InitializeResult or ServerInfo is nil")
 	}
-	if initRes.ServerInfo.Version != "0.4.2" {
-		t.Fatalf("InitializeResult.ServerInfo.Version = %q, want %q", initRes.ServerInfo.Version, "0.4.2")
+	if initRes.ServerInfo.Version != "0.5.0" {
+		t.Fatalf("InitializeResult.ServerInfo.Version = %q, want %q", initRes.ServerInfo.Version, "0.5.0")
 	}
 }

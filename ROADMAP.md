@@ -215,9 +215,9 @@ This document outlines the planned evolution of `vp-mcp-bridge` after the initia
 
 ---
 
-## v0.5.0 — Semantic Diffing, Golden Live Verification, Layout Linting & Decision Tables (In Progress)
+## v0.5.0 — Semantic Diffing, Runtime Capabilities & Golden Live Verification (Released)
 
-**Milestone Goal:** Elevate end-to-end model correctness and AI autonomy with semantic model diffing, automated Golden Specification live tests, zero-PNG geometric layout linting, client-agnostic guide retrieval, and Decision Table support (scoped by `v0.4.2` spike findings).
+**Milestone Goal:** Elevate end-to-end model correctness and verification rigor with semantic model diffing (`snapshot`/`diff` CLI + Go library), structured runtime capabilities discovery, sequence diagram ergonomics and safe repository cleanup, and an automated Golden Specification live verification suite backed by SVG geometric invariants and offline OMG BPMN 2.0 XSD validation.
 
 ### Package 1: Semantic Model Diffing (CLI + Go Library) *(Completed)*
 - [x] Java read-only snapshot wire endpoints (`GET /snapshot`, `GET /diagrams/{id}/snapshot`, `schemaVersion: 1`, `ReadRequestHandler` extraction) per `docs/spikes/model-diffing.md`.
@@ -243,36 +243,28 @@ This document outlines the planned evolution of `vp-mcp-bridge` after the initia
 - [x] Offline OMG BPMN 2.0 XSD fetcher (`scripts/fetch-omg-bpmn-xsd.sh`) and `xmllint --nonet` validator (`bpmn_xsd_oracle.go`).
 - [x] Canonical `//go:build live` Golden Specification tests verified against linter, `modeldiff` (`ModeGolden`), SVG geometric invariants, and OMG `BPMN20.xsd`: UML 2.5 Order Processing (`ClassDiagram` + `InteractionDiagram`), SysML Braking Safety Requirements (`RequirementDiagram` + multi-hop traceability), and OMG *BPMN 2.0 by Example* *Pizza Collaboration* (`golden_bpmn_live_test.go`).
 
-### Package 4: Geometric Layout Lint Rules (`LAYOUT-*`)
-- Pure-domain bounds checks in the built-in linter (overlapping sibling shapes, shapes overflowing `Pool`/`Lane` containers, undersized `Requirement` boxes) giving AI agents millisecond layout feedback without multi-pass PNG export loops.
-
-### Package 5: Guide Discoverability & Agent Skill (`vp_get_guide` + `SKILL.md`)
-- [ ] **Actionable Error Standard (Cross-Cutting):** Standardize validation and guard error messages (`400`/`409`/`422`) across HTTP/MCP boundaries so every rejection states both the **concrete cause** (e.g., cycle path, edition limit, unsupported diagram layout) and a **suggested next action** (including relevant `vp_get_guide` topic pointers where applicable), retrofitting legacy handlers for consistency.
-- Add a lightweight read-only `vp_get_guide(topic)` tool mirroring `vp://guides/*` and mention available guide topics in `ServerOptions.Instructions` so MCP clients that do not auto-surface MCP Resources (e.g., Antigravity) reliably fetch notation guides on demand.
-- Ship a thin, workflow-focused `skills/visual-paradigm/SKILL.md` in the repository (topic trigger, high-level modeling/linting conventions, and pointers to `vp_get_guide` / `vp://guides/*` — keeping detailed notation specs single-sourced in the Go server).
-
-### Package 6: VP Decision Tables (`IDTB*` / `IDM*`)
-- Read/write modeling support strictly scoped to the API surface verified in `docs/spikes/decision-tables.md`.
-
-### Package 7: Spike — Use Case Details (Flow of Events) & Business Rules (`BusinessRuleEditorDiagram`)
-- Audit `.vp-api-index/` and run a disposable VP 18.1 Enterprise probe for structured Use Case scenario flows (main/alternative/exception flows, pre/post-conditions) and Business Rules (creation, linking to Use Cases / Requirements / BPMN tasks, and CE vs. EE capability gating), delivering `docs/spikes/use-case-details-and-business-rules.md`.
-
-### Package 8: Seam Hygiene, Rollback Symmetry & Cross-Language Guardrails
-- Resolve remaining structural and rollback findings from `docs/reviews/v0.4.2-seam-review.md`: fix `BatchDiagramStepExecutor` pre-existing model containment rollback (`F3`), restore `CaptionResetHelper` symmetry in `BatchSnapshotManager` (`F4`), evaluate complex `update_element` rollback (`attribute`/`operation`/`bpmn`), and tighten hexagonal package-direction assertions in `ArchitectureBoundaryTest` (`F11`). (`F9` is delivered in Package 2b.)
-  - Introduce a shared Java unit-test state-invariance helper (`FakeVpProjectSnapshot.assertUnchanged(...)`) covering write-failure and batch-rollback tests.
-- Add Java `VpOpenApiGuardrailsTest` (separated from `ArchitectureBoundaryTest`): ban `IdentityHashMap` on VP objects, and enforce Single Quirk Gateways for `getHTMLDocumentation()`, `PROP_TRANSIT_*`, and `IModelElement.delete()` via `ElementDeletionSupport`.
-- Add Go (`mcp-server`) guardrails: static `arch_test.go` (strict internal DAG including `internal/mcpserver` !-> `internal/modeldiff`, ban `time.Now`/`math/rand` in `modeldiff`, ban `os.Exit` outside `cmd/`, skip `bin/`, soft line-count ratchet `<= 750` lines for new production Go files with frozen ceilings for existing large files) plus reflective `contract_test.go` in `internal/modeldiff` (adversarial ID/order invariance, `BeforeHash != AfterHash <=> !Equal`, reflective `StripIDs`/`IgnoreDocumentation`/`\r` scan).
-
 ---
 
 ## Future / Backlog
 
 Prioritized backlog based on verified Visual Paradigm 18.1 `openapi.jar` capabilities:
 
-1. **ArchiMate (3.x / 4):** Dedicated element and relationship interfaces (selecting target version per diagram).
-2. **Physical ERD:** `IDBTable`, `IDBColumn`, `IDBForeignKey`, `IDBIndex`.
-3. **Windows Native Tooling:** PowerShell equivalents for helper scripts (`scripts/*.ps1`) and Windows Visual Paradigm installation auto-detection in the E2E harness.
-4. **Sequence Diagram In-Place Message Repositioning:** Extend `vp_update_diagram_element` (and batch updates) to support vertical `y` repositioning of existing `IMessageUIModel` connectors on `InteractionDiagram` via `IConnectorUIModel.clearPoints()` + `addPoint(...)` (preserving 4-point self-message loops and auto-extending lifelines) without delete-and-recreate.
+1. **Geometric Layout Lint Rules (`LAYOUT-*`):** Pure-domain bounds checks in the built-in linter (overlapping sibling shapes, shapes overflowing `Pool`/`Lane` containers, undersized `Requirement` boxes) giving AI agents millisecond layout feedback without multi-pass PNG export loops.
+2. **Guide Discoverability, Agent Skill & Actionable Error Standard (`vp_get_guide` + `SKILL.md`):**
+   - Standardize validation and guard error messages (`400`/`409`/`422`) across HTTP/MCP boundaries so every rejection states both the concrete cause (e.g., cycle path, edition limit, unsupported diagram layout) and a suggested next action (including relevant `vp_get_guide` topic pointers where applicable), retrofitting legacy handlers for consistency.
+   - Add a lightweight read-only `vp_get_guide(topic)` tool mirroring `vp://guides/*` and mention available guide topics in `ServerOptions.Instructions` so MCP clients that do not auto-surface MCP Resources (e.g., Antigravity) reliably fetch notation guides on demand.
+   - Ship a thin, workflow-focused `skills/visual-paradigm/SKILL.md` in the repository (topic trigger, high-level modeling/linting conventions, and pointers to `vp_get_guide` / `vp://guides/*` — keeping detailed notation specs single-sourced in the Go server).
+3. **VP Decision Tables (`IDTB*` / `IDM*`):** Read/write modeling support strictly scoped to the API surface verified in `docs/spikes/decision-tables.md`.
+4. **Spike — Use Case Details (Flow of Events) & Business Rules (`BusinessRuleEditorDiagram`):** Audit `.vp-api-index/` and run a disposable VP 18.1 Enterprise probe for structured Use Case scenario flows (main/alternative/exception flows, pre/post-conditions) and Business Rules (creation, linking to Use Cases / Requirements / BPMN tasks, and CE vs. EE capability gating), delivering `docs/spikes/use-case-details-and-business-rules.md`.
+5. **Seam Hygiene, Rollback Symmetry & Cross-Language Guardrails:**
+   - Resolve remaining structural and rollback findings from `docs/reviews/v0.4.2-seam-review.md`: fix `BatchDiagramStepExecutor` pre-existing model containment rollback (`F3`), restore `CaptionResetHelper` symmetry in `BatchSnapshotManager` (`F4`), evaluate complex `update_element` rollback (`attribute`/`operation`/`bpmn`), and tighten hexagonal package-direction assertions in `ArchitectureBoundaryTest` (`F11`). (`F9` is delivered in `v0.5.0` Package 2b.)
+   - Introduce a shared Java unit-test state-invariance helper (`FakeVpProjectSnapshot.assertUnchanged(...)`) covering write-failure and batch-rollback tests.
+   - Add Java `VpOpenApiGuardrailsTest` (separated from `ArchitectureBoundaryTest`): ban `IdentityHashMap` on VP objects, and enforce Single Quirk Gateways for `getHTMLDocumentation()`, `PROP_TRANSIT_*`, and `IModelElement.delete()` via `ElementDeletionSupport`.
+   - Add Go (`mcp-server`) guardrails: static `arch_test.go` (strict internal DAG including `internal/mcpserver` !-> `internal/modeldiff`, ban `time.Now`/`math/rand` in `modeldiff`, ban `os.Exit` outside `cmd/`, skip `bin/`, soft line-count ratchet `<= 750` lines for new production Go files with frozen ceilings for existing large files) plus reflective `contract_test.go` in `internal/modeldiff` (adversarial ID/order invariance, `BeforeHash != AfterHash <=> !Equal`, reflective `StripIDs`/`IgnoreDocumentation`/`\r` scan).
+6. **ArchiMate (3.x / 4):** Dedicated element and relationship interfaces (selecting target version per diagram).
+7. **Physical ERD:** `IDBTable`, `IDBColumn`, `IDBForeignKey`, `IDBIndex`.
+8. **Windows Native Tooling:** PowerShell equivalents for helper scripts (`scripts/*.ps1`) and Windows Visual Paradigm installation auto-detection in the E2E harness.
+9. **Sequence Diagram In-Place Message Repositioning:** Extend `vp_update_diagram_element` (and batch updates) to support vertical `y` repositioning of existing `IMessageUIModel` connectors on `InteractionDiagram` via `IConnectorUIModel.clearPoints()` + `addPoint(...)` (preserving 4-point self-message loops and auto-extending lifelines) without delete-and-recreate.
 
 ---
 
