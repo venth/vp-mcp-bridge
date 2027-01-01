@@ -21,7 +21,7 @@ import (
 
 const envReadOnly = "VP_MCP_READ_ONLY"
 
-var version = "0.4.2"
+var version = "0.5.0"
 
 type config struct {
 	ReadOnly    bool

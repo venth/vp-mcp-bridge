@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2027-01-01
+
+### Added
+- **Semantic Model Diffing (`snapshot` & `diff` CLI + Go Library)**:
+  - Added `vp-mcp-bridge snapshot` and `vp-mcp-bridge diff` CLI subcommands (`--mode=project` and `--mode=golden`, deterministic exit codes `0` identical / `1` semantic diff / `2` error) to capture geometry-noise-free project or diagram snapshots and compare them semantically.
+  - Added read-only bridge endpoints `GET /snapshot` and `GET /diagrams/{id}/snapshot` (`schemaVersion: 1`, with `referencedDiagrams` for diagram-scoped snapshots and strict 0-diff parity across all `31/31` fixture diagrams) alongside the extracted `ReadRequestHandler`.
+  - Added reusable Go `internal/modeldiff` canonicalization and semantic diffing library (strict `ValidateWire`, resilient `Canonicalize` with ID-free `~dangling` sentinels, Myers/LCS sequence alignment, and `AssertMatchesGoldenSnapshot`).
+- **Runtime Capabilities & Startup Diagnostics**:
+  - Surfaced structured runtime `capabilities` (`edition_tier`, `diagram_types`, `export_formats`, `resolution_source`) consistently across `GET /health`, `vp_get_project_info` / `vp://project`, and `vp-mcp-bridge doctor`, so AI agents, CLI diagnostics, and tests query concrete runtime support instead of parsing raw edition strings.
+  - Announced plugin startup, version, loopback bridge URL, and resolved edition/capabilities cleanly in `vp.log` (and Message Pane when available, headless-safe).
+- **Diagram Deletion & Sequence Diagram Ergonomics**:
+  - Added `vp_delete_diagram` (Write, requires `confirm=true`) — deletes a diagram canvas while preserving shared models on structural diagrams (e.g. `ClassDiagram`), cascading diagram-local models on `InteractionDiagram`, and detaching `subDiagram` links cleanly.
+  - Added Sequence `Message` auto-stacking with optional `message_y`, 4-point self-message routing, default `300px` lifeline height with automatic lifeline height extension, and explicit `HTTP 422` rejection in `vp_layout_diagram` on `InteractionDiagram`.
+- **Golden Specification Live Verification & BPMN 2.0 XML Export**:
+  - Added opt-in `//go:build live` Golden Specification suite (`TestGolden*`) covering UML 2.5 Order Processing (`ClassDiagram` + `InteractionDiagram`), SysML Braking Safety Requirements (`RequirementDiagram` + multi-hop traceability), and OMG *BPMN 2.0 by Example* (*Pizza Collaboration*), verified simultaneously against the built-in linter, `modeldiff` (`ModeGolden`), a pure-Go SVG geometric invariants oracle (full 2D affine transform composition, local clip-path support, truncation/overlap/containment checks), and offline OMG `BPMN20.xsd` validation via `scripts/fetch-omg-bpmn-xsd.sh` + `xmllint --nonet`.
+  - Added fail-closed `sandbox.vpp` live test guard (`scripts/init-sandbox-vpp.sh`, `GET /health` `sandbox` flag), capability-driven edition skipping, and `VP_LIVE_KEEP=1` visual inspection mode.
+  - Added read-only `GET /diagrams/{id}/bpmn-xml` endpoint (`BpmnXmlExportService`, `vpclient.ExportBpmnXML`) and `BpmnConnectorGeometrySupport` so API-created BPMN connectors emit OMG `DI.xsd`-compliant waypoints in headless and live exports.
+
+### Changed
+- **Consistent Edition-Gating & Deletion Field Naming**:
+  - Standardized `HTTP 422` mapping for edition-gated `UnsupportedOperationException` errors across single endpoints and aligned wire casing for shared `capabilities` across `/health` and `/project`.
+  - Renamed `removedDiagramCount` -> `affectedDiagramCount` on element deletion responses.
+  - Isolated headless E2E plugin execution under a temporary `-Duser.home` so headless runs never touch the user's live Visual Paradigm Desktop plugins directory.
+
+### Fixed
+- **Safe Repository Cleanup & Generalization Cycle Prevention**:
+  - Added `ElementDeletionSupport` to clean up incident relationships before `IModelElement.delete()`, preventing dangling relationship references and enabling strict 0-violation `ValidateWire` snapshots (removing `snapshot_allowlist.go`).
+  - Added creation-time `HTTP 409` `IGeneralization` cycle detection (1/2/N-cycles) across single-endpoint, batch `dry_run: true`, and batch `dry_run: false` paths.
+
 ## [0.4.2] - 2026-12-29
 
 ### Added

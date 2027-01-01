@@ -5,7 +5,7 @@ A local loopback bridge and [Model Context Protocol (MCP)](https://modelcontextp
 `vp-mcp-bridge` consists of two components:
 
 1. **Java Plugin (`vp-mcp-bridge.jar`)** — Runs inside Visual Paradigm Desktop, exposes a loopback-only (`127.0.0.1:19876`) JSON HTTP API marshaled onto the Swing Event Dispatch Thread (EDT), and provides one-click UML/BPMN diagram linting directly in the Visual Paradigm UI.
-2. **Go CLI & MCP Server (`vp-mcp-bridge`)** — Runs as a stdio MCP server by default (with `--read-only` support), and includes `install-plugin`, `configure-client`, `doctor`, and `version` subcommands for turnkey setup and diagnostics.
+2. **Go CLI & MCP Server (`vp-mcp-bridge`)** — Runs as a stdio MCP server by default (with `--read-only` support), and includes `install-plugin`, `configure-client`, `doctor`, `snapshot`, `diff`, and `version` subcommands for turnkey setup, diagnostics, and semantic model diffing.
 
 ## Installation (Recommended: Homebrew)
 
@@ -43,7 +43,7 @@ vp-mcp-bridge.jar (Visual Paradigm Java Plugin + UI Linter)
 Visual Paradigm Open API (active project repository & diagrams)
 ```
 
-## MCP Tools (28 Total: 13 Read-Only, 15 Write)
+## MCP Tools (29 Total: 13 Read-Only, 16 Write)
 
 ### Read-Only Tools (13)
 
@@ -51,8 +51,8 @@ All 13 read-only tools remain available in both default mode and `--read-only` /
 
 | Tool | Description |
 | --- | --- |
-| `vp_health` | Check whether Visual Paradigm Desktop and the `vp-mcp-bridge` plugin are reachable, which project is currently open, and report running `pluginVersion` (and optional `vpVersion`). |
-| `vp_get_project_info` | Inspect active project metadata: name, backing file status (safe basename only), dirty/unsaved state, diagram count and counts by type, total model element count, and Visual Paradigm edition. |
+| `vp_health` | Check whether Visual Paradigm Desktop and the `vp-mcp-bridge` plugin are reachable, which project is currently open, and report running `pluginVersion`, `vpVersion`, and structured runtime `capabilities`. |
+| `vp_get_project_info` | Inspect active project metadata: name, backing file status (safe basename only), dirty/unsaved state, diagram count and counts by type, total model element count, Visual Paradigm edition, and runtime `capabilities`. |
 | `vp_list_packages` | Return a fast structural hierarchy of container elements (`Package`, `Model`, `Subsystem`) in the repository with optional `root_element_id` and `max_depth` (`1–20`, default `5`). |
 | `vp_get_model_tree` | Traverse the hierarchical model repository tree including off-diagram elements. Supports `root_element_id`, `max_depth` (`1–10`, default `3`), `types`, `off_diagram_only`, and `max_nodes` (`1–2000`, default `500`). |
 | `vp_find_orphan_elements` | Audit repository hygiene by finding model elements with zero diagram views (excluding VP internal metadata, relationships, structural sub-elements, and containers) and duplicate element names (`same_package` or `global` scope). |
@@ -65,9 +65,9 @@ All 13 read-only tools remain available in both default mode and `--read-only` /
 | `vp_export_diagram_image` | Export a diagram (`diagram_id`) as a visual image (`format`: `png` default or `svg`; optional `scale`: `0.25–4.0`, default `1.0`) for multimodal visual inspection without writing to arbitrary local paths. Returns MCP `ImageContent` (`image/png`) for PNG or SVG markup text for SVG. |
 | `vp_validate_diagram` | Run the deterministic built-in UML & BPMN 2.0 linter on `diagram_id` (with optional `min_severity`: `info`, `warning`, `error`), returning structured violations with rule ID, severity, affected element/shape IDs, architectural rationale, and remediation suggestion. Also available directly inside Visual Paradigm via **Tools -> Lint Active Diagram** and the diagram context menu. |
 
-### Write Tools (15)
+### Write Tools (16)
 
-Write tools mutate the currently open Visual Paradigm project inside a Visual Paradigm project transaction on the Swing EDT. **All 15 write tools are excluded in `--read-only` / `VP_MCP_READ_ONLY` mode.**
+Write tools mutate the currently open Visual Paradigm project inside a Visual Paradigm project transaction on the Swing EDT. **All 16 write tools are excluded in `--read-only` / `VP_MCP_READ_ONLY` mode.**
 
 | Tool | Description |
 | --- | --- |
@@ -81,6 +81,7 @@ Write tools mutate the currently open Visual Paradigm project inside a Visual Pa
 | `vp_create_relationship` | Create a UML (`Association`, `Dependency`, `Generalization`, `Realization`, `Usage`, `Message`) or BPMN 2.0 (`BPSequenceFlow`/`SequenceFlow`, `BPMessageFlow`/`MessageFlow`) relationship between `from_id` and `to_id`, optionally drawing a visual connector on `diagram_id` (with optional `from_shape_id` / `to_shape_id` disambiguation). For `Message`, supports `message_kind` (`synch` default, `asynch`, `reply`, `create`, `destroy`, `send`), `operation_id`, and `guard`. For BPMN flows, supports the `bpmn` sub-object (`condition_type`, `condition_expression`, `is_default` for `SequenceFlow`; `message_name` for `MessageFlow`). |
 | `vp_create_combined_fragment` | Create a UML `CombinedFragment` (`operator`: `alt`, `opt`, `loop`, `par`, `break`, `critical`, `neg`, `assert`, `ignore`, `consider`, `strict`, `seq`) with ordered `operands` (`name`, `guard`), optional `covered_lifeline_ids`, optional bounds (`x`, `y`, `width`, `height`), and place it on a target `InteractionDiagram` (`diagram_id`) in a single EDT transaction. |
 | `vp_remove_diagram_element` | Remove a visual shape or connector (`shape_id`) from a specific diagram (`diagram_id`) without deleting the underlying model element from the repository. |
+| `vp_delete_diagram` | Permanently delete a diagram canvas (`diagram_id`) from the project, preserving shared models on structural diagrams (e.g. `ClassDiagram`), cascading diagram-local models on `InteractionDiagram`, and detaching `subDiagram` links. **Requires `confirm=true`.** |
 | `vp_delete_element` | Permanently delete a model element, its child elements, and all of its diagram views from the project repository. **Requires `confirm=true`.** When `confirm` is omitted or `false`, the call is rejected with an impact summary reporting the number of child elements and diagram views that would be affected. |
 | `vp_save_project` | Explicitly save the currently open Visual Paradigm project in place to its backing `.vpp` file. Fails cleanly without opening a dialog if the project has no backing file. |
 | `vp_create_traceability_link` | Idempotently create a `transit` (VP Model Transitor) or `trace` (UML `«trace»` dependency relationship) traceability link from `source_id` (upstream) to `target_id` (downstream). |
@@ -498,7 +499,7 @@ The GitHub Actions workflow in [.github/workflows/ci.yml](.github/workflows/ci.y
 
 ## Roadmap
 
-Completed and in-progress releases (`v0.1.0`, `v0.2.0`, `v0.3.0`, `v0.4.0`, `v0.4.1`, and `v0.4.2` — Rich UML Activity/State/Component/Deployment, Requirements & Test Cases, deterministic UML/BPMN linter in MCP and Visual Paradigm UI with undockable non-modal window, turnkey Homebrew + `configure-client` CLI distribution, adapter modularization, embedded `vp://guides/*` resources, caption/bounds rendering fixes, and opt-in live visual regression tests) plus upcoming priorities (semantic model diffing, runtime capabilities, Golden live verification, layout linting, VP Decision Tables, physical ERD, ArchiMate) are tracked in [ROADMAP.md](ROADMAP.md).
+Completed releases (`v0.1.0` through `v0.5.0` — Rich UML, BPMN 2.0, Requirements & Test Cases, deterministic UML/BPMN linter in MCP and Visual Paradigm UI with undockable non-modal window, turnkey Homebrew + `configure-client` CLI distribution, semantic model diffing via `snapshot`/`diff`, structured runtime capabilities, safe repository cleanup, and Golden Specification live verification with OMG BPMN 2.0 XSD validation) plus upcoming priorities (layout linting, `vp_get_guide` + agent skill, VP Decision Tables, physical ERD, ArchiMate) are tracked in [ROADMAP.md](ROADMAP.md).
 
 
 ## License & Disclaimer
