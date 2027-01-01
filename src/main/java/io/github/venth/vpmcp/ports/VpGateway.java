@@ -1,5 +1,6 @@
 package io.github.venth.vpmcp.ports;
 
+import io.github.venth.vpmcp.domain.BpmnXmlExportDto;
 import io.github.venth.vpmcp.domain.DiagramGraph;
 import io.github.venth.vpmcp.domain.DiagramImageExportDto;
 import io.github.venth.vpmcp.domain.DiagramSummary;
@@ -55,6 +56,10 @@ public interface VpGateway {
 
   default Optional<DiagramImageExportDto> exportDiagramImage(
       String diagramId, ExportDiagramImageRequest request) {
+    throw new UnsupportedOperationException("Not yet implemented");
+  }
+
+  default Optional<BpmnXmlExportDto> exportBpmnXml(String diagramId, boolean includeVpExtensions) {
     throw new UnsupportedOperationException("Not yet implemented");
   }
 

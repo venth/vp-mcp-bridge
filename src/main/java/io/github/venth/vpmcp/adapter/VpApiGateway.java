@@ -32,6 +32,7 @@ import io.github.venth.vpmcp.domain.BoundsDto;
 import io.github.venth.vpmcp.domain.BpmnDetailsDto;
 import io.github.venth.vpmcp.domain.BpmnEdgeSummaryDto;
 import io.github.venth.vpmcp.domain.BpmnNodeSummaryDto;
+import io.github.venth.vpmcp.domain.BpmnXmlExportDto;
 import io.github.venth.vpmcp.domain.CombinedFragmentDetailsDto;
 import io.github.venth.vpmcp.domain.ComponentDetailsDto;
 import io.github.venth.vpmcp.domain.ComponentEdgeSummaryDto;
@@ -603,6 +604,17 @@ public final class VpApiGateway implements VpGateway {
             }
           }
         });
+  }
+
+  @Override
+  public Optional<BpmnXmlExportDto> exportBpmnXml(String diagramId, boolean includeVpExtensions) {
+    return edtExecutor.supply(
+        () ->
+            BpmnXmlExportService.export(
+                resolveActiveProject(),
+                modelConvertionManagerSupplier,
+                diagramId,
+                includeVpExtensions));
   }
 
   private IProject resolveActiveProject() {

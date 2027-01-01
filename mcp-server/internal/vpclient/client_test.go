@@ -2857,3 +2857,82 @@ func TestValidateDiagram(t *testing.T) {
 		t.Fatalf("unexpected requests: paths=%v minSeverities=%v", seenPaths, seenMinSeverities)
 	}
 }
+
+func TestExportBpmnXML(t *testing.T) {
+	var seenPaths []string
+	var seenIncludeExt []string
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seenPaths = append(seenPaths, r.URL.Path)
+		seenIncludeExt = append(seenIncludeExt, r.URL.Query().Get("includeVpExtensions"))
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/diagrams/diag-bpmn/bpmn-xml":
+			inc := r.URL.Query().Get("includeVpExtensions") == "true"
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"diagramId":           "diag-bpmn",
+				"format":              "bpmn_xml",
+				"mimeType":            "application/xml",
+				"includeVpExtensions": inc,
+				"xml":                 `<?xml version="1.0" encoding="UTF-8"?><definitions id="def1"/>`,
+			})
+		case "/diagrams/bad-req/bpmn-xml":
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":"Bad Request","message":"Invalid boolean value for query parameter 'includeVpExtensions'; expected 'true' or 'false'"}`))
+		case "/diagrams/missing/bpmn-xml":
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"error":"Not Found","message":"Diagram not found: missing"}`))
+		case "/diagrams/diag-class/bpmn-xml":
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			_, _ = w.Write([]byte(`{"error":"Unprocessable Entity","message":"Diagram 'diag-class' has diagramType 'ClassDiagram'; BPMN XML export applies only to BusinessProcessDiagram"}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	client, err := vpclient.NewClient(srv.URL, srv.Client())
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+	ctx := context.Background()
+
+	if _, err := client.ExportBpmnXML(ctx, "   ", false); err == nil {
+		t.Fatal("expected error for blank diagram_id")
+	}
+
+	resFalse, err := client.ExportBpmnXML(ctx, "diag-bpmn", false)
+	if err != nil {
+		t.Fatalf("ExportBpmnXML(false) failed: %v", err)
+	}
+	if resFalse.DiagramID != "diag-bpmn" || resFalse.Format != "bpmn_xml" || resFalse.MimeType != "application/xml" || resFalse.IncludeVpExtensions || !strings.Contains(resFalse.XML, "<definitions") {
+		t.Fatalf("unexpected BpmnXmlExport(false): %+v", resFalse)
+	}
+
+	resTrue, err := client.ExportBpmnXML(ctx, "diag-bpmn", true)
+	if err != nil {
+		t.Fatalf("ExportBpmnXML(true) failed: %v", err)
+	}
+	if !resTrue.IncludeVpExtensions {
+		t.Fatalf("expected IncludeVpExtensions=true, got %+v", resTrue)
+	}
+
+	for _, tc := range []struct {
+		id         string
+		wantStatus int
+	}{
+		{"bad-req", http.StatusBadRequest},
+		{"missing", http.StatusNotFound},
+		{"diag-class", http.StatusUnprocessableEntity},
+	} {
+		_, err := client.ExportBpmnXML(ctx, tc.id, false)
+		var apiErr *vpclient.APIError
+		if !errors.As(err, &apiErr) || apiErr.StatusCode != tc.wantStatus {
+			t.Fatalf("ExportBpmnXML(%q): expected APIError %d, got %v", tc.id, tc.wantStatus, err)
+		}
+	}
+
+	if len(seenPaths) != 5 || seenIncludeExt[0] != "false" || seenIncludeExt[1] != "true" {
+		t.Fatalf("unexpected requests: paths=%v includeVpExtensions=%v", seenPaths, seenIncludeExt)
+	}
+}

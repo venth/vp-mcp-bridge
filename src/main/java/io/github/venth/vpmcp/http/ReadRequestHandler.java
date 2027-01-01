@@ -1,5 +1,6 @@
 package io.github.venth.vpmcp.http;
 
+import io.github.venth.vpmcp.domain.BpmnXmlExportDto;
 import io.github.venth.vpmcp.domain.DiagramGraph;
 import io.github.venth.vpmcp.domain.DiagramImageExportDto;
 import io.github.venth.vpmcp.domain.DiagramSummary;
@@ -97,6 +98,11 @@ final class ReadRequestHandler {
         return "GET".equals(method)
             ? handleExportDiagram(parts[0], rawQuery)
             : methodNotAllowed("/diagrams/{id}/export");
+      }
+      if (parts.length == 2 && "bpmn-xml".equals(parts[1])) {
+        return "GET".equals(method)
+            ? handleExportBpmnXml(parts[0], rawQuery)
+            : methodNotAllowed("/diagrams/{id}/bpmn-xml");
       }
       if (parts.length == 2 && "validate".equals(parts[1])) {
         return "GET".equals(method)
@@ -238,6 +244,20 @@ final class ReadRequestHandler {
     return ReadResponse.ok(exported.get());
   }
 
+  ReadResponse handleExportBpmnXml(String rawDiagramId, String rawQuery) {
+    String diagramId = requireValidId(rawDiagramId, "Invalid diagram identifier");
+    Map<String, String> queryParams = parseQueryParams(rawQuery);
+    boolean includeVpExtensions = parseBooleanParam(queryParams, "includeVpExtensions", false);
+    Optional<BpmnXmlExportDto> exported = gateway.exportBpmnXml(diagramId, includeVpExtensions);
+    if (exported.isEmpty()) {
+      throw new VpNotFoundException(
+          "Diagram not found: "
+              + diagramId
+              + ". List available diagrams via GET /diagrams or vp_list_diagrams.");
+    }
+    return ReadResponse.ok(exported.get());
+  }
+
   ReadResponse handleValidateDiagram(String rawDiagramId, String rawQuery) {
     String diagramId = requireValidId(rawDiagramId, "Invalid diagram identifier");
     Map<String, String> queryParams = parseQueryParams(rawQuery);
@@ -374,7 +394,9 @@ final class ReadRequestHandler {
       return false;
     }
     throw new VpValidationException(
-        "Invalid boolean value for query parameter '" + paramName + "'");
+        "Invalid boolean value for query parameter '"
+            + paramName
+            + "'; expected 'true' or 'false'");
   }
 
   static int parseIntParam(

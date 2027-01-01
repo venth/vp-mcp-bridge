@@ -468,6 +468,24 @@ func (c *Client) ExportDiagramImage(ctx context.Context, diagramID string, opts 
 	return &out, nil
 }
 
+// ExportBpmnXML calls GET /diagrams/{id}/bpmn-xml?includeVpExtensions=...
+func (c *Client) ExportBpmnXML(ctx context.Context, diagramID string, includeVpExtensions bool) (*BpmnXmlExport, error) {
+	id := strings.TrimSpace(diagramID)
+	if id == "" {
+		return nil, errors.New("diagram_id must not be empty")
+	}
+
+	query := url.Values{}
+	query.Set("includeVpExtensions", strconv.FormatBool(includeVpExtensions))
+
+	var out BpmnXmlExport
+	path := "/diagrams/" + url.PathEscape(id) + "/bpmn-xml"
+	if err := c.doJSONWithLimit(ctx, http.MethodGet, path, query, nil, &out, maxExportBodyBytes); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // ValidateDiagram calls GET /diagrams/{id}/validate with optional minSeverity filter.
 func (c *Client) ValidateDiagram(ctx context.Context, diagramID string, minSeverity string) (*DiagramValidationResult, error) {
 	id := strings.TrimSpace(diagramID)
